@@ -3,6 +3,7 @@ import { MUSCLES, findExercise } from './data.js';
 import { loadKind, addIncrement, roundDownToIncrement } from './units.js';
 import { dateForWeekday, addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
 import * as weight from './weight.js';
+import { sessionFromDay } from './routine.js';
 
 // ---------- Tables ----------
 
@@ -194,7 +195,7 @@ export function pickExercises({ muscle, sets, candidates, appearanceIndex = 0, g
 export function estimateSessionSec(session) {
   if (session.kind === 'cardio') return sumCardio(session) * 60;
   const exs = session.exercises || [];
-  let t = WARMUP_SEC + exs.length * CHANGEOVER_SEC;
+  let t = (session.warmupSec ?? WARMUP_SEC) + exs.length * CHANGEOVER_SEC;
   const groups = {};
   for (const e of exs) {
     if (e.group) (groups[e.group] ||= []).push(e);
@@ -335,12 +336,14 @@ export function buildWeek(args) {
   const exclude = new Set(prefs.exclude || []);
   const favourites = prefs.favourite || [];
   const library = args.library.filter((e) => !exclude.has(e.id));
-  const days = [...args.days]
+  // The user's own plan replaces the generated split, exercises and sets.
+  const own = args.routine?.active && args.routine.sessions?.length ? args.routine.sessions.map((d) => sessionFromDay(d, weekStart)) : null;
+  const days = (own ? own.map((s, i) => ({ ...args.routine.sessions[i], date: s.date, own: s })) : [...args.days])
     .map((d) => ({ ...d, date: d.date || dateForWeekday(weekStart, d.weekday) }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
-  const splitKeys = selectSplit(days.length);
+  const splitKeys = own ? days.map((d) => d.own.splitKey) : selectSplit(days.length);
   const targets = weeklyTargets(goal, focus);
-  const { perSession, deficits: allocDeficits } = allocateVolume(targets, splitKeys);
+  const { perSession, deficits: allocDeficits } = own ? { perSession: [], deficits: {} } : allocateVolume(targets, splitKeys);
   const warnings = [];
   const deficits = { ...allocDeficits };
   const profileById = (id) => profiles.find((p) => p.id === id) || profiles[0];
@@ -362,7 +365,12 @@ export function buildWeek(args) {
   }
 
   const appearances = {};
+  const finisherOf = (i) => {
+    const fin = cardio?.finishers.find((f) => f.index === i);
+    return fin ? [{ activityId: fin.activityId, minutes: fin.minutes, intensity: 'steady', finisher: true }] : [];
+  };
   const sessions = days.map((d, i) => {
+    if (d.own) return { ...d.own, exercises: d.own.exercises.filter((e) => findExercise(e.exId, args.library)), cardio: finisherOf(i) };
     const key = splitKeys[i];
     const profile = profileById(d.profileId);
     const available = availableExercises(library, profile);
@@ -379,12 +387,11 @@ export function buildWeek(args) {
       if (unfilled) deficits[m] = (deficits[m] || 0) + unfilled;
       exercises.push(...items.map((it) => ({ ...it, type: findType(library, it.exId) })));
     }
-    const fin = cardio?.finishers.find((f) => f.index === i);
     const session = {
       id: `s-${weekStart}-${key}`, kind: 'lift', date: d.date, name: splitName(key), splitKey: key,
       profileId: profile.id, minutes: d.minutes, startTime: d.startTime || '18:00', skipped: false,
       exercises,
-      cardio: fin ? [{ activityId: fin.activityId, minutes: fin.minutes, intensity: 'steady', finisher: true }] : [],
+      cardio: finisherOf(i),
     };
     const floors = priorityFloors(targets, perSession[i], focus);
     session.exercises = orderSession(session.exercises);
@@ -399,7 +406,7 @@ export function buildWeek(args) {
   sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === 'lift' ? -1 : 1));
 
   let plan = {
-    weekStart, goal, focus: { ...focus }, deload: false, supersets,
+    weekStart, goal, focus: { ...focus }, deload: false, supersets, ...(own ? { own: true } : {}),
     days: days.map((d) => ({ date: d.date, weekday: d.weekday, profileId: d.profileId, minutes: d.minutes, startTime: d.startTime })),
     sessions, warnings: [...new Set(warnings)], deficits,
     cardioTargetMin: cardio ? cardio.target : 0,
@@ -571,6 +578,36 @@ export function suggestAlternatives(exId, profile, library, prefs = {}) {
   const cands = availableExercises(library, profile).filter((e) => e.primary === ex.primary && e.id !== exId && !exclude.has(e.id));
   const rank = (e) => (fav.has(e.id) ? -1 : e.pattern === ex.pattern ? 0 : ex.alternatives?.includes(e.id) ? 1 : 2);
   return cands.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+
+/** Biggest movers first: when time is short these are kept. */
+export const MUSCLE_PRIORITY = ['quads', 'back', 'chest', 'hamstrings', 'shoulders', 'glutes', 'core', 'triceps', 'biceps', 'calves'];
+
+/**
+ * Shorten one session for a tight day. Keeps focus muscles first, then compound lifts, then the
+ * biggest muscles. Shorter rests first, then fewer sets, then fewer exercises. The finisher is dropped.
+ */
+export function shortenSession(session, minutes, focus = {}) {
+  const s = clone(session);
+  if (s.kind === 'cardio') {
+    for (const c of s.cardio) c.minutes = Math.min(c.minutes, minutes);
+    s.minutes = sumCardio(s);
+    return s;
+  }
+  Object.assign(s, { minutes, cardio: [], warmupSec: minutes <= 15 ? 60 : minutes <= 30 ? 120 : WARMUP_SEC });
+  const restCap = minutes <= 15 ? 45 : minutes <= 20 ? 60 : minutes <= 30 ? 90 : Infinity;
+  for (const e of s.exercises) e.restSec = Math.min(e.restSec, restCap);
+  const focusRank = { priority: 0, maintain: 1, minimal: 2 };
+  const score = (e) => (focusRank[focus?.[e.muscle]] ?? 1) * 100 + (typeOf(e) === 'compound' ? 0 : 20) + MUSCLE_PRIORITY.indexOf(e.muscle);
+  while (estimateSessionSec(s) > minutes * 60) {
+    const least = [...s.exercises].sort((a, b) => score(b) - score(a));
+    const trim = least.find((e) => e.sets > MIN_SETS_PER_EXERCISE);
+    if (trim) trim.sets -= 1;
+    else if (s.exercises.length > 1) s.exercises = cleanGroups(s.exercises.filter((e) => e !== least[0]));
+    else if (s.exercises[0]?.sets > 1) s.exercises[0].sets -= 1;
+    else break;
+  }
+  return s;
 }
 
 // ---------- Deload ----------

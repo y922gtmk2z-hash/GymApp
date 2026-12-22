@@ -8,7 +8,7 @@ import * as E from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { fromKg, toKg, fmtWeight, fmtBodyWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
-import { exName, exById, planFor } from './common.js';
+import { exName, exById, planFor, icon } from './common.js';
 import { milestones, activityByDay } from '../milestones.js';
 
 export const METRICS = [
@@ -317,16 +317,36 @@ function consistencyCard(st, today) {
 
 function milestonesCard(st) {
   const all = milestones({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal });
-  const icon = { consistency: '📅', strength: '🏋️', cardio: '❤️', body: '⚖️' };
+  const ic = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
   return h('div.card',
     h('div.card-head', h('h3', 'Milestones'), h('span.small.muted', `${all.length} reached`)),
     all.length ? [...all].reverse().slice(0, 8).map((m) => h('div.row.between', { style: { padding: '4px 0' } },
-      h('span', `${icon[m.kind] || '⭐'} ${m.title}`), h('span.small.muted', fmtDate(m.date, { year: true }))))
+      h('span.row', icon(ic[m.kind] || 'medal'), m.title), h('span.small.muted', fmtDate(m.date, { year: true }))))
       : h('p.small.muted', 'Your first workout is your first milestone.'),
     all.length > 8 ? h('p.tiny.muted', `${all.length - 8} earlier milestones.`) : null);
 }
 
 // ---------- Training volume ----------
+
+function summaryCard(st, plan, today, wk) {
+  const units = st.settings.units;
+  const weekW = st.workouts.filter((w) => w.date >= wk && w.date <= addDays(wk, 6));
+  const planned = (plan?.sessions || []).filter((s) => !s.skipped);
+  const done = planned.filter((s) => weekW.some((w) => w.sessionId === s.id)).length + weekW.filter((w) => !w.sessionId).length;
+  const prs = S.liftsWithPRs(weekW);
+  const wt = S.weekOverWeek(st.metrics, 'weightKg', today);
+  const rhr = S.weekOverWeek(st.metrics, 'restingHr', today);
+  const delta = (d, f) => (d === null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${f(Math.abs(d))}`);
+  const tiles = [
+    h('div.tile', h('div.v', plan ? `${done}/${planned.length}` : String(done)), h('div.l', 'Sessions')),
+    h('div.tile', h('div.v', String(prs)), h('div.l', 'Lifts with a PR')),
+    h('div.tile', h('div.v', delta(wt.delta, (v) => `${round(fromKg(v, units), 1)} ${units}`)), h('div.l', 'Weight vs last week')),
+    h('div.tile', h('div.v', delta(rhr.delta, (v) => `${Math.round(v)}`)), h('div.l', 'Resting HR vs last week')),
+  ];
+  const card = h('div.card', h('h3', 'Weekly summary'), h('div.tiles', tiles));
+  return card;
+}
+
 
 function renderVolume(stack, ctx) {
   const st = ctx.state;
@@ -335,7 +355,7 @@ function renderVolume(stack, ctx) {
     stack.append(h('div.card', empty('No training yet', 'Weekly sets, sessions, volume and cardio appear once you log workouts.')));
     return;
   }
-  stack.append(consistencyCard(st, today), milestonesCard(st));
+  stack.append(summaryCard(st, planFor(st, weekStart(today)), today, weekStart(today)), consistencyCard(st, today), milestonesCard(st));
   const earliest = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), today);
   const from = C.rangeStart(ui.range, today, earliest);
   const weeks = S.weeksBetween(from, today);

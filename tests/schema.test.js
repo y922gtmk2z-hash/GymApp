@@ -74,7 +74,7 @@ test('migrates a version 1 document to version 2', () => {
   v1.profiles = v1.profiles.map(({ weights, ...p }) => p);
   v1.workouts.push({ id: 'w', date: '2026-11-01', exercises: [] });
   const s = migrate(v1);
-  assert.equal(s.version, 2);
+  assert.equal(s.version, VERSION);
   assert.deepEqual(s.exercisePrefs, { exclude: [], favourite: [] });
   assert.deepEqual(s.settings.plates, [25, 20, 15, 10, 5, 2.5, 1.25]);
   assert.equal(s.onboarded, true, 'existing users skip first-run setup');

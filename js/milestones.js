@@ -81,6 +81,22 @@ export function milestones({ workouts = [], metrics = [], weightGoal = null }) {
   return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
+/** Closest badges still to earn: [{id, title, kind, value, target, pct}], nearest first. */
+export function nextMilestones({ workouts = [] }, max = 2) {
+  let volume = 0, cardio = 0;
+  for (const w of workouts) {
+    for (const e of w.exercises || []) for (const s of e.sets || []) if (isWorking(s)) volume += (s.kg || 0) * s.reps;
+    cardio += (w.cardio || []).reduce((a, c) => a + (c.minutes || 0), 0);
+  }
+  const next = (marks, v) => marks.find((m) => v < m);
+  const out = [];
+  const add = (id, title, kind, value, target) => { if (target) out.push({ id, title: title(target), kind, value, target, pct: Math.min(99, Math.floor((value / target) * 100)) }); };
+  add('workouts', (t) => (t === 1 ? 'First workout' : `${t} workouts`), 'consistency', workouts.length, next([1, 10, 25, 50, 100, 250, 500], workouts.length));
+  add('volume', (t) => `${t / 1000} tonnes lifted`, 'strength', volume, next([10000, 100000, 1000000], volume));
+  add('cardio', (t) => `${t.toLocaleString('en-GB')} cardio minutes`, 'cardio', cardio, next([1000, 5000, 10000], cardio));
+  return out.sort((a, b) => b.pct - a.pct).slice(0, max);
+}
+
 /** Milestones not yet seen. */
 export function newMilestones(all, seen = []) {
   const s = new Set(seen);

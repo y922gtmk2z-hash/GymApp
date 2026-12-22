@@ -6,7 +6,7 @@ import { isPersisted, backend } from '../db.js';
 import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { fmtWeight, displayWeight } from '../units.js';
 import { fmtDuration } from '../util.js';
-import { exName, actName } from './common.js';
+import { exName, actName, exById, exIcon, actIcon, icon, exerciseInfo, bodyFig, sessionLevels } from './common.js';
 import { withSampleData } from '../sample.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
@@ -43,6 +43,7 @@ function renderLibrary(root, ctx) {
           p[other] = p[other].filter((x) => x !== e.id);
         }, { silent: true });
         list.append(h('div.exercise-item', { style: never ? { opacity: 0.6 } : undefined },
+          h('button.icon-btn', { type: 'button', 'aria-label': `What ${e.name} works`, onclick: () => exerciseInfo(store.get(), e.id) }, exIcon(e)),
           e.id.startsWith('c_') ? h('button.grow', { type: 'button', style: { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' }, onclick: () => editCustomExercise(ctx, e) }, info) : info,
           h('button.btn.icon.small.ghost', { type: 'button', 'aria-pressed': String(fav), 'aria-label': `${fav ? 'Remove' : 'Add'} ${e.name} ${fav ? 'from' : 'to'} favourites`, style: { color: fav ? 'var(--warn)' : 'var(--muted)' }, onclick: () => { toggle('favourite', 'exclude'); draw(); } }, fav ? '★' : '☆'),
           h('button.btn.icon.small.ghost', { type: 'button', 'aria-pressed': String(never), 'aria-label': `${never ? 'Allow' : 'Never use'} ${e.name}`, style: { color: never ? 'var(--bad)' : 'var(--muted)' }, onclick: () => { toggle('exclude', 'favourite'); draw(); } }, '⊘')));
@@ -51,7 +52,7 @@ function renderLibrary(root, ctx) {
       const items = allActivities(ctx.state.customActivities).filter((a) => (!q || a.name.toLowerCase().includes(q)) && (!lib.equip || a.equip.some((alt) => alt.includes(lib.equip))));
       if (!items.length) list.append(h('p.muted', 'No activities match.'));
       for (const a of items) list.append(h(a.id.startsWith('c_') ? 'button.exercise-item.list-btn' : 'div.exercise-item', { type: 'button', onclick: a.id.startsWith('c_') ? () => editCustomActivity(ctx, a) : undefined },
-        h('div.grow', h('div.ex-name', a.name), h('div.small.muted', `${a.impact === 'low' ? 'Low impact' : 'High impact'} · ${a.intensities.join(', ')}`),
+        actIcon(a.id), h('div.grow', h('div.ex-name', a.name), h('div.small.muted', `${a.impact === 'low' ? 'Low impact' : 'High impact'} · ${a.intensities.join(', ')}`),
           h('div.tiny.muted', equipText(a.equip)))));
     }
   };
@@ -186,10 +187,12 @@ function renderBackup(root, ctx) {
 
 export async function doExport(ctx) {
   const now = new Date();
+  const before = store.get().lastExportAt;
   ctx.commit((s) => { s.lastExportAt = now.getTime(); }, { silent: true });
   const text = makeBackup(store.get(), now);
   const res = await saveFile(text, `gym-backup-${isoDate(now)}.json`, 'application/json');
   if (res !== 'cancelled') toast('Backup exported');
+  else ctx.commit((s) => { s.lastExportAt = before; }, { silent: true });
   ctx.rerender();
 }
 
@@ -230,6 +233,7 @@ function renderProfiles(root, ctx) {
 function profileInUse(st, id) {
   const t = today();
   if (st.builder.days.some((d) => d.profileId === id)) return true;
+  if (st.routine?.sessions.some((d) => d.profileId === id)) return true;
   if (st.weightGoal?.cardioDays?.some((d) => d.profileId === id)) return true;
   return Object.values(st.plans).some((p) => p.sessions.some((s) => s.profileId === id && s.date >= t));
 }
@@ -371,7 +375,8 @@ function workoutSheet(ctx, id) {
   const u = st.settings.units;
   sheet(w.name, (close) => h('div.stack',
     h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
-    w.exercises.map((e) => h('div', h('div.ex-name', exName(st, e.exId)),
+    w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
+    w.exercises.map((e) => h('div', h('div.ex-name.row', exIcon(exById(st, e.exId), '.sm'), exName(st, e.exId)),
       h('div.small.muted', e.sets.map((s) => `${s.warmup ? 'W ' : ''}${displayWeight(s.kg, u)}×${s.reps}`).join(', ')),
       e.note ? h('div.small', e.note) : null)),
     (w.cardio || []).map((c) => h('div', h('div.ex-name', actName(st, c.activityId)),
