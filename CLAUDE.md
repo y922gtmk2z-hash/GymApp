@@ -12,12 +12,17 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - **No Apple Health integration.** Field names and units mirror Health for manual copying.
 
 ## Module rules
-- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
+- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/game.js`, `js/quick.js`, `js/routine.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
 - Views (`js/views/*`) render with `h()` from `js/ui.js`, read `ctx.state`, and change state only via `ctx.commit(fn)`. Use `{ silent: true }` for keystroke-level edits so the view does not re-render under the cursor.
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 
 ## Layout
 - `js/app.js` boots the store, router and service worker. Views live in `js/views/` (`today`, `plan`, `progress`, `more`, `workout` overlay, `banners` for Today suggestions, `common` helpers).
+- Shared exercise editing (picker, sets/reps/rest list) is `js/views/edit.js`; quick workout flow is `js/views/quick.js`.
+- Muscle pictures come from `bodymap.js`, drawn from each exercise's `primary`/`secondary` muscles, so new and custom exercises get one for free.
+- The workout dock's Done button logs **one set**, then starts the rest timer. Never make one tap complete an exercise.
+- `state.routine` is the user's own weekly plan. When `active`, `buildWeek` uses it as is: never trim or reorder it. "Just this week" edits touch only the plan.
+- XP, levels, streaks and quests (`game.js`) are derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. Keep the caps: don't reward overtraining.
 - Suggestions (deload, weekly review, backup reminder) are always dismissible, never forced.
 - In-progress workouts commit with `{ flush: true }`, which also journals them synchronously to localStorage, so nothing is lost if iOS kills the app.
 - Storage is per person: `meta` lists people, each has a `state:<userId>` document (`js/db.js`). `store.replace()` keeps the current person's id.

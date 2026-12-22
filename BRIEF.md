@@ -216,6 +216,15 @@ state {
 }
 ```
 
+## 7a. [R3] Overhaul (2026-12-22)
+- **Muscle pictures:** every exercise and session shows a flat body map of the muscles worked; each cardio activity has an icon.
+- **Done button:** always on screen during a workout. One tap logs one set (reps and weight adjustable first) and starts the rest timer, including after warm-ups (45 s).
+- **My plan:** edit any session for this week or every week, or build a plan from scratch (1-7 days, any exercises, sets, reps, rest). Progression and deloads still apply. Switch back to the auto plan at any time.
+- **Quick workout:** a stand-alone session from time, muscles and equipment, with shuffle and swap. Not tied to the plan.
+- **Home:** weekly-goal ring, level and XP, weekly streak with shields for missed weeks, three weekly quests, muscle map of the week, lift gains and badges. Streaks are weekly so rest days never break them, and XP is capped.
+- **Short on time / machine taken:** shorten today's session; swap mid-exercise and keep finished sets.
+- **Backup prompt** in the workout summary after 3 or more workouts without a backup.
+
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.
 

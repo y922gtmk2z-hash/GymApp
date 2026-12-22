@@ -6,16 +6,22 @@ import * as T from '../timer.js';
 import * as L from '../loading.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
 import { detectPRs, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
-import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
+import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
+import { rewardFor } from '../game.js';
 import { displayWeight, toKg, fromKg, fmtWeight, loadKind, increment } from '../units.js';
 import { today as todayFn, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
-import { library, activities, exName, actName, exById, profileOf, zone2For, supersetLabels } from './common.js';
+import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, gameInput } from './common.js';
+import { exercisePicker, swapPicker } from './edit.js';
+import { doExport } from './more.js';
 
 const root = () => document.getElementById('overlay');
 let open = false;
 let ticker = null;
 let audioUnlocked = false;
 let scrollToNext = false;
+let focusEx = null; // exercise the user chose to work on; null = in order
+let lastLogged = null; // [i, j] of the set just ticked, for Undo
+let lastDoneAt = 0;
 const intervalPhase = {};
 
 const aw = () => store.get().activeWorkout;
@@ -58,25 +64,28 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   }
   return {
     exId: ex.id, muscle: ex.primary, repMin: rr.repMin, repMax: rr.repMax, group: planned.group || null,
-    restSec: st.settings.restOverrides?.[ex.id] ?? rr.restSec ?? 90,
+    restSec: planned.fixedRest ? rr.restSec : st.settings.restOverrides?.[ex.id] ?? rr.restSec ?? 90,
     note: '', suggestion: sug, sets,
   };
 }
 
-export async function startWorkout(sessionId) {
+/** Start a planned session (optionally shortened to `minutes`) or an empty workout. `quick` is a stand-alone session. */
+export async function startWorkout(sessionId, { minutes = null, quick = null, equipment = null } = {}) {
   const st = store.get();
   const cur = st.activeWorkout;
   if (cur) {
-    if (cur.sessionId === sessionId || (!sessionId && !cur.sessionId)) { openOverlay(); return; }
+    if (!quick && (sessionId ? cur.sessionId === sessionId : !cur.sessionId)) { openOverlay(); return; }
     const ok = await confirmSheet('Workout in progress', `You have “${cur.name}” in progress. Discard it and start a new one?`, { ok: 'Discard and start', danger: true });
     if (!ok) { openOverlay(); return; }
   }
-  const { plan, session } = sessionId ? findSession(st, sessionId) : { plan: null, session: null };
+  const found = sessionId ? findSession(st, sessionId) : { plan: null, session: null };
+  const plan = found.plan;
+  const session = quick || (found.session && minutes ? E.shortenSession(found.session, minutes, plan.focus) : found.session);
   const deload = !!plan?.deload;
-  const profile = session ? profileOf(st, session.profileId) : null;
+  const profile = session?.profileId ? profileOf(st, session.profileId) : null;
   const w = {
-    id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null,
-    name: session?.name || 'Workout', goal: plan?.goal || st.builder.goal, profileId: session?.profileId || null, deload,
+    id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(equipment ? { equipment } : {}),
+    name: session?.name || 'Workout', goal: quick?.goal || plan?.goal || st.builder.goal, profileId: session?.profileId || null, deload,
     note: '', exercises: [], cardio: [],
   };
   if (session) {
@@ -84,14 +93,15 @@ export async function startWorkout(sessionId) {
     for (const pe of session.exercises) {
       const ex = exById(st, pe.exId);
       if (!ex) continue;
-      const warm = st.settings.autoWarmups && !warmed && ex.type === 'compound' && ['barbell', 'dumbbell', 'machine'].includes(loadKind(ex));
-      const entry = makeEntry(st, ex, { ...pe, goal: w.goal }, { deload, profile, warmups: warm });
+      const warm = st.settings.autoWarmups && !warmed && !(quick && quick.minutes <= 20) && ex.type === 'compound' && ['barbell', 'dumbbell', 'machine'].includes(loadKind(ex));
+      const entry = makeEntry(st, ex, { ...pe, goal: w.goal, fixedRest: !!quick || !!minutes }, { deload, profile, warmups: warm });
       if (warm && entry.sets.some((s) => s.warmup)) warmed = true;
       w.exercises.push(entry);
     }
     for (const c of session.cardio || []) w.cardio.push(newCardio(c));
   }
   store.commit((s) => { s.activeWorkout = w; s.timer = null; }, { silent: true, flush: true });
+  focusEx = null; lastLogged = null; openCards = new Set();
   scrollToNext = true;
   openOverlay();
 }
@@ -108,6 +118,7 @@ export function editWorkout(id) {
   if (st.activeWorkout && !st.activeWorkout.editingId) { toast('Finish or discard the current workout first'); return; }
   const copy = clone(w);
   copy.editingId = w.id;
+  focusEx = null; lastLogged = null; openCards = new Set();
   copy.exercises = copy.exercises.map((e) => ({ ...e, suggestion: null }));
   copy.cardio = (copy.cardio || []).map((c) => ({ ...c, done: true }));
   store.commit((s) => { s.activeWorkout = copy; s.timer = null; }, { silent: true });
@@ -159,15 +170,30 @@ export function setOrder(exercises) {
     const e = exercises[i];
     const p = exercises[i + 1];
     if (e.group && p && p.group === e.group) {
-      const n = Math.max(e.sets.length, p.sets.length);
-      for (let j = 0; j < n; j++) { if (j < e.sets.length) out.push([i, j]); if (j < p.sets.length) out.push([i + 1, j]); }
+      // Warm-ups first, then working sets back to back.
+      const split = (x, warm) => x.sets.map((s, j) => (!!s.warmup === warm ? j : -1)).filter((j) => j >= 0);
+      for (const j of split(e, true)) out.push([i, j]);
+      for (const j of split(p, true)) out.push([i + 1, j]);
+      const a = split(e, false);
+      const b = split(p, false);
+      for (let k = 0; k < Math.max(a.length, b.length); k++) { if (k < a.length) out.push([i, a[k]]); if (k < b.length) out.push([i + 1, b[k]]); }
       i++;
     } else for (let j = 0; j < e.sets.length; j++) out.push([i, j]);
   }
   return out;
 }
 
-const nextSet = (w) => setOrder(w.exercises).find(([i, j]) => !w.exercises[i].sets[j].done) || null;
+/** The set the Done button logs: the chosen exercise first, then the first unfinished set in order. */
+function nextSet(w) {
+  const todo = setOrder(w.exercises).filter(([i, j]) => !w.exercises[i].sets[j].done);
+  if (focusEx !== null && w.exercises[focusEx]) {
+    const p = partnerIndex(w, focusEx);
+    const own = todo.find(([i]) => i === focusEx || i === p);
+    if (own) return own;
+    focusEx = null;
+  }
+  return todo[0] || null;
+}
 
 function partnerIndex(w, i) {
   const g = w.exercises[i].group;
@@ -179,8 +205,10 @@ function partnerIndex(w, i) {
 
 // ---------- Rendering ----------
 
-let restBarEl = null;
+let dockEl = null;
+let restEl = null;
 let elapsedEl = null;
+let openCards = new Set(); // extra cards opened while editing a past workout
 
 function render() {
   const w = aw();
@@ -189,17 +217,27 @@ function render() {
   const scroll = el.scrollTop;
   const st = store.get();
   elapsedEl = h('span.small.muted.num', '');
+  const work = w.exercises.flatMap((e) => e.sets.filter((s) => !s.warmup));
+  const total = work.length + w.cardio.length;
+  const done = work.filter((s) => s.done).length + w.cardio.filter((c) => c.done).length;
   const head = h('div.ov-head',
-    h('button.btn.small', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, '⌄'),
-    h('button.grow', { type: 'button', style: { background: 'none', border: 0, textAlign: 'left', padding: 0, cursor: 'pointer' }, onclick: renameSheet, 'aria-label': `Rename workout ${w.name}` },
-      h('div', { style: { fontWeight: 700 } }, w.name, ' ', h('span.tiny.muted', '✎'), w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Deload') : null),
-      w.editingId ? h('span.small.muted', `Editing ${fmtDate(w.date)}`) : elapsedEl),
-    h('button.btn.small.primary', { type: 'button', onclick: finish }, w.editingId ? 'Save' : 'Finish'));
-  const body = h('div.ov-body');
+    h('div.row.nowrap',
+      h('button.btn.icon.small.ghost', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, '⌄'),
+      h('button.ov-title', { type: 'button', onclick: renameSheet, 'aria-label': `Rename workout ${w.name}` },
+        h('div.ex-name', w.name, w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Deload') : null),
+        w.editingId ? h('span.small.muted', `Editing ${fmtDate(w.date)}`) : h('span.small.muted', elapsedEl, total ? ` · ${done} of ${total} done` : '')),
+      h('button.btn.small' + (done && done === total ? '.primary' : ''), { type: 'button', onclick: finish }, w.editingId ? 'Save' : 'Finish')),
+    w.editingId ? null : h('div.ov-progress', { role: 'progressbar', 'aria-label': 'Sets done', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done) }, h('i', { style: { width: `${total ? (done / total) * 100 : 0}%` } })));
+  const body = h('div.ov-body', { class: w.editingId ? 'editing' : '' });
   const next = w.editingId ? null : nextSet(w);
   const labels = supersetLabels(w.exercises);
-  w.exercises.forEach((e, i) => body.append(exerciseCard(st, w, e, i, next, labels[i])));
+  const partner = next ? partnerIndex(w, next[0]) : -1;
+  w.exercises.forEach((e, i) => {
+    const open = w.editingId ? openCards.has(i) || w.exercises.length <= 2 : next ? i === next[0] || i === partner : openCards.has(i);
+    body.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
+  });
   w.cardio.forEach((c, i) => body.append(cardioCard(st, c, i)));
+  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('h3', 'What are you doing first?'), h('p.muted', 'Add an exercise or cardio to start logging.')));
   body.append(
     h('div.row',
       h('button.btn.grow', { type: 'button', onclick: addExerciseSheet }, '+ Exercise'),
@@ -207,14 +245,180 @@ function render() {
     field('Workout note', h('textarea', { rows: 2, oninput: (ev) => commitAW((a) => { a.note = ev.target.value; }) }, w.note || '')),
     h('button.btn.danger.block', { type: 'button', onclick: discard }, w.editingId ? 'Cancel editing' : 'Discard workout'),
   );
-  restBarEl = h('div.restbar', { role: 'timer', 'aria-live': 'off' });
-  el.replaceChildren(head, body, restBarEl);
+  restEl = h('div.rest', { role: 'timer', 'aria-live': 'off' });
+  dockEl = w.editingId ? null : h('div.dock', { role: 'region', 'aria-label': 'Log your set' }, restEl, dockBody(st, w, next));
+  el.replaceChildren(head, body, ...(dockEl ? [dockEl] : []));
   el.scrollTop = scroll;
   if (scrollToNext) {
     scrollToNext = false;
-    requestAnimationFrame(() => el.querySelector('.set-row.next')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    requestAnimationFrame(() => {
+      const cur = el.querySelector('.card.current');
+      if (!cur) return;
+      // Card at the top, unless that would leave the current set hidden behind the dock.
+      const box = el.getBoundingClientRect();
+      const row = cur.querySelector('.set-row.next')?.getBoundingClientRect();
+      const top = cur.getBoundingClientRect().top - box.top + el.scrollTop - head.offsetHeight - 12;
+      const need = row && dockEl ? row.bottom - box.top + el.scrollTop - (box.height - dockEl.offsetHeight) + 14 : 0;
+      el.scrollTo({ top: Math.max(0, top, need), behavior: 'smooth' });
+    });
   }
   tick();
+}
+
+// ---------- The Done button ----------
+
+const setLabel = (e, j) => (e.sets[j].warmup ? `Warm-up ${e.sets.slice(0, j + 1).filter((s) => s.warmup).length} of ${e.sets.filter((s) => s.warmup).length}`
+  : `Set ${e.sets.slice(0, j + 1).filter((s) => !s.warmup).length} of ${e.sets.filter((s) => !s.warmup).length}`);
+
+/** Always on screen: shows one set, lets you adjust it, and logs just that set. */
+function dockBody(st, w, next) {
+  if (!next) {
+    const c = w.cardio.findIndex((x) => !x.done);
+    if (c >= 0) {
+      const x = w.cardio[c];
+      return h('div.dock-main',
+        h('div.dock-head', actIcon(x.activityId), h('div.grow', h('div.ex-name', actName(st, x.activityId)), h('div.small.muted', x.minutes ? `${x.minutes} min · ${x.intensity}` : 'Enter your minutes above'))),
+        h('button.done-btn', { type: 'button', onclick: () => {
+          if (!(aw().cardio[c].minutes > 0)) { toast('Enter the minutes first'); return; }
+          unlockOnce();
+          commitAW((a) => { a.cardio[c].done = true; }, { rerender: true });
+        } }, icon('check'), 'Cardio done'));
+    }
+    if (!w.exercises.length && !w.cardio.length) return h('div.dock-main', h('button.done-btn', { type: 'button', onclick: addExerciseSheet }, '+ Add an exercise'));
+    return h('div.dock-main', h('div.dock-head', icon('trophy', '.xl'), h('div.grow', h('div.ex-name', 'All sets done'), h('div.small.muted', 'Great work. Save it to collect your XP.'))),
+      h('button.done-btn', { type: 'button', onclick: finish }, 'Finish workout'));
+  }
+  const [i, j] = next;
+  const e = w.exercises[i];
+  const s = e.sets[j];
+  const ex = exById(st, e.exId);
+  const label = setLabel(e, j);
+  const u = units();
+  const step = increment(ex ? loadKind(ex) : 'bodyweight', u) || (u === 'lb' ? 5 : 1);
+  const reps = s.reps ?? targetReps(e, j);
+  const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
+  return h('div.dock-main',
+    h('div.dock-head',
+      h('button.icon-btn', { type: 'button', 'aria-label': `What ${ex?.name || e.exId} works`, onclick: () => exerciseInfo(st, e.exId) }, exIcon(ex)),
+      h('div.grow', h('div.ex-name.clip', ex?.name || e.exId),
+        h('div.row.nowrap', { style: { gap: '8px' } }, h('span.small.muted', { style: { whiteSpace: 'nowrap' } }, label), h('span.pips', { 'aria-hidden': 'true' }, e.sets.map((x, k) => h('i', { class: [x.done ? 'on' : '', k === j ? 'cur' : '', x.warmup ? 'wu' : ''].join(' ') }))))),
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap')),
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Start rest timer', onclick: timerSheet }, icon('timer'))),
+    h('div.dock-steps',
+      stepField({ label: `Weight in ${u}`, unit: ex && loadKind(ex) === 'bodyweight' ? `+${u}` : u, value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
+        onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
+        onStep: (d) => setKg(i, j, toKg(Math.max(0, Math.round((fromKg(aw().exercises[i].sets[j].kg ?? 0, u) + d * step) * 100) / 100), u)) }),
+      stepField({ label: 'Reps', unit: 'reps', value: reps, key: `${i}:${j}:reps`,
+        onInput: (v) => setReps(i, j, parseNum(v)),
+        onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d)) })),
+    h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), doneText));
+}
+
+const targetReps = (e, j) => e.suggestion?.reps?.[j - e.sets.findIndex((s) => !s.warmup)] ?? e.repMin;
+/** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. */
+const doneLabel = (e, j, reps) => `${setLabel(e, j).split(' of ')[0]} done · ${reps ?? '–'} rep${reps === 1 ? '' : 's'}`;
+
+function stepField({ label, unit, value, key, decimal = false, onInput, onStep }) {
+  const inp = numInput({ value, decimal, label, placeholder: '–', onInput: (v) => { onInput(v); syncInputs(); } });
+  inp.dataset.k = key;
+  inp.addEventListener('focus', () => inp.select());
+  return h('div.step-field',
+    h('button', { type: 'button', 'aria-label': `${label}: less`, onclick: () => { onStep(-1); syncInputs(true); } }, '−'),
+    h('label', inp, h('span', unit)),
+    h('button', { type: 'button', 'aria-label': `${label}: more`, onclick: () => { onStep(1); syncInputs(true); } }, '+'));
+}
+
+/** Set a weight, carrying it to later sets that were following this one. */
+function setKg(i, j, kg) {
+  commitAW((a) => {
+    const sets = a.exercises[i].sets;
+    const old = sets[j].kg ?? null;
+    sets[j].kg = kg;
+    if (sets[j].warmup) return;
+    for (let k = j + 1; k < sets.length; k++) if (!sets[k].done && !sets[k].warmup && (sets[k].kg ?? null) === old) sets[k].kg = kg;
+  });
+}
+
+function setReps(i, j, n) {
+  commitAW((a) => { a.exercises[i].sets[j].reps = n === null ? null : Math.round(n); });
+}
+
+/** Keep the dock and the set rows showing the same numbers without re-rendering (the keyboard stays up). */
+function syncInputs(force = false) {
+  const w = aw();
+  for (const el of root().querySelectorAll('input[data-k]')) {
+    if (!force && el === document.activeElement) continue;
+    const [i, j, k] = el.dataset.k.split(':');
+    const s = w.exercises[i]?.sets[j];
+    if (s) el.value = k === 'kg' ? displayWeight(s.kg, units()) : s.reps ?? (el.closest('.dock') && el !== document.activeElement ? targetReps(w.exercises[i], Number(j)) : '');
+  }
+  const next = nextSet(w);
+  const lab = root().querySelector('[data-done-reps]');
+  if (lab && next) { const e = w.exercises[next[0]]; lab.textContent = doneLabel(e, next[1], e.sets[next[1]].reps ?? targetReps(e, next[1])); }
+}
+
+function pressDone(i, j) {
+  // A double tap must not log two sets.
+  if (Date.now() - lastDoneAt < 700) return;
+  const e = aw().exercises[i];
+  const ex = exById(store.get(), e.exId);
+  const needsWeight = ex && !['bodyweight', 'bands'].includes(loadKind(ex));
+  if (needsWeight && e.sets[j].kg == null && !e.askedWeight) {
+    commitAW((a) => { a.exercises[i].askedWeight = true; });
+    root().querySelector('.dock input')?.focus();
+    toast('Enter your weight, then tap done');
+    return;
+  }
+  lastDoneAt = Date.now();
+  toggleDone(i, j);
+}
+
+function undoLast() {
+  if (!lastLogged) return;
+  const [i, j] = lastLogged;
+  lastLogged = null;
+  commitAW((a, st) => { const s = a.exercises[i]?.sets[j]; if (s) s.done = false; st.timer = null; });
+  focusEx = i;
+  lastDoneAt = 0;
+  render();
+}
+
+function timerSheet() {
+  sheet('Rest timer', (close) => h('div.row', T.QUICK_CHIPS.map((c) => h('button.btn.grow', { type: 'button', onclick: () => { startRest(c); close(); } }, `${c}s`))));
+}
+
+/** One line for an exercise that isn't being worked on now. */
+function collapsedCard(st, w, e, i, label) {
+  const ex = exById(st, e.exId);
+  const work = e.sets.filter((s) => !s.warmup);
+  const n = work.filter((s) => s.done).length;
+  const complete = n > 0 && e.sets.every((s) => s.done);
+  const kg = work.find((s) => s.kg)?.kg;
+  return h('button.ex-row', { type: 'button', class: complete ? 'complete' : '', 'data-ex': String(i), 'aria-label': `${ex?.name || e.exId}, ${n} of ${work.length} sets done. Open`,
+    onclick: () => {
+      if (w.editingId || complete || !nextSet(w)) openCards.add(i);
+      if (complete && !w.editingId) { reviewSheet(i); return; }
+      focusEx = i; scrollToNext = true; render();
+    } },
+    exIcon(ex),
+    h('span.grow', h('div.ex-name', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
+      h('div.small.muted.num', `${work.length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}${kg ? ` · ${fmtWeight(kg, units())}` : ''}`)),
+    complete ? h('span.tick-mark', icon('check')) : h('span.small.muted.num', n ? `${n}/${work.length}` : '›'));
+}
+
+/** Fix a finished exercise, or add another set to it. */
+function reviewSheet(i) {
+  openCards.delete(i);
+  const e = aw().exercises[i];
+  let k = 0;
+  sheet(exName(store.get(), e.exId), (close) => h('div.stack',
+    e.sets.map((s, j) => h('div.row.between.nowrap', h('span.num', `${s.warmup ? 'Warm-up' : `Set ${++k}`}: ${fmtWeight(s.kg ?? 0, units())} × ${s.reps}`),
+      h('button.btn.small', { type: 'button', onclick: () => { close(); commitAW((a) => { a.exercises[i].sets[j].done = false; }); focusEx = i; scrollToNext = true; render(); } }, 'Redo'))),
+    h('button.btn.primary', { type: 'button', onclick: () => { close(); addSet(i); focusEx = i; scrollToNext = true; render(); } }, '+ Another set')));
+}
+
+function addSet(i) {
+  commitAW((a) => { const x = a.exercises[i]; const l = x.sets[x.sets.length - 1]; x.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false, warmup: false }); });
 }
 
 function lastText(st, w, exId) {
@@ -230,8 +434,8 @@ function plateLine(st, ex, e) {
   if (!work) return null;
   const l = L.loadingFor(work.kg, st.settings);
   const txt = l.perSide.length ? l.perSide.join(' + ') : 'empty bar';
-  return h('button.btn.ghost.small', { type: 'button', style: { padding: 0, minHeight: '28px', justifyContent: 'flex-start', color: 'var(--muted)' }, onclick: () => plateSheet(e) },
-    `Per side: ${txt}${l.remainder ? ` (+${l.remainder} ${l.units} short)` : ''} · bar ${l.bar} ${l.units}`);
+  return h('button.btn.ghost.small', { type: 'button', style: { padding: 0, minHeight: '32px', justifyContent: 'flex-start', textAlign: 'left', fontWeight: 500, color: 'var(--muted)' }, onclick: () => plateSheet(e) },
+    `Per side: ${txt}${l.remainder ? ` (+${l.remainder} ${l.units} short)` : ''} · ${l.bar} ${l.units} bar`);
 }
 
 function plateSheet(e) {
@@ -249,73 +453,64 @@ function exerciseCard(st, w, e, i, next, label) {
   const ex = exById(st, e.exId);
   const u = units();
   const sug = e.suggestion;
-  const target = `Target ${e.sets.filter((s) => !s.warmup).length} × ${e.repMin}–${e.repMax}`;
-  const sugText = sug ? `${fmtWeight(sug.kg, u)} × ${sug.reps[0]}${sug.reps.some((r) => r !== sug.reps[0]) ? '…' : ''}` : 'No history yet: enter your first numbers';
   const last = lastText(st, w, e.exId);
   const setup = st.exerciseNotes?.[e.exId];
   const effort = st.settings.logEffort;
   let workIdx = 0;
-  const rows = e.sets.map((s, j) => setRow(ex, e, i, s, j, s.warmup ? 'W' : String(++workIdx), next && next[0] === i && next[1] === j, effort));
-  return h('div.card', { 'data-ex': String(i), class: e.group ? 'superset' : '' },
-    h('div.card-head',
+  const rows = e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : String(++workIdx), next && next[0] === i && next[1] === j, effort));
+  const target = `${e.sets.filter((s) => !s.warmup).length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`;
+  return h('div.card', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
+    h('div.row.nowrap', { style: { gap: '12px' } },
+      h('button.icon-btn', { type: 'button', 'aria-label': `What ${ex?.name || e.exId} works`, onclick: () => exerciseInfo(st, e.exId) }, exIcon(ex, '.lg')),
       h('div.grow', h('h3', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
-        h('div.tiny.muted', `${MUSCLE_LABEL[e.muscle] || ''}${label ? ' · superset: alternate sets, rest after each pair' : ''}`)),
-      h('div.row.nowrap', { style: { gap: '4px' } },
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Move up', disabled: i === 0, onclick: () => commitAW((a) => { [a.exercises[i - 1], a.exercises[i]] = [a.exercises[i], a.exercises[i - 1]]; a.exercises = E.cleanGroups(a.exercises); }, { rerender: true }) }, '↑'),
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Move down', disabled: i === w.exercises.length - 1, onclick: () => commitAW((a) => { [a.exercises[i + 1], a.exercises[i]] = [a.exercises[i], a.exercises[i + 1]]; a.exercises = E.cleanGroups(a.exercises); }, { rerender: true }) }, '↓'),
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, '⋯'))),
-    setup ? h('div.small', { style: { color: 'var(--accent)' } }, '📌 ', setup) : null,
-    h('div.small', h('span', target), ' · ', h('button.btn.ghost.small', { type: 'button', style: { padding: 0, minHeight: '28px', color: 'var(--accent)' }, onclick: () => restSheet(i), 'aria-label': `Rest ${e.restSec} seconds, change` }, `Rest ${e.restSec}s`)),
-    !w.editingId ? h('div.small', { class: sug ? '' : 'muted' }, sug ? h('span', h('strong', 'Next: '), sugText, h('span.muted', ` · ${E.REASON_TEXT[sug.reason]}`)) : sugText) : null,
-    last ? h('div.tiny.muted', last) : null,
+        h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, '⋯')),
+    !w.editingId ? h('div.small', sug ? h('span', h('strong', `Aim for ${fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('span.muted', 'First time: enter a weight you can control for every rep.')) : null,
+    last ? h('div.small.muted', last) : null,
+    setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
-    h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', { style: { gridColumn: 'span 3' } }, u), h('span.center', 'Reps'), effort ? h('span.center', 'RIR') : null, h('span.center', 'Done')),
+    h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'RIR') : null, h('span.center', 'Done')),
     rows,
-    h('div.tiny.muted', 'Tap a set number to mark it as a warm-up.'),
     h('div.row',
-      h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { const x = a.exercises[i]; const last2 = x.sets[x.sets.length - 1]; x.sets.push({ kg: last2?.kg ?? null, reps: last2?.reps ?? null, done: false, warmup: false }); }, { rerender: true }) }, '+ Set'),
+      h('button.btn.small', { type: 'button', onclick: () => { addSet(i); render(); } }, '+ Set'),
       h('button.btn.small', { type: 'button', disabled: e.sets.length <= 1, onclick: () => commitAW((a) => { a.exercises[i].sets.pop(); }, { rerender: true }) }, '− Set'),
-      h('button.btn.small', { type: 'button', onclick: () => addWarmups(i) }, 'Warm-ups')));
+      h('button.btn.small', { type: 'button', onclick: () => restSheet(i), 'aria-label': `Rest ${e.restSec} seconds, change` }, icon('timer'), `${e.restSec}s`)));
 }
 
-function setRow(ex, e, i, s, j, label, isNext, effort) {
+function setRow(e, i, s, j, label, isNext, effort) {
   const u = units();
-  const kind = ex ? loadKind(ex) : 'bodyweight';
-  const step = increment(kind, u) || (u === 'lb' ? 5 : 1);
-  const kgIn = numInput({ value: displayWeight(s.kg, u), label: `Set ${label} weight in ${u}`, placeholder: '–',
-    onInput: (v) => commitAW((a) => { a.exercises[i].sets[j].kg = toKg(parseNum(v), u); }) });
-  const bump = (dir) => {
-    const cur = fromKg(s.kg ?? 0, u);
-    const nv = Math.max(0, Math.round((cur + dir * step) * 100) / 100);
-    commitAW((a) => { a.exercises[i].sets[j].kg = toKg(nv, u); });
-    s.kg = toKg(nv, u);
-    kgIn.value = displayWeight(s.kg, u);
-  };
-  const repIn = numInput({ value: s.reps ?? '', decimal: false, label: `Set ${label} reps`, placeholder: '–',
-    onInput: (v) => commitAW((a) => { const n = parseNum(v); a.exercises[i].sets[j].reps = n === null ? null : Math.round(n); }) });
+  const kgIn = numInput({ value: displayWeight(s.kg, u), label: `Set ${label} weight in ${u}`, placeholder: '–', onInput: (v) => { setKg(i, j, toKg(parseNum(v), u)); syncInputs(); } });
+  kgIn.dataset.k = `${i}:${j}:kg`;
+  const repIn = numInput({ value: s.reps ?? '', decimal: false, label: `Set ${label} reps`, placeholder: String(targetReps(e, j)), onInput: (v) => { setReps(i, j, parseNum(v)); syncInputs(); } });
+  repIn.dataset.k = `${i}:${j}:reps`;
   const rir = effort ? h('select.rir', { 'aria-label': `Set ${label} reps in reserve`, onchange: (ev) => commitAW((a) => { const v = ev.target.value; a.exercises[i].sets[j].rir = v === '' ? null : Number(v); }) },
     h('option', { value: '' }, '–'), [0, 1, 2, 3, 4].map((r) => h('option', { value: r, selected: s.rir === r }, r === 4 ? '4+' : String(r)))) : null;
   return h('div.set-row', { class: [s.done ? 'done' : '', s.warmup ? 'warmup' : '', isNext ? 'next' : '', effort ? 'effort' : ''].join(' ') },
     h('button.idx', { type: 'button', 'aria-pressed': String(!!s.warmup), 'aria-label': `Set ${label}${s.warmup ? ', warm-up' : ''}. Toggle warm-up`,
       onclick: () => commitAW((a) => { a.exercises[i].sets[j].warmup = !a.exercises[i].sets[j].warmup; }, { rerender: true }) }, label),
-    h('button.step', { type: 'button', 'aria-label': `Set ${label} weight down ${step} ${u}`, onclick: () => bump(-1) }, '−'),
-    kgIn,
-    h('button.step', { type: 'button', 'aria-label': `Set ${label} weight up ${step} ${u}`, onclick: () => bump(1) }, '+'),
-    repIn, rir,
-    h('button.tick', { type: 'button', class: s.done ? 'on' : '', 'aria-pressed': String(!!s.done), 'aria-label': `Set ${label} done`, onclick: () => toggleDone(i, j) }, '✓'));
+    kgIn, repIn, rir,
+    h('button.tick', { type: 'button', class: s.done ? 'on' : '', 'aria-pressed': String(!!s.done), 'aria-label': `Set ${label} done`, onclick: () => toggleDone(i, j) }, icon('check')));
 }
 
+/** Rest after a warm-up is short: it's light work. */
+const WARMUP_REST = 45;
+
+/** Tick or untick ONE set. Ticking starts the rest timer (after the pair, for supersets). */
 function toggleDone(i, j) {
   unlockOnce();
   let partnerHint = null;
+  let ticked = false;
   commitAW((a, st) => {
     const e = a.exercises[i];
     const s = e.sets[j];
     s.done = !s.done;
-    if (!s.done) return;
-    if (s.reps === null || s.reps === undefined) s.reps = e.suggestion?.reps?.[j] ?? e.repMin;
-    if (s.warmup) return;
+    st.timer = null;
+    if (!s.done || a.editingId) return;
+    ticked = true;
+    if (s.reps === null || s.reps === undefined) s.reps = targetReps(e, j);
+    if (!a.exercises.some((x) => x.sets.some((y) => !y.done))) return; // nothing left to rest for
+    if (s.warmup) { st.timer = T.startTimer(Math.min(WARMUP_REST, e.restSec), e.exId); return; }
     const p = partnerIndex(a, i);
     if (p >= 0) {
       const done = (x) => x.sets.filter((y) => y.done && !y.warmup).length;
@@ -326,9 +521,10 @@ function toggleDone(i, j) {
     }
     st.timer = T.startTimer(e.restSec, e.exId);
   });
+  lastLogged = ticked ? [i, j] : null;
   scrollToNext = true;
   render();
-  if (partnerHint) toast(`Superset: now ${partnerHint}`);
+  if (partnerHint) toast(`Superset: straight into ${partnerHint}`);
 }
 
 function addWarmups(i) {
@@ -352,14 +548,18 @@ function renameSheet() {
 }
 
 function exerciseMenu(i) {
-  sheet('Exercise', (close) => h('div',
+  const moveBy = (d) => commitAW((a) => { [a.exercises[i + d], a.exercises[i]] = [a.exercises[i], a.exercises[i + d]]; a.exercises = E.cleanGroups(a.exercises); lastLogged = null; focusEx = i + d; }, { rerender: true });
+  sheet(exName(store.get(), aw().exercises[i].exId), (close) => h('div',
+    i > 0 ? h('button.list-btn', { type: 'button', onclick: () => { close(); moveBy(-1); } }, 'Move up', h('span.muted', '↑')) : null,
+    i < aw().exercises.length - 1 ? h('button.list-btn', { type: 'button', onclick: () => { close(); moveBy(1); } }, 'Move down', h('span.muted', '↓')) : null,
+    h('button.list-btn', { type: 'button', onclick: () => { close(); addWarmups(i); } }, 'Add warm-up sets', h('span.muted', '›')),
     h('button.list-btn', { type: 'button', onclick: () => { close(); swapSheet(i); } }, 'Swap exercise', h('span.muted', '›')),
     h('button.list-btn', { type: 'button', onclick: () => { close(); setupSheet(i); } }, 'Setup notes (kept for next time)', h('span.muted', '›')),
     h('button.list-btn', { type: 'button', onclick: () => { close(); noteSheet(i); } }, 'Note for today', h('span.muted', '›')),
     h('button.list-btn', { type: 'button', onclick: () => { close(); restSheet(i); } }, 'Change rest time', h('span.muted', '›')),
     partnerIndex(aw(), i) >= 0 ? h('button.list-btn', { type: 'button', onclick: () => { close(); commitAW((a) => { const p = partnerIndex(a, i); delete a.exercises[i].group; delete a.exercises[p].group; }, { rerender: true }); } }, 'Split superset', h('span.muted', '›'))
       : aw().exercises[i + 1] && !aw().exercises[i + 1].group && !aw().exercises[i].group ? h('button.list-btn', { type: 'button', onclick: () => { close(); commitAW((a) => { a.exercises[i].group = 'Z'; a.exercises[i + 1].group = 'Z'; a.exercises = E.cleanGroups(a.exercises); }, { rerender: true }); } }, 'Superset with the next exercise', h('span.muted', '›')) : null,
-    h('button.list-btn', { type: 'button', style: { color: 'var(--bad)' }, onclick: () => { close(); commitAW((a) => { a.exercises.splice(i, 1); a.exercises = E.cleanGroups(a.exercises); }, { rerender: true }); } }, 'Remove exercise')));
+    h('button.list-btn', { type: 'button', style: { color: 'var(--bad)' }, onclick: () => { close(); commitAW((a) => { a.exercises.splice(i, 1); a.exercises = E.cleanGroups(a.exercises); focusEx = null; lastLogged = null; }, { rerender: true }); } }, 'Remove exercise')));
 }
 
 function setupSheet(i) {
@@ -402,48 +602,41 @@ function restSheet(i) {
 
 function profileForSwap(st, w) {
   if (w.profileId) return profileOf(st, w.profileId);
+  if (w.equipment) return { id: 'quick', name: 'Quick', equipment: w.equipment };
   return { id: 'all', name: 'All', equipment: [...new Set(st.profiles.flatMap((p) => p.equipment)), ...STRENGTH_EQUIPMENT] };
 }
 
 function swapSheet(i) {
   const st = store.get();
   const w = aw();
-  const e = w.exercises[i];
-  const prof = profileForSwap(st, w);
-  const alts = E.suggestAlternatives(e.exId, prof, library(st), st.exercisePrefs);
-  const fav = new Set(st.exercisePrefs.favourite);
-  sheet('Swap exercise', (close) => alts.length ? h('div', alts.map((ex) => h('button.list-btn', { type: 'button', onclick: () => {
+  swapPicker({ exId: w.exercises[i].exId, profile: profileForSwap(st, w), used: w.exercises.map((e) => e.exId), onPick: (ex) => {
     commitAW((a, s) => {
       const old = a.exercises[i];
-      const fresh = makeEntry(s, ex, { sets: old.sets.filter((x) => !x.warmup).length, goal: a.goal, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
-      a.exercises[i] = { ...fresh, note: old.note };
-    }, { rerender: true });
-    close();
-  } }, h('span', h('div.ex-name', fav.has(ex.id) ? '★ ' : '', ex.name), h('div.small.muted', ex.type)), h('span.muted', '›')))) : h('p.muted', 'No alternatives with this equipment.'));
+      const done = old.sets.filter((x) => x.done);
+      const left = old.sets.filter((x) => !x.warmup && !x.done).length || 1;
+      const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, repMin: old.repMin, repMax: old.repMax, restSec: old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
+      a.exercises[i] = done.length ? fresh : { ...fresh, note: old.note };
+      if (done.length) {
+        // Keep what was already lifted as its own entry, ahead of the replacement (and of its superset partner).
+        const { group, ...kept } = old;
+        const at = group && a.exercises[i - 1]?.group === group ? i - 1 : i;
+        a.exercises.splice(at, 0, { ...kept, sets: done });
+        focusEx = i + 1;
+      } else focusEx = i;
+      s.timer = done.length ? s.timer : null;
+      lastLogged = null;
+    });
+    scrollToNext = true;
+    render();
+  } });
 }
 
 function addExerciseSheet() {
   const st = store.get();
   const w = aw();
-  const excl = new Set(st.exercisePrefs.exclude);
-  const fav = new Set(st.exercisePrefs.favourite);
-  const avail = E.availableExercises(library(st), profileForSwap(st, w)).filter((e) => !excl.has(e.id))
-    .sort((a, b) => fav.has(b.id) - fav.has(a.id));
-  sheet('Add exercise', (close) => {
-    let q = '';
-    let muscle = '';
-    const list = h('div');
-    const draw = () => list.replaceChildren(...avail.filter((e) => (!q || e.name.toLowerCase().includes(q)) && (!muscle || e.primary === muscle)).slice(0, 60)
-      .map((ex) => h('button.list-btn', { type: 'button', onclick: () => {
-        commitAW((a, s) => { a.exercises.push(makeEntry(s, ex, { sets: 3, goal: a.goal }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null })); }, { rerender: true });
-        close();
-      } }, h('span', h('div.ex-name', fav.has(ex.id) ? '★ ' : '', ex.name), h('div.small.muted', MUSCLE_LABEL[ex.primary])), h('span.muted', '+'))));
-    draw();
-    return h('div.stack',
-      h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search exercises', oninput: (ev) => { q = ev.target.value.toLowerCase(); draw(); } }),
-      h('select', { 'aria-label': 'Muscle', onchange: (ev) => { muscle = ev.target.value; draw(); } }, h('option', { value: '' }, 'All muscles'), MUSCLES.map((m) => h('option', { value: m }, MUSCLE_LABEL[m]))),
-      list);
-  });
+  exercisePicker({ profile: profileForSwap(st, w), multi: true, onPick: (ex) => commitAW((a, s) => {
+    a.exercises.push(makeEntry(s, ex, { sets: 3, goal: a.goal }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null }));
+  }, { rerender: true }) });
 }
 
 function cardioCard(st, c, i) {
@@ -454,9 +647,9 @@ function cardioCard(st, c, i) {
     const n = parseNum(v); if (!n) return; a.cardio[i].interval = { ...(a.cardio[i].interval || iv), [key]: Math.round(n) };
   }) }));
   return h('div.card.cardio',
-    h('div.card-head', h('h3', c.finisher ? 'Finisher' : 'Cardio'),
+    h('div.card-head', h('div.row', actIcon(c.activityId), h('h3', c.finisher ? 'Finisher' : 'Cardio')),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'Remove cardio', onclick: () => commitAW((a) => { a.cardio.splice(i, 1); }, { rerender: true }) }, '✕')),
-    h('select', { 'aria-label': 'Activity', onchange: (ev) => commitAW((a) => { a.cardio[i].activityId = ev.target.value; }) },
+    h('select', { 'aria-label': 'Activity', onchange: (ev) => commitAW((a) => { a.cardio[i].activityId = ev.target.value; }, { rerender: true }) },
       activities(st).map((a) => h('option', { value: a.id, selected: a.id === c.activityId }, a.name))),
     segmented({ small: true, label: 'Intensity', value: c.intensity, options: [{ value: 'steady', label: 'Steady' }, { value: 'intervals', label: 'Intervals' }], onChange: (v) => commitAW((a) => { a.cardio[i].intensity = v; }, { rerender: true }) }),
     c.intensity === 'steady' ? h('div.tiny.muted', z2 ? `Zone 2: ${z2[0]}–${z2[1]} bpm` : 'Conversational pace (RPE 3–4)') : null,
@@ -482,7 +675,7 @@ function cardioCard(st, c, i) {
         if (x.timerStart) { x.minutes = Math.max(1, Math.round((Date.now() - x.timerStart) / 60000)); x.timerStart = null; }
         else x.timerStart = Date.now();
       }, { rerender: true }) }, running ? h('span', 'Stop ', h('span.num', { 'data-cardio-timer': String(c.timerStart) }, '')) : 'Start timer') : h('span'),
-      h('button.tick', { type: 'button', class: c.done ? 'on' : '', 'aria-pressed': String(!!c.done), 'aria-label': 'Cardio done', onclick: () => commitAW((a) => { a.cardio[i].done = !a.cardio[i].done; }, { rerender: true }) }, '✓')));
+      h('button.tick', { type: 'button', class: c.done ? 'on' : '', 'aria-pressed': String(!!c.done), 'aria-label': 'Cardio done', onclick: () => commitAW((a) => { a.cardio[i].done = !a.cardio[i].done; }, { rerender: true }) }, icon('check'))));
 }
 
 // ---------- Timer bar ----------
@@ -509,39 +702,41 @@ function tick() {
       delete intervalPhase[i];
     }
   });
-  if (!restBarEl) return;
+  if (!restEl) return;
   const t = st.timer;
   const now = Date.now();
   const state = !t ? 'idle' : T.isOver(t, now) ? 'over' : 'run';
-  if (restBarEl.dataset.state !== state) {
-    restBarEl.dataset.state = state;
-    restBarEl.className = 'restbar' + (state === 'over' ? ' over' : '');
-    if (state === 'idle') {
-      restBarEl.replaceChildren(h('div.row.between.nowrap',
-        h('span.small.muted', 'Rest timer'),
-        h('div.row.nowrap', { style: { gap: '6px' } }, T.QUICK_CHIPS.map((c) => h('button.chip', { type: 'button', onclick: () => startRest(c) }, `${c}s`)))));
-    } else if (state === 'run') {
-      restBarEl.replaceChildren(h('div.row.between.nowrap',
-        h('div', h('div.tiny.muted', t.exId ? `Rest · ${exName(st, t.exId)}` : 'Rest'), h('div.count', { 'data-count': '1' }, T.display(T.remaining(t, now)))),
-        h('div.row.nowrap', { style: { gap: '6px' } },
-          h('button.btn.small', { type: 'button', 'aria-label': 'Minus 15 seconds', onclick: () => adjustRest(-15) }, '−15'),
-          h('button.btn.small', { type: 'button', 'aria-label': 'Plus 15 seconds', onclick: () => adjustRest(15) }, '+15'),
-          h('button.btn.small', { type: 'button', onclick: () => store.commit((s) => { s.timer = null; }, { silent: true }) }, 'Skip'))));
+  if (restEl.dataset.state !== state) {
+    restEl.dataset.state = state;
+    restEl.className = `rest ${state}`;
+    const clearTimer = () => { store.commit((s) => { s.timer = null; }, { silent: true, flush: true }); tick(); };
+    const logged = lastLogged && w?.exercises[lastLogged[0]]?.sets[lastLogged[1]];
+    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, h('u', 'Undo'), ` · ${logged.kg ? `${fmtWeight(logged.kg, units())} × ` : ''}${logged.reps}${logged.kg ? '' : ' reps'} logged ✓`) : null;
+    if (state === 'idle') restEl.replaceChildren(...(undo ? [undo] : []));
+    else if (state === 'run') {
+      restEl.replaceChildren(
+        h('div.rest-bar', h('i', { 'data-restbar': '1' })),
+        h('div.row.between.nowrap',
+          h('div.grow', undo || h('div.tiny.muted', 'Rest'), h('div.count', { 'data-count': '1' }, T.display(T.remaining(t, now)))),
+          h('div.row.nowrap', { style: { gap: '6px' } },
+            h('button.btn.small', { type: 'button', 'aria-label': 'Minus 15 seconds', onclick: () => adjustRest(-15) }, '−15'),
+            h('button.btn.small', { type: 'button', 'aria-label': 'Plus 15 seconds', onclick: () => adjustRest(15) }, '+15'),
+            h('button.btn.small', { type: 'button', onclick: clearTimer }, 'Skip'))));
     } else {
-      restBarEl.replaceChildren(h('div.row.between.nowrap',
-        h('div', { role: 'alert' }, h('div.count', 'Rest over'), h('div.tiny', 'Next set when you\'re ready')),
-        h('button.btn', { type: 'button', onclick: () => store.commit((s) => { s.timer = null; }, { silent: true }) }, 'OK')));
+      restEl.replaceChildren(h('div.row.between.nowrap', h('div.count.small-count', { role: 'alert' }, 'Rest over. Go!'), h('button.btn.small', { type: 'button', onclick: clearTimer }, 'OK')));
       if (!t.alerted) {
         store.commit((s) => { if (s.timer) s.timer.alerted = true; }, { silent: true });
         T.beep();
         T.vibrate();
-        restBarEl.classList.add('flash');
+        restEl.classList.add('flash');
       }
     }
   }
   if (state === 'run') {
-    const c = restBarEl.querySelector('[data-count]');
+    const c = restEl.querySelector('[data-count]');
     if (c) c.textContent = T.display(T.remaining(t, now));
+    const b = restEl.querySelector('[data-restbar]');
+    if (b) b.style.width = `${Math.max(0, Math.min(100, (T.remaining(t, now) / Math.max(1, t.durationSec)) * 100))}%`;
   }
 }
 
@@ -553,7 +748,7 @@ function startRest(sec) {
 
 function adjustRest(d) {
   store.commit((s) => { if (s.timer) s.timer = T.adjust(s.timer, d); }, { silent: true });
-  restBarEl.dataset.state = '';
+  if (restEl) restEl.dataset.state = '';
   tick();
 }
 
@@ -632,14 +827,27 @@ async function finish() {
   store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true });
   closeOverlay();
   summarySheet(saved);
-  for (const f of afterFinish) f(saved);
 }
-
-/** Hooks run after a workout is saved (e.g. milestone toasts). */
-export const afterFinish = [];
 
 function prText(st, p, u) {
   return `${exName(st, p.exId)}: ${p.type === 'e1rm' ? `est. 1RM ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps at ${fmtWeight(p.kg, u)}`}`;
+}
+
+const BADGE_ICON = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
+
+/** Points earned by a workout, as something worth looking at. */
+function rewardCard(r) {
+  const fill = h('i', { style: { width: r.levelUp ? '0%' : `${(r.before.into / r.before.need) * 100}%` } });
+  requestAnimationFrame(() => setTimeout(() => { fill.style.width = `${(r.after.into / r.after.need) * 100}%`; }, 250));
+  const wk = r.after.week;
+  return h('div.reward',
+    r.levelUp ? h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: 18 }, (_, i) => h('i', { style: { left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 90}ms`, background: ['var(--accent)', 'var(--xp)', 'var(--good)', 'var(--streak)'][i % 4] } }))) : null,
+    h('div.reward-xp', `+${r.xp} XP`),
+    h('div.small', r.levelUp ? h('strong', `Level up! You're level ${r.after.level}: ${r.after.title}`) : `Level ${r.after.level} ${r.after.title} · ${r.after.need - r.after.into} XP to go`),
+    h('div.xp-bar', fill),
+    wk ? h('div.small.muted', wk.hit ? `Weekly goal met: ${wk.days} of ${wk.goal} days. ${r.after.streak}-week streak.` : `${wk.days} of ${wk.goal} days this week. ${wk.goal - wk.days} to go.`) : null,
+    [...r.quests.map((q) => ['target', `Quest done: ${q.title}`]), ...r.badges.map((b) => [BADGE_ICON[b.kind] || 'medal', `New badge: ${b.title}`])]
+      .map(([ic, t]) => h('div.reward-line', icon(ic), t)));
 }
 
 function summarySheet(w) {
@@ -648,14 +856,19 @@ function summarySheet(w) {
   const mins = w.cardio.reduce((a, c) => a + c.minutes, 0);
   const u = units();
   const best = bestPRsByLift(w.prs);
-  sheet('Workout saved', h('div.stack',
+  const since = st.lastExportAt ? st.workouts.filter((x) => (x.endedAt || 0) > new Date(st.lastExportAt).getTime()).length : st.workouts.length;
+  sheet('Workout saved', (close) => h('div.stack',
+    rewardCard(rewardFor(gameInput(st, todayFn()), w.id)),
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
-      h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')),
-      h('div.tile', h('div.v', fmtWeight(volume, u)), h('div.l', 'Volume')),
+      sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,
+      volume ? h('div.tile', h('div.v', fmtWeight(volume, u)), h('div.l', 'Volume')) : null,
       mins ? h('div.tile', h('div.v', `${mins} min`), h('div.l', 'Cardio')) : null),
-    best.length ? h('div.card.flat', h('h3', `🏆 PR on ${best.length} lift${best.length > 1 ? 's' : ''}`),
-      best.map((p) => h('div.small', prText(st, p, u)))) : h('p.muted.small', 'No PRs this time. Consistency is what counts.')));
+    best.length ? h('div.card.flat', h('div.row', icon('trophy', '.gold'), h('h3', `PR on ${best.length} lift${best.length > 1 ? 's' : ''}`)),
+      best.map((p) => h('div.small', prText(st, p, u)))) : null,
+    since >= 3 ? h('div.row.between.nowrap', h('span.small.muted', `${since} workouts not backed up. They only live on this phone.`),
+      h('button.btn.small', { type: 'button', onclick: () => doExport({ state: store.get(), commit: store.commit, rerender: () => {} }) }, 'Back up')) : null,
+    h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
 }
 
 // ---------- Quick cardio log ----------
@@ -683,8 +896,8 @@ export function quickCardio() {
           cardio: [{ activityId: d.activityId, minutes: d.minutes, distanceKm: d.distanceKm, avgHr: d.avgHr, intensity: d.intensity, finisher: false }] };
         store.commit((s) => { s.workouts.push(w); });
         close();
-        toast(sess ? `Logged and counted as ${sess.name}` : 'Cardio logged');
-        for (const f of afterFinish) f(w);
+        const r = rewardFor(gameInput(store.get(), todayFn()), w.id);
+        toast([`+${r.xp} XP.`, sess ? `Counted as ${sess.name}.` : 'Cardio logged.', r.levelUp ? `Level ${r.after.level}!` : '', ...r.badges.map((b) => `Badge: ${b.title}.`)].filter(Boolean).join(' '), { ms: 5000 });
       } }, 'Save'));
   });
 }

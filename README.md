@@ -7,11 +7,11 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 
 ## Using it
 
-1. **Plan** tab > **Build this week**: pick a goal (Muscle, Strength or General), a focus for each muscle, and 2–6 training days with length, equipment profile (Gym or Home) and start time. The week is generated to fit your time and equipment. Edit any session: swap, reorder, change sets, move, or skip (its sets move to later sessions).
+1. **Plan** tab > **Build it for me**: pick a goal (Muscle, Strength or General), a focus for each muscle, and 2–6 training days with length, equipment profile (Gym or Home) and start time. The week is generated to fit your time and equipment. Edit any session: swap, reorder, change sets, move, or skip (its sets move to later sessions). Keep an edit for this week or **every week**, or tap **Customise plan** to build your own from scratch.
 2. **Export** (Plan tab, top right) adds the week to Apple Calendar with an alert before each session.
-3. **Today** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tick a set and the rest timer starts. Finish saves the workout and flags PRs.
+3. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout, flags PRs and adds your XP. No plan today? **Quick workout** makes one from your time, muscles and equipment.
 4. **Progress** tab > **Check in** once a week (weight, resting heart rate, waist). Charts show body metrics, estimated 1RM per lift, weekly sets per muscle, sessions, volume and cardio. Tap **Set target** under any chart.
-5. **Weight loss (optional):** in the plan builder, turn on **Weight-loss phase**, enter a target weight and a date or pace, and pick cardio days. The plan adds cardio, finishers and a daily step target. Each week Today shows a review that suggests holding, stepping up or easing off, based only on your weigh-in trend. There is no food or calorie tracking.
+5. **Weight loss (optional):** in the plan builder, turn on **Weight-loss phase**, enter a target weight and a date or pace, and pick cardio days. The plan adds cardio, finishers and a daily step target. Each week Home shows a review that suggests holding, stepping up or easing off, based only on your weigh-in trend. There is no food or calorie tracking.
 
 More things you can do:
 

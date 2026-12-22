@@ -1,6 +1,9 @@
 // Helpers shared by views.
-import { h } from '../ui.js';
-import { allExercises, allActivities, findExercise, findActivity } from '../data.js';
+import { h, sheet } from '../ui.js';
+import { iconSvg } from '../icons.js';
+import { exerciseSvg, bodySvg, combinedLevels } from '../bodymap.js';
+import { gameState } from '../game.js';
+import { MUSCLE_LABEL, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
 import { estimateSessionSec } from '../engine.js';
 import { zone2 } from '../weight.js';
 import { metricSeries } from '../stats.js';
@@ -12,6 +15,44 @@ export const exName = (st, id) => findExercise(id, st.customExercises)?.name || 
 export const actName = (st, id) => findActivity(id, st.customActivities)?.name || id;
 export const exById = (st, id) => findExercise(id, st.customExercises);
 export const profileOf = (st, id) => st.profiles.find((p) => p.id === id) || st.profiles[0];
+
+// ---------- Pictures ----------
+
+export const icon = (name, cls = '') => h('span.ic' + cls, { html: iconSvg(name), 'aria-hidden': 'true' });
+/** Muscle-map icon for an exercise. */
+export const exIcon = (ex, cls = '') => h('span.ex-ic' + cls, { html: exerciseSvg(ex), 'aria-hidden': 'true' });
+export const actIcon = (id, cls = '') => h('span.ex-ic.act' + cls, { html: iconSvg(id), 'aria-hidden': 'true' });
+export const bodyFig = (levels, cls = '', label = null) => h('div.body-fig' + cls, { html: bodySvg(levels), ...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': 'true' }) });
+export const sessionExercises = (st, s) => (s.exercises || []).map((e) => exById(st, e.exId)).filter(Boolean);
+export const sessionLevels = (st, s) => combinedLevels(sessionExercises(st, s));
+
+/** 'Chest, back and quads' for a session. */
+export function muscleText(muscles, max = 4) {
+  const names = [...new Set(muscles)].map((m) => MUSCLE_LABEL[m].toLowerCase());
+  if (!names.length) return '';
+  const shown = names.slice(0, max);
+  const rest = names.length - shown.length;
+  const t = rest ? `${shown.join(', ')} +${rest}` : shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : shown[0];
+  return t[0].toUpperCase() + t.slice(1);
+}
+
+const equipText = (equip) => (equip?.length ? equip.map((alt) => alt.map((t) => EQUIPMENT_LABEL[t]).join(' + ')).join(' or ') : 'No equipment');
+
+/** What an exercise works, front and back. */
+export function exerciseInfo(st, exId) {
+  const ex = exById(st, exId);
+  if (!ex) return;
+  sheet(ex.name, h('div.stack',
+    bodyFig(combinedLevels([ex]), '.large', `Works ${muscleText([ex.primary])}`),
+    h('div.row.between', h('span', h('i.swatch.l3'), 'Main muscle'), h('strong', MUSCLE_LABEL[ex.primary])),
+    ex.secondary?.length ? h('div.row.between', h('span', h('i.swatch.l1'), 'Also works'), h('strong', ex.secondary.map((m) => MUSCLE_LABEL[m]).join(', '))) : null,
+    h('div.row.between', h('span', 'Equipment'), h('strong', { style: { textAlign: 'right' } }, equipText(ex.equip))),
+    st.exerciseNotes?.[exId] ? h('div.row.between', h('span', 'Setup'), h('strong', st.exerciseNotes[exId])) : null));
+}
+
+/** Inputs for the points, streak and quest rules. */
+export const gameInput = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal, goals: st.game.goals, exMuscle: (id) => exById(st, id)?.primary || null, today });
+export const game = (st, today) => gameState(gameInput(st, today));
 
 export function latestMetric(st, key) {
   const s = metricSeries(st.metrics, key);
@@ -58,14 +99,14 @@ export function weekStrip(st, wk, today, { onDay } = {}) {
 export function sessionLines(st, s) {
   if (s.kind === 'cardio') {
     const c = s.cardio[0];
-    return [h('div.row.between', h('span', actName(st, c.activityId)), h('span.muted.num', `${c.minutes} min · ${c.intensity === 'intervals' ? 'intervals' : 'steady'}`))];
+    return [h('div.ex-line', actIcon(c.activityId, '.sm'), h('span.grow', actName(st, c.activityId)), h('span.muted.num', `${c.minutes} min · ${c.intensity === 'intervals' ? 'intervals' : 'steady'}`))];
   }
   const labels = supersetLabels(s.exercises);
-  const rows = s.exercises.map((e, i) => h('div.row.between.nowrap',
+  const rows = s.exercises.map((e, i) => h('div.ex-line', exIcon(exById(st, e.exId), '.sm'),
     h('span.grow', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' }, title: 'Superset' }, labels[i]) : null, exName(st, e.exId)),
     h('span.muted.num', `${e.sets} × ${e.repMin}–${e.repMax}`)));
   for (const c of (s.cardio || []).filter((x) => x.finisher)) {
-    rows.push(h('div.row.between.nowrap', h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), h('span.muted.num', `${c.minutes} min`)));
+    rows.push(h('div.ex-line', actIcon(c.activityId, '.sm'), h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), h('span.muted.num', `${c.minutes} min`)));
   }
   return rows;
 }

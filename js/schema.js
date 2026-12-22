@@ -2,7 +2,7 @@
 import { MUSCLES, defaultProfiles } from './data.js';
 import { uid } from './util.js';
 
-export const VERSION = 2;
+export const VERSION = 3;
 
 export const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 
@@ -32,6 +32,9 @@ export function defaults() {
     customActivities: [],
     exercisePrefs: { exclude: [], favourite: [] },
     exerciseNotes: {},
+    routine: null, // the user's own weekly plan, see routine.js
+    quick: { minutes: 30, muscles: ['chest', 'back', 'quads'], equipment: null, goal: 'general', supersets: false },
+    game: { goals: [], custom: false }, // weekly training-day goals, see game.js
     block: null,
     milestonesSeen: [],
     onboarded: false,
@@ -89,6 +92,14 @@ MIGRATIONS[1] = (s) => {
   out.onboarded = s.onboarded ?? (Object.keys(s.plans || {}).length > 0 || (s.workouts || []).length > 0);
   out.profiles = (s.profiles || []).map((p) => ({ weights: { dumbbellMaxKg: null, kettlebellMaxKg: null }, ...p }));
   return out;
+};
+
+// Version 3: own plan, quick-workout settings and the weekly goal.
+MIGRATIONS[2] = (s) => {
+  const d = defaults();
+  const n = s.builder?.days?.length;
+  return { ...s, version: 3, routine: s.routine ?? null, quick: { ...d.quick, ...(s.quick || {}) },
+    game: s.game || { goals: n && n !== 3 ? [{ from: '2000-01-03', n }] : [], custom: false } };
 };
 
 export function migrate(input) {
@@ -158,6 +169,10 @@ export function validate(s) {
   if (!isObj(s.targets)) err('targets must be an object');
   if (!isObj(s.exercisePrefs) || !Array.isArray(s.exercisePrefs.exclude) || !Array.isArray(s.exercisePrefs.favourite)) err('exercisePrefs must have exclude and favourite lists');
   if (!isObj(s.exerciseNotes)) err('exerciseNotes must be an object');
+  if (s.routine !== null && (!isObj(s.routine) || !Array.isArray(s.routine.sessions)
+    || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !(d.weekday >= 1 && d.weekday <= 7) || !Array.isArray(d.exercises)))) err('routine must be null or a list of days');
+  if (!isObj(s.quick) || !Array.isArray(s.quick.muscles)) err('quick must be an object with muscles');
+  if (!isObj(s.game) || !Array.isArray(s.game.goals)) err('game must be an object with goals');
   if (s.block !== null && !isObj(s.block)) err('block must be an object or null');
   if (s.settings && !Array.isArray(s.settings.plates)) err('settings.plates must be a list');
   if (s.weightGoal !== null && s.weightGoal !== undefined && !isObj(s.weightGoal)) err('weightGoal must be an object or null');
