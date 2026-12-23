@@ -1,5 +1,5 @@
 // Shared exercise editing: the visual exercise picker and the sets/reps/rest list editor.
-import { h, sheet, toast } from '../ui.js';
+import { h, sheet, toast, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
@@ -79,6 +79,17 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
   let open = -1;
   const settings = () => store.get().settings;
   const apply = (xs, keepOpen = open) => { set(xs); open = keepOpen; draw(); };
+  /** Move one exercise, keeping whichever row was open open. */
+  const reorder = (from, to) => {
+    const before = get();
+    if (to < 0 || to >= before.length) return;
+    const wasOpen = open;
+    const order = L.moveTo(before.map((_, k) => k), from, to);
+    const after = L.moveTo(before, from, to);
+    apply(after, order.indexOf(wasOpen));
+    const pairs = (xs) => xs.filter((e) => e.group).length;
+    if (pairs(after) < pairs(before)) toast('Superset split', { action: 'Undo', onAction: () => apply(before, wasOpen) });
+  };
   const draw = () => {
     const st = store.get();
     const xs = get();
@@ -86,22 +97,28 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
     el.replaceChildren(...xs.map((e, i) => {
       const isOpen = i === open;
       const ex = exById(st, e.exId);
-      return h('div.edit-ex', { class: isOpen ? 'open' : '' },
+      return h('div.edit-ex.sortable', { class: isOpen ? 'open' : '' },
         h('div.edit-head',
           howBtn(st, e.exId),
           h('button.edit-main', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? -1 : i; draw(); } },
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
               h('div.small.muted.num', `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`} · rest ${e.restSec}s`)),
             icon(isOpen ? 'chev_u' : 'chev_d', '.go')),
-        ),
+          xs.length > 1 ? h('button.grip', { type: 'button', 'aria-label': `Reorder ${ex?.name || e.exId}, ${i + 1} of ${xs.length}. Drag, or use the up and down arrow keys`, onkeydown: (ev) => {
+            const d = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+            if (!d) return;
+            ev.preventDefault();
+            reorder(i, i + d);
+            el.querySelectorAll('.grip')[Math.max(0, Math.min(xs.length - 1, i + d))]?.focus();
+          } }, icon('grip')) : null),
         isOpen ? h('div.edit-body',
           stepRow('Sets', String(e.sets), (d) => apply(L.patch(xs, i, { sets: e.sets + d }))),
           stepRow('Reps from', String(e.repMin), (d) => apply(L.patch(xs, i, { repMin: e.repMin + d }))),
           stepRow('Reps to', String(e.repMax), (d) => apply(L.patch(xs, i, { repMax: e.repMax + d }))),
           stepRow('Rest', `${e.restSec}s`, (d) => apply(L.patch(xs, i, { restSec: e.restSec + d })), 15),
           h('div.row',
-            h('button.btn.small', { type: 'button', disabled: i === 0, onclick: () => apply(L.move(xs, i, -1), i - 1) }, icon('arrow_u'), 'Up'),
-            h('button.btn.small', { type: 'button', disabled: i === xs.length - 1, onclick: () => apply(L.move(xs, i, 1), i + 1) }, icon('arrow_d'), 'Down'),
+            h('button.btn.small', { type: 'button', disabled: i === 0, onclick: () => reorder(i, i - 1) }, icon('arrow_u'), 'Up'),
+            h('button.btn.small', { type: 'button', disabled: i === xs.length - 1, onclick: () => reorder(i, i + 1) }, icon('arrow_d'), 'Down'),
             h('button.btn.small', { type: 'button', onclick: () => swapPicker({ exId: e.exId, profile, used: xs.map((x) => x.exId), onPick: (n) => apply(L.swap(get(), i, n, goal, settings())) }) }, icon('swap'), 'Swap'),
             e.group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.unpair(xs, i)) }, 'Split superset')
               : xs[i + 1] && !xs[i + 1].group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.pair(xs, i)) }, 'Superset with next') : null,
@@ -113,6 +130,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
     h('button.btn.block', { type: 'button', onclick: () => exercisePicker({ title: 'Add exercises', profile, multi: true, onPick: (ex) => apply(L.add(get(), ex, goal, settings()), -1) }) }, icon('plus'), 'Add exercises'));
     onDraw?.();
   };
+  dragToReorder(el, reorder);
   draw();
   return el;
 }

@@ -223,11 +223,12 @@ export function balance(days) {
 export const list = {
   add: (xs, ex, goal, settings = {}) => [...xs, { exId: ex.id, muscle: ex.primary, type: ex.type, sets: 3, ...repRest(goal, ex.type, ex.id, settings) }],
   remove: (xs, i) => cleanGroups(xs.filter((_, k) => k !== i)),
-  move: (xs, i, dir) => {
+  move: (xs, i, dir) => list.moveTo(xs, i, i + dir),
+  /** Take the exercise at `from` out and put it back in at `to`. */
+  moveTo: (xs, from, to) => {
     const out = [...xs];
-    const j = i + dir;
-    if (j < 0 || j >= out.length) return out;
-    [out[i], out[j]] = [out[j], out[i]];
+    if (from === to || from < 0 || from >= out.length || to < 0 || to >= out.length) return out;
+    out.splice(to, 0, ...out.splice(from, 1));
     // A superset only makes sense for neighbours.
     return cleanGroups(out.map((e, k) => (e.group && out[k - 1]?.group !== e.group && out[k + 1]?.group !== e.group ? (({ group, ...rest }) => rest)(e) : e)));
   },

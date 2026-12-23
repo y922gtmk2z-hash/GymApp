@@ -32,6 +32,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Text sizes are in `rem`: `applyTextSize()` in `js/app.js` scales the root to the iPhone's text size and sets `.big-text` from 1.2x. Check new layouts at 1.5x.
 - Home is for today and this week. Trends, records and badges belong in Progress.
 - Class names are global: check a tone or state name isn't already a component before reusing it.
+- Exercises are reordered by their `.grip` with `dragToReorder()` (`js/ui.js`). Keep the Up/Down buttons and arrow keys working too: dragging can't be the only way.
 - Plan setup and editing is `js/views/setup.js`. No gym jargon in names or labels (no "Upper A", "Push", "Pull").
 - XP, levels, streaks and quests (`game.js`) are derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. Keep the caps: don't reward overtraining.
 - Suggestions (deload, weekly review, backup reminder) are always dismissible, never forced.
