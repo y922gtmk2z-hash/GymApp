@@ -1,4 +1,4 @@
-// Plan tab: the week, session editing, goals, volume bars, calendar export. Setting up the plan itself is in setup.js.
+// Plan tab: the week, session editing, volume bars, calendar export. Setting up the plan itself is in setup.js.
 import { h, segmented, sheet, toast, confirmSheet, empty } from '../ui.js';
 import * as E from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
@@ -15,7 +15,6 @@ import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
 import { applyAway, applyResting, awayDays } from '../away.js';
 import { applyGoals, isLightWeek } from '../goals.js';
-import { goalsCard } from './goals.js';
 import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
 import {
   library, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
@@ -70,7 +69,6 @@ export function render(root, ctx) {
       h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
       h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals')),
     st.routine?.active ? awayRow(today) : null));
-  if (st.routine?.active) stack.append(goalsCard(st, today));
   stack.append(volumeCard(st, plan));
 }
 

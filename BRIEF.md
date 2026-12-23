@@ -264,6 +264,11 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - Saved for this week as you go. "Every week" is offered afterwards, not asked.
 - On the week list, tapping a workout edits it; Move is inside, for anyone not dragging.
 
+## 7i. [R11] Three tabs (2026-12-23)
+- Home, Plan and Progress. "More" is gone: settings, exercises, equipment and backup are behind the gear, top right, with a dot when an update is ready.
+- Progress opens on goals and lifts, then training (with past workouts), then weight. Strength goals moved here from Plan.
+- The streak sits on Home's week line, not in the top bar.
+
 ## 7h. [R10] One-screen Home (2026-12-23)
 - Home fits one screen: the week strip, today's workout (Start, Edit, Shorten), then single lines for something else, what's next, days this week and the main strength goal.
 - At most one suggestion at a time, as one line that opens the question. The next one waits its turn.

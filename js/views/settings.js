@@ -1,18 +1,17 @@
-import { h, segmented, toast, confirmSheet, field, numInput, sheet, empty } from '../ui.js';
+// Settings, behind the gear: preferences, and pages for exercises, equipment and backup.
+import { h, segmented, toast, confirmSheet, field, numInput, sheet } from '../ui.js';
 import { makeBackup, parseBackup, summarize } from '../schema.js';
 import { saveFile, pickFile } from '../share.js';
 import * as store from '../store.js';
 import { isPersisted, backend, dropCopy } from '../db.js';
-import { backupState, workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
-import { fmtVolume, displayWeight } from '../units.js';
-import { fmtDuration } from '../util.js';
-import { exName, actName, exById, exIcon, actIcon, icon, howBtn, exerciseInfo, activityInfo, bodyFig, sessionLevels } from './common.js';
+import { backupState } from '../stats.js';
+import { exName, actName, actIcon, icon, howBtn, exerciseInfo, activityInfo } from './common.js';
 import { muscleFilter } from './edit.js';
 import { withSampleData } from '../sample.js';
 import { setRest } from '../routine.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
-import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
+import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug } from '../util.js';
 import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, STRENGTH_EQUIPMENT, CARDIO_EQUIPMENT, guessPattern, LIBRARY, ACTIVITIES } from '../data.js';
 
 const PLAIN = { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' };
@@ -78,13 +77,11 @@ function renderLibrary(root, ctx) {
   draw();
 }
 
-/** Where things live. Grouped the way people look for them, with the current state where it helps. */
-const SECTIONS = [
-  { id: 'workouts', group: 'Training', label: 'Workout history', icon: 'history', tone: 'good', hint: (st) => (st.workouts.length ? `${st.workouts.length} workout${st.workouts.length > 1 ? 's' : ''}` : 'Nothing logged yet') },
-  { id: 'library', group: 'Training', label: 'Exercise library', icon: 'dumbbell', tone: 'accent', hint: () => 'How-tos, favourites and your own exercises' },
-  { id: 'profiles', group: 'Training', label: 'Equipment', title: 'Equipment profiles', icon: 'bolt', tone: 'xp', hint: (st) => st.profiles.map((p) => p.name).join(', ') },
-  { id: 'settings', group: 'App', label: 'Settings', icon: 'gear', tone: 'muted', hint: (st) => `${st.settings.units}, ${st.settings.theme} theme, rest times, plates` },
-  { id: 'backup', group: 'App', label: 'Backup', icon: 'cloud', tone: 'cardio', hint: (st) => backupHint(st), warn: (st) => backupDue(st) },
+/** Pages with too much on them to sit among the settings themselves. */
+const PAGES = [
+  { id: 'library', label: 'Exercises', icon: 'dumbbell', tone: 'accent', render: renderLibrary, hint: () => 'How-tos, favourites and your own' },
+  { id: 'profiles', label: 'Equipment', icon: 'bolt', tone: 'accent', render: renderProfiles, hint: (st) => st.profiles.map((p) => p.name).join(', ') },
+  { id: 'backup', label: 'Backup', icon: 'cloud', tone: 'accent', render: renderBackup, hint: (st) => backupHint(st), warn: (st) => backupDue(st) },
 ];
 
 const backupAge = (st) => (st.lastExportAt ? daysBetween(isoDate(new Date(st.lastExportAt)), today()) : null);
@@ -98,24 +95,16 @@ function backupHint(st) {
 }
 
 export function render(root, ctx) {
-  const sub = ctx.params[0];
-  const section = SECTIONS.find((s) => s.id === sub);
-  if (!section) return renderMenu(root, ctx);
-  ctx.setTitle(section.title || section.label, { back: '#/more' });
-  ({ workouts: renderWorkouts, library: renderLibrary, profiles: renderProfiles, settings: renderSettings, backup: renderBackup })[section.id](root, ctx);
-}
-
-function renderMenu(root, ctx) {
+  const page = PAGES.find((p) => p.id === ctx.params[0]);
+  ctx.setTitle(page ? page.label : 'Settings', { back: page ? '#/settings' : ctx.lastTab });
+  if (page) { page.render(root, ctx); return; }
   const st = ctx.state;
-  ctx.setTitle('More');
-  if (ctx.applyUpdate) root.append(h('div.card.rows.update', h('button.nav-row', { type: 'button', onclick: ctx.applyUpdate },
-    h('span.nav-ic.accent', icon('arrow_d')), h('span.grow', h('b', 'Update ready'), h('span.small.muted', 'Tap to get the new version. Your data stays.')), icon('chev_r', '.go'))));
-  root.append(h('div.stack', [...new Set(SECTIONS.map((s) => s.group))].map((g) => h('section.stack.tight', { 'aria-label': g },
-    h('h2.group', g),
-    h('div.card.rows', SECTIONS.filter((s) => s.group === g).map((s) =>
-      h('a.nav-row', { href: '#/more/' + s.id },
-        h('span.nav-ic', { class: s.tone }, icon(s.icon)),
-        h('span.grow', h('b', s.label), h('span.small', { class: s.warn?.(st) ? 'warn' : 'muted' }, s.hint(st))), icon('chev_r', '.go'))))))));
+  const row = (attrs, tone, ic, label, hint, warn) => h(attrs.href ? 'a.nav-row' : 'button.nav-row', attrs, h('span.nav-ic', { class: tone }, icon(ic)),
+    h('span.grow', h('b', label), h('span.small', { class: warn ? 'warn' : 'muted' }, hint)), icon('chev_r', '.go'));
+  root.append(h('div.stack',
+    ctx.applyUpdate ? h('div.card.rows.update', row({ type: 'button', onclick: ctx.applyUpdate }, 'accent', 'arrow_d', 'Update ready', 'Tap to get the new version. Your data stays.')) : null,
+    h('div.card.rows', PAGES.map((p) => row({ href: `#/settings/${p.id}` }, p.tone, p.icon, p.label, p.hint(st), p.warn?.(st))))));
+  renderSettings(root, ctx);
 }
 
 function renderSettings(root, ctx) {
@@ -126,7 +115,7 @@ function renderSettings(root, ctx) {
   const toggle = (label, hint, on, fn) => h('label.check.switch', h('span.grow', label, h('span.small.muted.block', hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => quiet((st) => fn(st, e.target.checked)) }));
   const restInput = (type, label) => numInput({ value: s.restDefaults[type] ?? '', decimal: false, label: `Rest for ${label} in seconds`,
     onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { today: today(), type })); }); } });
-  root.append(h('div.stack.roomy',
+  root.append(h('div.stack.roomy.settings',
     group('You',
       field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) }))),
     group('Display',
@@ -359,64 +348,4 @@ function editCustomActivity(ctx, existing) {
           close(); toast('Saved');
         } }, 'Save')));
   });
-}
-
-
-// ---------- Workout history ----------
-
-function renderWorkouts(root, ctx) {
-  const st = ctx.state;
-  const list = [...st.workouts].sort((a, b) => (a.date === b.date ? (b.endedAt || 0) - (a.endedAt || 0) : a.date < b.date ? 1 : -1));
-  if (!list.length) {
-    root.append(h('div.card', empty('No workouts yet', 'Finished workouts appear here.')));
-    return;
-  }
-  const u = st.settings.units;
-  const months = new Map();
-  for (const w of list) { const k = w.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(w); }
-  const row = (w) => {
-    const { volume, sets } = workoutVolume(w);
-    const mins = (w.cardio || []).reduce((a, c) => a + c.minutes, 0);
-    const records = bestPRsByLift(w.prs).length;
-    const facts = [w.durationSec ? `${Math.max(1, Math.round(w.durationSec / 60))} min` : null, sets ? `${sets} sets` : null, volume ? fmtVolume(volume, u) : null, !sets && mins ? 'cardio' : null];
-    return h('button.nav-row', { type: 'button', onclick: () => workoutSheet(ctx, w.id) },
-      h('span.date', h('span', WEEKDAY_SHORT[weekday(w.date) - 1]), h('b.num', String(Number(w.date.slice(8))))),
-      h('span.grow', h('b', w.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))),
-      records ? h('span.pr-tag', { 'aria-label': `${records} record${records > 1 ? 's' : ''}` }, icon('trophy'), String(records)) : null, icon('chev_r', '.go'));
-  };
-  root.append(h('div.stack.roomy', [...months].map(([k, ws]) => h('section.stack.tight', { 'aria-label': monthName(k) },
-    h('div.row.between', h('h2.group', monthName(k)), h('span.small.muted', `${ws.length} workout${ws.length > 1 ? 's' : ''}`)), h('div.card.rows', ws.map(row))))));
-}
-
-const monthName = (k) => parseDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
-
-function workoutSheet(ctx, id) {
-  const st = store.get();
-  const w = st.workouts.find((x) => x.id === id);
-  const u = st.settings.units;
-  sheet(w.name, (close) => h('div.stack',
-    h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
-    w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
-    w.exercises.map((e) => h('div.ex-line.tall', exIcon(exById(st, e.exId)), h('div.grow', h('div.ex-name', exName(st, e.exId)),
-      h('div.small.muted.num', e.sets.map((s) => `${s.warmup ? 'W ' : ''}${displayWeight(s.kg, u)}×${s.reps}`).join(', ')),
-      e.note ? h('div.small', e.note) : null))),
-    (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
-      h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))))),
-    w.note ? h('p.small', w.note) : null,
-    h('div.sheet-foot',
-      w.exercises.length ? h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); repeatWorkout(ctx, w); } }, icon('play'), 'Do this again') : null,
-      h('div.row.nowrap.even',
-      h('button.btn.danger.big', { type: 'button', onclick: async () => {
-        if (!(await confirmSheet('Delete workout?', 'This can\'t be undone.', { ok: 'Delete', danger: true }))) return;
-        ctx.commit((s) => { s.workouts = recomputeAllPRs(s.workouts.filter((x) => x.id !== id)); });
-        close(); toast('Workout deleted');
-      } }, 'Delete'),
-      h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.editWorkout(id); } }, icon('edit'), 'Edit workout')))));
-}
-
-/** Start a past workout again. Weights come from the latest history, not from that day. */
-function repeatWorkout(ctx, w) {
-  const st = store.get();
-  const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
-  ctx.startWorkout(null, { quick: { kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
 }

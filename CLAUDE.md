@@ -17,7 +17,8 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 
 ## Layout
-- `js/app.js` boots the store, router and service worker. Views live in `js/views/` (`today`, `plan`, `progress`, `more`, `workout` overlay, `banners` for Today suggestions, `common` helpers).
+- Three tabs: Home, Plan, Progress. Settings sit behind the gear in the top bar (`#/settings`), and its back button returns to the tab it was opened from (`ctx.lastTab`). Strength goals are set and shown in Progress, not Plan. Don't add a tab.
+- `js/app.js` boots the store, router and service worker. Views live in `js/views/` (`today`, `plan`, `progress`, `settings`, `history` inside Progress, `workout` overlay, `banners` for Today suggestions, `common` helpers).
 - Shared exercise editing (picker, sets/reps/rest list) is `js/views/edit.js`; quick workout flow is `js/views/quick.js`.
 - Muscle pictures come from `bodymap.js`, drawn from each exercise's `primary`/`secondary` muscles, so new and custom exercises get one for free.
 - How-tos: `js/howto.js` holds steps and start/finish poses for every built-in exercise, drawn by `js/figure.js`. A new library exercise needs an entry (`tests/howto.test.js` fails without one). Show an exercise with `howBtn()` or `exerciseInfo()` from `common.js` so its how-to is always one tap away.
@@ -51,7 +52,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - A finished workout stays in that journal until the database confirms it (`commit(fn, { flush: true, finished: id })`). If the database fails, `db.js` saves to localStorage and reads it back first next time. If saved data can't be opened, `store.init()` throws `DataUnavailable` and the app says so: never start fresh over it. Upgrades keep the old document as `before:<userId>`. Covered by `tests/store.test.js`.
 - Each document is `state:<userId>` and `meta` says which is current (`js/db.js`). One person per device now, but keep the format. `store.replace()` keeps the current id.
 - Session time estimates include `CHANGEOVER_SEC` per exercise; sessions are capped by `maxExercises()` and never keep one-set exercises.
-- `js/sample.js` builds deterministic demo data (More > Settings > Load sample data); keep it valid (`tests/schema.test.js`).
+- `js/sample.js` builds deterministic demo data (Settings > Load sample data); keep it valid (`tests/schema.test.js`).
 
 ## Service worker
 - When you add, remove or change any shell file, **bump `VERSION` in `sw.js`** and keep the `SHELL` list in sync. `tests/sw.test.js` fails if the list and disk differ.

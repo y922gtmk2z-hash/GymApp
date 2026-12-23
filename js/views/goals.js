@@ -6,7 +6,7 @@ import { applyEdits, describe } from '../coach.js';
 import { e1rmSeries, epley, isBodyweightOnly, repsSeries } from '../stats.js';
 import { fmtWeight, fromKg, toKg } from '../units.js';
 import { today as todayFn, addDays, fmtDate, weekStart, parseNum, round, uid } from '../util.js';
-import { exById, exIcon, exName, icon, library } from './common.js';
+import { exById, exName, icon, library } from './common.js';
 import { changePlan, coachArgs } from './coach.js';
 
 const fmtGoal = (g, v, u) => (g.kind === 'reps' ? `${Math.round(v)} reps` : fmtWeight(v, u));
@@ -65,17 +65,14 @@ export function goalLine(st, today) {
   return { text: exName(st, g.exId), value: h('b.num' + (tone ? `.${tone}` : ''), path), label: `Goal: ${exName(st, g.exId)}, ${path}. ${STATE[s.state][1]}`, open: () => weeksSheet(g.id) };
 }
 
-/** Compact list for the Plan page. */
-export function goalsCard(st, today) {
-  const gs = G.activeGoals(st.liftGoals);
+/** A way to add a goal, with what one is for if there are none yet. */
+export function newGoal(st) {
+  const n = G.activeGoals(st.liftGoals).length;
+  if (n >= G.MAX_GOALS) return null;
+  if (n) return h('button.btn.block', { type: 'button', onclick: () => goalSheet() }, icon('plus'), 'Add another goal');
   return h('section.card', { 'aria-label': 'Strength goals' },
-    h('div', h('h2', 'Strength goals'), gs.length ? null : h('p.small.muted.sub', 'Aim for a number, like a 100 kg bench by June. Your plan works towards it.')),
-    gs.length ? h('div', gs.map((g) => {
-      const s = goalStatus(st, g, today);
-      return h('button.list-btn.ex', { type: 'button', onclick: () => weeksSheet(g.id) }, exIcon(exById(st, g.exId)),
-        h('span.grow', h('span.ex-name.block', goalTitle(st, g)), h('span.small.muted.block', `By ${fmtDate(g.by)}${s.weeksLeft ? ` · ${s.weeksLeft} week${s.weeksLeft > 1 ? 's' : ''} left` : ''}`)), stateBadge(st, g, s, today));
-    })) : null,
-    gs.length < G.MAX_GOALS ? h('button.btn.block', { type: 'button', onclick: () => goalSheet() }, icon(gs.length ? 'plus' : 'target'), gs.length ? 'Add another' : 'Set a goal') : null);
+    h('div', h('h2', 'Strength goals'), h('p.small.muted.sub', 'Aim for a number, like a 100 kg bench by June. Your plan works towards it.')),
+    h('button.btn.block', { type: 'button', onclick: () => goalSheet() }, icon('target'), 'Set a goal'));
 }
 
 const KIND = { light: 'Lighter week', away: 'Away', test: 'Test day' };

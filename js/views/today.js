@@ -42,7 +42,6 @@ export function render(root, ctx) {
   }
   const g = streakOf(st, today);
 
-  ctx.setActions(streakPill(g));
   stack.append(weekStrip(st, wk, today, { onDay: () => (plan ? weekSheet(ctx) : ctx.navigate('plan')) }));
 
   const away = awayCard(today);
@@ -63,7 +62,7 @@ export function render(root, ctx) {
   stack.append(h('div.home-lines',
     rest ? null : line('swap', 'Something else', { onclick: () => elseSheet(ctx, plan, today) }),
     away || !plan || rest ? null : nextLine(ctx, plan, today),
-    line('progress', weekText(g), { onclick: () => weekGoalSheet(ctx, plan, g, today), label: `${weekText(g)}. Weekly goal and muscles trained` }),
+    line('progress', weekText(g), { onclick: () => weekGoalSheet(ctx, plan, g, today), end: g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, label: `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Weekly goal and muscles trained` }),
     goal ? line('target', goal.text, { onclick: goal.open, end: goal.value, label: goal.label }) : null));
 }
 
@@ -111,27 +110,18 @@ function dayRing(days, goal) {
   return h('div.ring', { class: pct >= 1 ? 'full' : '', html: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}"/>${days ? `<circle class="v" cx="32" cy="32" r="${r}" stroke-dasharray="${pct * c} ${c}" transform="rotate(-90 32 32)"/>` : ''}</svg><div><b>${days}/${goal}</b><span>days</span></div>` });
 }
 
-const streakPill = (g) => h('button.streak', { type: 'button', class: g.streak ? 'on' : '', 'aria-label': `${g.streak} week streak. How it works`, onclick: () => rulesSheet(g) },
-  icon('flame'), h('b.num', String(g.streak)));
-
 /** Training days against the weekly goal, what's been trained, and changing the goal. */
 function weekGoalSheet(ctx, plan, g, today) {
   let n = g.week.goal;
   const left = Math.max(0, g.week.goal - g.week.days);
-  const [title, msg] = g.week.hit ? ['Weekly goal met', 'Anything more is a bonus.'] : g.week.away ? ['Week paused', 'Your streak is safe while you\'re away.']
+  const [title, msg] = g.week.hit ? ['Weekly goal met', `${g.streak} week${g.streak > 1 ? 's' : ''} in a row${g.best > g.streak ? `. Your best is ${g.best}` : ''}.`] : g.week.away ? ['Week paused', 'Your streak is safe while you\'re away.']
     : [`${left} more day${left > 1 ? 's' : ''} to go`, g.streak ? `Makes it ${g.streak + 1} weeks in a row.` : 'Hit your goal to start a streak.'];
   sheet('Weekly goal', (close) => h('div.stack',
     h('div.goal-row', dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg))),
     muscleWeek(ctx.state, plan, g, today),
     h('div.field', h('label', 'Days a week'), segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),
-      h('small.hint', 'Pick something you can hit most weeks. Past weeks keep the goal they had.')),
+      h('small.hint', 'Pick something you can hit most weeks: hitting it keeps your streak, and rest days never break it. Past weeks keep the goal they had.')),
     h('button.btn.primary.block', { type: 'button', onclick: () => { close(); if (n !== g.week.goal) ctx.commit((s) => { s.game = { goals: setGoal(s.game.goals, weekStart(todayFn()), n), custom: true }; }); } }, 'Done')));
-}
-
-function rulesSheet(g) {
-  sheet(`${g.streak}-week streak`, h('div.stack',
-    h('p', 'A week counts when you hit your weekly goal, so rest days never break it.', g.best > g.streak ? ` Your best is ${g.best}.` : ''),
-    h('p', 'Going away or ill? Pause your plan from the Plan page and the week doesn\'t count at all.')));
 }
 
 function quickButtons(ctx) {
@@ -266,6 +256,6 @@ function welcomeCard(ctx) {
         const demo = withSampleData({ ...defaults(), user: clone(user) }, todayFn());
         demo.settings.theme = settings.theme;
         store.replace(demo);
-        toast('Showing example data. Erase it in More > Settings.', { ms: 6000 });
+        toast('Showing example data. Erase it in Settings.', { ms: 6000 });
       } }, 'See an example')));
 }

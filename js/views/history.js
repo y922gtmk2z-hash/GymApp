@@ -1,0 +1,74 @@
+// Past workouts: the latest few for Progress, the full list, and one workout's details.
+import { h, toast, confirmSheet, sheet, empty } from '../ui.js';
+import * as store from '../store.js';
+import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
+import { fmtVolume, displayWeight } from '../units.js';
+import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
+import { exName, actName, exById, exIcon, actIcon, icon, bodyFig, sessionLevels } from './common.js';
+
+const newestFirst = (workouts) => [...workouts].sort((a, b) => (a.date === b.date ? (b.endedAt || 0) - (a.endedAt || 0) : a.date < b.date ? 1 : -1));
+
+function workoutRow(ctx, w) {
+  const u = ctx.state.settings.units;
+  const { volume, sets } = workoutVolume(w);
+  const mins = (w.cardio || []).reduce((a, c) => a + c.minutes, 0);
+  const records = bestPRsByLift(w.prs).length;
+  const facts = [w.durationSec ? `${Math.max(1, Math.round(w.durationSec / 60))} min` : null, sets ? `${sets} sets` : null, volume ? fmtVolume(volume, u) : null, !sets && mins ? 'cardio' : null];
+  return h('button.nav-row', { type: 'button', onclick: () => workoutSheet(ctx, w.id) },
+    h('span.date', h('span', WEEKDAY_SHORT[weekday(w.date) - 1]), h('b.num', String(Number(w.date.slice(8))))),
+    h('span.grow', h('b', w.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))),
+    records ? h('span.pr-tag', { 'aria-label': `${records} record${records > 1 ? 's' : ''}` }, icon('trophy'), String(records)) : null, icon('chev_r', '.go'));
+}
+
+/** The last few workouts, and a way to the rest. */
+export function recentWorkouts(ctx, n = 3) {
+  const list = newestFirst(ctx.state.workouts);
+  return h('section.stack.tight', { 'aria-label': 'Workouts' }, h('h2.group', 'Latest workouts'),
+    h('div.card.rows', list.slice(0, n).map((w) => workoutRow(ctx, w)),
+      list.length > n ? h('a.all-link', { href: '#/progress/history' }, `All ${list.length} workouts`, icon('chev_r')) : null));
+}
+
+export function renderHistory(root, ctx) {
+  const list = newestFirst(ctx.state.workouts);
+  if (!list.length) {
+    root.append(h('div.card', empty('No workouts yet', 'Finished workouts appear here.')));
+    return;
+  }
+  const months = new Map();
+  for (const w of list) { const k = w.date.slice(0, 7); if (!months.has(k)) months.set(k, []); months.get(k).push(w); }
+  root.append(h('div.stack.roomy', [...months].map(([k, ws]) => h('section.stack.tight', { 'aria-label': monthName(k) },
+    h('div.row.between', h('h2.group', monthName(k)), h('span.small.muted', `${ws.length} workout${ws.length > 1 ? 's' : ''}`)), h('div.card.rows', ws.map((w) => workoutRow(ctx, w)))))));
+}
+
+const monthName = (k) => parseDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+
+function workoutSheet(ctx, id) {
+  const st = store.get();
+  const w = st.workouts.find((x) => x.id === id);
+  const u = st.settings.units;
+  sheet(w.name, (close) => h('div.stack',
+    h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
+    w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
+    w.exercises.map((e) => h('div.ex-line.tall', exIcon(exById(st, e.exId)), h('div.grow', h('div.ex-name', exName(st, e.exId)),
+      h('div.small.muted.num', e.sets.map((s) => `${s.warmup ? 'W ' : ''}${displayWeight(s.kg, u)}×${s.reps}`).join(', ')),
+      e.note ? h('div.small', e.note) : null))),
+    (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
+      h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))))),
+    w.note ? h('p.small', w.note) : null,
+    h('div.sheet-foot',
+      w.exercises.length ? h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); repeatWorkout(ctx, w); } }, icon('play'), 'Do this again') : null,
+      h('div.row.nowrap.even',
+      h('button.btn.danger.big', { type: 'button', onclick: async () => {
+        if (!(await confirmSheet('Delete workout?', 'This can\'t be undone.', { ok: 'Delete', danger: true }))) return;
+        ctx.commit((s) => { s.workouts = recomputeAllPRs(s.workouts.filter((x) => x.id !== id)); });
+        close(); toast('Workout deleted');
+      } }, 'Delete'),
+      h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.editWorkout(id); } }, icon('edit'), 'Edit workout')))));
+}
+
+/** Start a past workout again. Weights come from the latest history, not from that day. */
+function repeatWorkout(ctx, w) {
+  const st = store.get();
+  const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
+  ctx.startWorkout(null, { quick: { kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
+}

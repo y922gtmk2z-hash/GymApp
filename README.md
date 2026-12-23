@@ -10,7 +10,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 1. **Set up my plan** (Home or Plan): pick a goal, your days and time, then the muscles for each day, such as chest & legs or just chest. Start from a ready-made week if you like. Exercises are filled in to fit your time and equipment; tap a day to swap, add or refresh them, or drag them into the order you want. Every week plans itself from then on. If you miss a day or cut one short, the app suggests how to still cover everything that week.
 2. **Export** (Plan tab, top right) adds the week to Apple Calendar with an alert before each session.
 3. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan today? **Something else > Quick workout** makes one from your time, muscles and equipment.
-4. **Progress** tab > **Check in** to log your weight, and your waist if you like. Charts show weight, estimated max per lift, weekly sets per muscle, sessions, volume and cardio. Tap **Set a target** under any chart. There is no food or calorie tracking.
+4. **Progress** tab: your goals and lifts first, then training and past workouts, then weight. Tap **Check in** to log your weight, and your waist if you like. There is no food or calorie tracking.
 
 More things you can do:
 
@@ -20,18 +20,18 @@ More things you can do:
 - **Supersets and blocks:** in Plan > Goals, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week. Export several weeks to Calendar at once.
 - **Rest:** 30 seconds after every set to start with. Tap the countdown to change it, for every exercise or just that one. Your plan follows.
 - **Move workouts around:** tap the row of days on Home to see your week. Drag a workout to another day, or onto another workout to swap them. It's for this week only unless you choose **Every week**. My plan works the same way, for every week.
-- **Strength goals:** Plan > **Set a goal**, e.g. bench 100 kg by June. The app checks the pace is realistic, adds the lift to your plan twice a week, plans lighter weeks and a test day, and tells you if you're on track.
+- **Strength goals:** Progress > **Set a goal**, e.g. bench 100 kg by June. The app checks the pace is realistic, adds the lift to your plan twice a week, plans lighter weeks and a test day, and tells you if you're on track.
 - **On the day:** feeling rough? Tap **Make it lighter** before the first set. If a set goes much better or worse than planned, you're offered a new weight for the rest. Tap **Why?** beside any weight to see how it was worked out.
 - **Plan suggestions:** after a month or so the app notices habits: a day you keep missing, workouts that run long, an exercise you always swap. It shows what it saw and what would change, at most once a week. Nothing changes unless you say yes. After about two months it also spots stuck lifts and signs you need rest. You can try a change for a few weeks, then see if it worked before keeping it.
 - **Time off:** Plan > **Going away?** pauses your plan and keeps your streak. After two weeks or more without lifting, weights start lighter and build back up in bigger steps.
 - **If something hurts:** during a workout, tap **…** > **This hurts** to swap that exercise out for 2 to 4 weeks. The app asks before bringing it back.
-- **In the gym:** −/+ buttons change the weight by the right step, warm-up sets are added to your first big lift, barbell lifts show the plates for each side, and setup notes (seat height, grip) stay with each exercise. Optionally log reps in reserve (More > Settings) to fine-tune weight jumps. Interval sessions have a work/rest timer.
+- **In the gym:** −/+ buttons change the weight by the right step, warm-up sets are added to your first big lift, barbell lifts show the plates for each side, and setup notes (seat height, grip) stay with each exercise. Optionally log reps in reserve (in Settings) to fine-tune weight jumps. Interval sessions have a work/rest timer.
 - **Your gear:** set the heaviest dumbbell and kettlebell for each equipment profile; progression then adds reps instead of weight you don't have. In the library, star favourites and mark exercises you never want to use.
 - **Progress:** your most improved lifts, any that have stalled, a consistency calendar, and bodyweight exercises tracked by reps. Export sets, cardio and check-ins as CSV for a spreadsheet.
-- **Your own exercises:** More > Exercise library > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.
+- **Your own exercises:** Settings > Exercises > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.
 - **Text size:** follows the size set in iPhone Settings.
 
-Want to look around first? **More > Settings > Load sample data** fills the app with 12 weeks of example data (it replaces your data, so use it before you start or after a backup).
+Want to look around first? **Settings (the gear, top right) > Load sample data** fills the app with 12 weeks of example data (it replaces your data, so use it before you start or after a backup).
 
 ## Run it locally
 
@@ -58,7 +58,7 @@ node --test
 
 All paths are relative, so it works under the repository sub-path as is. The `.nojekyll` file stops GitHub from processing the files.
 
-**Updating:** push to `main`. The app checks for a new version on launch and when you come back to it, and shows **Update ready > Reload**. If you miss that, close and reopen the app, or tap **Update ready** in More. If you change any app file, bump `VERSION` in `sw.js` so phones pick up the change.
+**Updating:** push to `main`. The app checks for a new version on launch and when you come back to it, and shows **Update ready > Reload**. If you miss that, close and reopen the app, or tap **Update ready** in Settings (the gear shows a dot). If you change any app file, bump `VERSION` in `sw.js` so phones pick up the change.
 
 ## Install on iPhone
 
@@ -70,7 +70,7 @@ All paths are relative, so it works under the repository sub-path as is. The `.n
 ## Your data
 
 - Data is stored on the phone in the app's own storage. Deleting the home-screen app or clearing Safari website data deletes it.
-- **Back up regularly:** More > Backup > Export backup. Save the file to Files or iCloud Drive. Import restores it on any device. The app reminds you once 8 workouts aren't backed up, or after 30 days.
+- **Back up regularly:** Settings > Backup > Export backup. Save the file to Files or iCloud Drive. Import restores it on any device. The app reminds you once 8 workouts aren't backed up, or after 30 days.
 - Calendar: Plan > Export to Calendar adds your sessions to Apple Calendar with alerts (iOS web apps cannot send notifications on their own).
 
 ## Things to check on your iPhone

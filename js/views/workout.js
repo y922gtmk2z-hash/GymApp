@@ -18,7 +18,7 @@ import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment 
 import { today as todayFn, addDays, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
-import { doExport } from './more.js';
+import { doExport } from './settings.js';
 
 const root = () => document.getElementById('overlay');
 let open = false;
@@ -563,7 +563,7 @@ function plateSheet(e) {
       const l = L.loadingFor(kg, st.settings);
       return h('div.row.between', h('strong', fmtWeight(kg, l.units)), h('span', l.perSide.length ? l.perSide.join(' + ') + ' per side' : 'Empty bar'));
     }),
-    h('p.tiny.muted', `Bar ${L.loadingFor(0, st.settings).bar} ${units()}. Change the bar and plates you have in More > Settings.`)));
+    h('p.tiny.muted', `Bar ${L.loadingFor(0, st.settings).bar} ${units()}. Change the bar and plates you have in Settings.`)));
 }
 
 function exerciseCard(st, w, e, i, next, label) {

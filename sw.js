@@ -1,6 +1,6 @@
 // Service worker: versioned precache, cache-first, update on next load.
 // Bump VERSION whenever any file in SHELL changes (see CLAUDE.md).
-const VERSION = 31;
+const VERSION = 32;
 const CACHE = `gym-v${VERSION}`;
 
 const SHELL = [
@@ -43,7 +43,7 @@ const SHELL = [
   './js/views/workout.js',
   './js/views/plan.js',
   './js/views/progress.js',
-  './js/views/more.js',
+  './js/views/settings.js', './js/views/history.js',
 ];
 
 self.addEventListener('install', (e) => {

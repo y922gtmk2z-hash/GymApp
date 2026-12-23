@@ -1,4 +1,4 @@
-// Progress tab: weight, lifts, training and their targets.
+// Progress tab: goals and lifts, training and past workouts, and weight.
 import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar } from '../ui.js';
 import * as store from '../store.js';
 import * as C from '../charts.js';
@@ -8,7 +8,8 @@ import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, planFor, icon, exIcon, volRow } from './common.js';
-import { goalProgressCard, goalSheet, goalTitle } from './goals.js';
+import { goalProgressCard, goalSheet, goalTitle, newGoal } from './goals.js';
+import { recentWorkouts, renderHistory } from './history.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { liftGains, stalledLifts } from '../trends.js';
 
@@ -21,7 +22,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'body', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false };
+const ui = { tab: 'lifts', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -30,12 +31,13 @@ const fmtMetric = (def, v, units) => (v === null || v === undefined ? '–' : `$
 
 export function render(root, ctx) {
   const st = ctx.state;
+  if (ctx.params[0] === 'history') { ctx.setTitle('Workouts', { back: '#/progress' }); renderHistory(root, ctx); return; }
   ctx.setTitle('Progress');
-  ctx.setActions(h('button.btn.small.primary', { type: 'button', onclick: () => checkInSheet() }, 'Check in'));
+  ctx.setActions(h('button.btn.small', { type: 'button', onclick: () => checkInSheet() }, 'Check in'));
   const stack = h('div.stack');
   root.append(stack);
   stack.append(segmented({ label: 'Progress section', value: ui.tab,
-    options: [{ value: 'body', label: 'Weight' }, { value: 'lifts', label: 'Lifts' }, { value: 'volume', label: 'Training' }],
+    options: [{ value: 'lifts', label: 'Lifts' }, { value: 'volume', label: 'Training' }, { value: 'body', label: 'Weight' }],
     onChange: (v) => { ui.tab = v; ctx.rerender(); } }));
   if (ui.tab === 'body') renderBody(stack, ctx);
   else if (ui.tab === 'lifts') renderLifts(stack, ctx);
@@ -240,12 +242,14 @@ function renderLifts(stack, ctx) {
   const units = st.settings.units;
   const today = todayFn();
   const ids = liftIds(st, today);
+  for (const g of activeGoals(st.liftGoals)) stack.append(goalProgressCard(st, g, today));
+  const add = newGoal(st);
+  if (add) stack.append(add);
   if (!ids.length) {
     stack.append(h('div.card', empty('No lifts yet', 'Finish a workout and your best lifts and records show up here.')));
     return;
   }
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
-  for (const g of activeGoals(st.liftGoals)) stack.append(goalProgressCard(st, g, today));
   const gains = gainsCard(ctx, today);
   if (gains) stack.append(gains);
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
@@ -417,5 +421,5 @@ function renderVolume(stack, ctx) {
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
   const curPlan = planFor(st, wk) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
-  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today));
+  stack.append(summaryCard(st, planFor(st, wk), today, wk), recentWorkouts(ctx), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today));
 }

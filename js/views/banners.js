@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as E from '../engine.js';
 import { addDays, daysBetween, isoDate } from '../util.js';
 import { suggestions } from './today.js';
-import { doExport } from './more.js';
+import { doExport } from './settings.js';
 import { backupState } from '../stats.js';
 import { coachBanner, trialBanner } from './coach.js';
 import { goalBanner } from './goals.js';

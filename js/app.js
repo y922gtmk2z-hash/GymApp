@@ -7,18 +7,20 @@ import { fmtDuration, isoDate, textScale } from './util.js';
 import * as today from './views/today.js';
 import * as plan from './views/plan.js';
 import * as progress from './views/progress.js';
-import * as more from './views/more.js';
+import * as settings from './views/settings.js';
 import * as workout from './views/workout.js';
 import './views/banners.js';
 
-const VIEWS = { today, plan, progress, more };
+const VIEWS = { today, plan, progress, settings };
 const viewEl = document.getElementById('view');
 const titleEl = document.getElementById('title');
 const actionsEl = document.getElementById('topbar-actions');
 const eyebrowEl = document.getElementById('eyebrow');
 const backEl = document.getElementById('topbar-back');
+const gearEl = document.getElementById('topbar-gear');
 
 let current = null;
+let lastTab = '#/today'; // where Settings goes back to
 
 export function route() {
   const hash = location.hash.replace(/^#\/?/, '') || 'today';
@@ -40,6 +42,8 @@ function render({ keepScroll = false } = {}) {
     if (a.dataset.tab === r.name) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
+  if (r.name !== 'settings') lastTab = `#/${r.name}`;
+  gearEl.hidden = r.name === 'settings';
   clear(viewEl);
   clear(actionsEl);
   clear(backEl);
@@ -52,6 +56,7 @@ function render({ keepScroll = false } = {}) {
     setTitle: (t, { eyebrow = '', back = null } = {}) => {
       titleEl.textContent = t; document.title = t === 'Gym' ? 'Gym' : `${t} · Gym`;
       eyebrowEl.textContent = eyebrow;
+      if (back) gearEl.hidden = true;
       if (back) backEl.append(h('a.btn.icon.round', { href: back, 'aria-label': 'Back' }, icon('chev_l')));
     },
     setActions: (...nodes) => { clear(actionsEl); actionsEl.append(...nodes.filter(Boolean)); },
@@ -61,6 +66,7 @@ function render({ keepScroll = false } = {}) {
     quickCardio: workout.quickCardio,
     editWorkout: workout.editWorkout,
     applyUpdate,
+    lastTab,
   };
   VIEWS[r.name].render(viewEl, ctx);
   renderResume();
@@ -116,9 +122,11 @@ function registerSW() {
   navigator.serviceWorker.register('sw.js').then((reg) => {
     const offer = () => {
       if (!reg.waiting || !navigator.serviceWorker.controller) return;
-      // Stays in More until used, so missing the message never leaves anyone on an old version.
+      // Stays in Settings until used, so missing the message never leaves anyone on an old version.
       applyUpdate = () => reg.waiting?.postMessage('skipWaiting');
-      if (store.get() && route().name === 'more') render({ keepScroll: true });
+      gearEl.classList.add('has-news');
+      gearEl.setAttribute('aria-label', 'Settings. Update ready');
+      if (store.get() && route().name === 'settings') render({ keepScroll: true });
       if (!store.get()?.activeWorkout) toast('Update ready', { action: 'Reload', ms: 15000, onAction: applyUpdate });
     };
     // Downloaded last time but not used: switch now, before anything has been started.
