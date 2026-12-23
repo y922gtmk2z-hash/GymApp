@@ -290,8 +290,6 @@ describe('re-balance', () => {
     const clash = E.moveSession(plan, plan.sessions[0].id, plan.sessions[1].date);
     assert.equal(clash.ok, false);
     assert.equal(clash.conflictId, plan.sessions[1].id);
-    const sw = E.swapSessionDates(plan, plan.sessions[0].id, plan.sessions[1].id);
-    assert.equal(sw.sessions.find((s) => s.id === plan.sessions[0].id).date, plan.sessions[1].date);
   });
   test('skip redistributes within budgets and the 4-set cap', () => {
     const plan = build({ days: days(3, 'gym', 90) });

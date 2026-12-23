@@ -97,6 +97,12 @@ export const dragGrip = (name, i, n, onStep) => h('button.grip', { type: 'button
   onStep(d);
 } }, icon('grip'));
 
+/** Handle for dragToSlot(). onStep(-1|1) moves it a day with the arrow keys. */
+export const dayGrip = (name, day, onStep) => h('button.grip', { type: 'button', 'aria-label': `Move ${name}, ${day}. Drag, or use the up and down arrow keys`, onkeydown: (ev) => {
+  const d = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (d) { ev.preventDefault(); onStep(d); }
+} }, icon('grip'));
+
 /** Inputs for the points, streak and quest rules. */
 export const gameInput = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal, goals: st.game.goals, away: st.away, exMuscle: (id) => exById(st, id)?.primary || null, today });
 export const game = (st, today) => gameState(gameInput(st, today));

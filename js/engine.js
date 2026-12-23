@@ -508,15 +508,6 @@ export function moveSession(plan, sessionId, newDate) {
   return { ok: true, plan: p };
 }
 
-export function swapSessionDates(plan, idA, idB) {
-  const p = clone(plan);
-  const a = p.sessions.find((x) => x.id === idA);
-  const b = p.sessions.find((x) => x.id === idB);
-  [a.date, b.date] = [b.date, a.date];
-  p.sessions.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
-  return p;
-}
-
 /**
  * Skip a session and move its volume to remaining sessions this week (date >= today) that
  * train the same muscles (or, for cardio, to remaining cardio sessions), within budgets and caps.

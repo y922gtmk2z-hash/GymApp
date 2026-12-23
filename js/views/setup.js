@@ -1,12 +1,12 @@
 // Setting up the weekly plan: a three-step start, then one editor for days, muscles and exercises.
-import { h, sheet, segmented, field, toast, chipScroll } from '../ui.js';
+import { h, sheet, segmented, field, toast, chipScroll, dragToSlot } from '../ui.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL, LEGS } from '../data.js';
 import { setGoal } from '../game.js';
 import { today as todayFn, weekStart, addDays, clone, WEEKDAY_SHORT } from '../util.js';
-import { bodyFig, exIcon, icon, planCtx, profileOf } from './common.js';
+import { bodyFig, dayGrip, exIcon, icon, planCtx, profileOf } from './common.js';
 import { exerciseListEditor } from './edit.js';
 import { rebuildWeek, replanFrom, dayChips } from './plan.js';
 
@@ -120,38 +120,54 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
   let finished = false;
   const body = h('div.stack');
   const errors = h('div.stack.tight', { role: 'alert' });
+  const said = h('div.sr-only', { role: 'status' });
   const ctx = () => planCtx(store.get(), goal);
   const others = (d) => r.sessions.filter((x) => x.id !== d.id);
   const put = (d, next) => { r.sessions = r.sessions.map((x) => (x.id === d.id ? next : x)); };
 
   const draw = () => {
     r.sessions.sort((a, b) => a.weekday - b.weekday);
-    const free = R.freeWeekdays(r);
+    const wg = store.get().weightGoal;
+    const cardio = (w) => wg?.active && wg.cardioDays?.find((c) => c.weekday === w);
+    const slots = h('div.slots', { role: 'list' }, DAY.map((name, i) => {
+      const d = r.sessions.find((x) => x.weekday === i + 1);
+      return h('div.slot', { role: 'listitem', class: d?.id === openId ? 'open' : '' }, h('div.slot-day', h('span', WEEKDAY_SHORT[i])),
+        h('div.slot-body', d ? dayCard(d) : h('button.slot-rest', { type: 'button', 'aria-label': `${name}: ${cardio(i + 1) ? 'cardio' : 'rest day'}. Add a workout`, onclick: () => addDay(i + 1) },
+          h('span.grow', cardio(i + 1) ? `Cardio, ${cardio(i + 1).minutes} min` : 'Rest'), icon('plus'))));
+    }));
+    dragToSlot(slots, (item, i) => move(item.dataset.id, i + 1));
     body.replaceChildren(
-      h('p.small.muted', onBack ? 'Here\'s your week, with exercises filled in. Tap a day to change anything.' : 'This repeats every week. Tap a day to change it.'),
-      ...r.sessions.map((d) => dayCard(d, free)),
-      free.length ? h('button.btn.block', { type: 'button', onclick: addDay }, icon('plus'), 'Add a day') : '',
+      h('p.small.muted', onBack ? 'Here\'s your week, with exercises filled in. Tap a day to change it, or drag it to another day.' : 'This repeats every week. Tap a day to change it, or drag it to another day.'),
+      slots,
       ...notesFor(r.sessions),
-      errors,
+      errors, said,
       h('div.sheet-foot', h('div.row.nowrap',
         onBack ? h('button.btn.big', { type: 'button', onclick: () => { finished = true; close(); onBack(); } }, 'Back') : null,
         h('button.btn.primary.big.grow', { type: 'button', onclick: save }, onBack ? 'Start this plan' : 'Save'))),
       onBack ? '' : h('button.link-btn', { type: 'button', onclick: () => { finished = true; close(); setupWizard(); } }, 'Start again from scratch'));
   };
 
-  const addDay = () => {
-    const free = R.freeWeekdays(r);
+  /** To a free day, or swap with what's there. */
+  const move = (id, wd) => {
+    const d = r.sessions.find((x) => x.id === id);
+    const other = others(d).find((x) => x.weekday === wd);
+    r.sessions = R.moveDay(r, id, wd).sessions;
+    draw();
+    said.textContent = other ? `${d.name} and ${other.name} swapped` : `${d.name} moved to ${DAY[wd - 1]}`;
+  };
+
+  const addDay = (wd) => {
     const like = r.sessions[0];
     const trained = new Set(r.sessions.flatMap((d) => d.muscles));
     const gap = MUSCLES.filter((m) => !trained.has(m));
-    const day = R.newDay(free[0], { muscles: gap.length ? gap : ['chest'], profileId: like?.profileId || store.get().profiles[0].id, minutes: like?.minutes || 60, startTime: like?.startTime });
+    const day = R.newDay(wd, { muscles: gap.length ? gap : ['chest'], profileId: like?.profileId || store.get().profiles[0].id, minutes: like?.minutes || 60, startTime: like?.startTime });
     r.sessions.push(R.fillDay(day, r.sessions, ctx()).day);
     openId = day.id; more = false;
     draw();
     body.querySelector('.day-edit.open')?.scrollIntoView({ block: 'nearest' });
   };
 
-  function dayCard(d, free) {
+  function dayCard(d) {
     const st = store.get();
     const open = d.id === openId;
     const sub = h('div.small.muted');
@@ -161,16 +177,17 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
       const n = d.exercises.length;
       const m = Math.round(estimateSessionSec({ exercises: d.exercises }) / 60);
       title.textContent = d.name;
-      sub.textContent = n ? `${n} exercise${n > 1 ? 's' : ''} · about ${m} min` : 'No exercises yet';
+      sub.textContent = n ? `${n} exercise${n > 1 ? 's' : ''} · ${m} min` : 'No exercises yet';
       sub.className = m > d.minutes ? 'small warn' : 'small muted';
-      fig.replaceChildren(bodyFig(levels(d.muscles), '.small-fig'));
+      fig.replaceChildren(bodyFig(levels(d.muscles), open ? '.small-fig' : '.tiny-fig'));
     };
     refreshHead();
     const change = (next) => { put(d, next); draw(); };
     const refill = (p) => { const n = { ...d, ...p }; change(n.tuned ? n : R.fillDay(n, others(d), ctx()).day); };
-    return h('section.day-edit', { class: open ? 'open' : '', 'aria-label': `${DAY[d.weekday - 1]}: ${d.name}` },
-      h('button.edit-main', { type: 'button', 'aria-expanded': String(open), onclick: () => { openId = open ? null : d.id; more = false; draw(); } },
-        fig, h('span.grow', h('div.small.muted', DAY[d.weekday - 1]), title, sub), icon(open ? 'chev_u' : 'chev_d', '.go')),
+    const step = (n) => { const w = d.weekday + n; if (w < 1 || w > 7) return; move(d.id, w); body.querySelector(`[data-id="${d.id}"] .grip`)?.focus(); };
+    return h('section.day-edit.slot-item', { class: open ? 'open' : '', 'data-id': d.id, 'aria-label': `${DAY[d.weekday - 1]}: ${d.name}` },
+      h('div.row.nowrap.day-row', open ? null : dayGrip(d.name, DAY[d.weekday - 1], step), h('button.edit-main', { type: 'button', 'aria-expanded': String(open), onclick: () => { openId = open ? null : d.id; more = false; draw(); } },
+        fig, h('span.grow', title, sub), icon(open ? 'chev_u' : 'chev_d', '.go'))),
       open ? h('div.stack',
         musclePick(d.muscles, (ms) => change(R.setMuscles(d, ms, others(d), ctx())), { pictures: true }),
         d.exercises.length || d.muscles.length ? h('div.row.between.nowrap', h('h3', 'Exercises'),
@@ -184,7 +201,8 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
         h('button.edit-main.more', { type: 'button', 'aria-expanded': String(more), onclick: () => { more = !more; draw(); } },
           h('span.grow', h('b', 'Day, time and place'), h('div.small.muted', `${DAY[d.weekday - 1]} ${d.startTime} · ${d.minutes} min · ${profileOf(st, d.profileId).name}`)), icon(more ? 'chev_u' : 'chev_d', '.go')),
         more ? h('div.stack',
-          dayChips([d.weekday], (w) => { d.weekday = w; draw(); }, [1, 2, 3, 4, 5, 6, 7].filter((w) => w !== d.weekday && !free.includes(w))),
+          dayChips([d.weekday], (w) => { if (w !== d.weekday) move(d.id, w); }),
+          r.sessions.length > 1 ? h('p.small.muted', 'Pick a day that\'s in use to swap the two.') : null,
           segmented({ small: true, label: 'Time available', value: d.minutes, options: [...new Set([...MINUTES, d.minutes])].sort((a, b) => a - b).map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => refill({ minutes: v }) }),
           h('div.grid2',
             field('Where', h('select', { onchange: (e) => refill({ profileId: e.target.value }) }, st.profiles.map((p) => h('option', { value: p.id, selected: p.id === d.profileId }, p.name)))),
