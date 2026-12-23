@@ -75,7 +75,21 @@ const WHY = {
 };
 
 /** Why the weight is what it is, in a sentence or two. */
-export function whyWeight(sug, days = null) {
+/** The same, for exercises without a weight. */
+const WHY_REPS = {
+  reps: 'You\'re inside your rep range but not at the top yet, so aim for one more rep on each set.',
+  repeat: 'Some sets fell short of your rep range last time, so aim for one more rep on those.',
+  reps_only: 'You\'re at the top of your range, so aim for an extra rep. If that\'s easy, try a harder variation or add some weight.',
+  top_hard: 'You reached the top of your range, but with nothing left. Repeat it once more before doing extra.',
+  stuck: 'You\'ve been at the same reps for four sessions, so it drops back a little. Building up again usually gets things moving.',
+  deload: 'This is a lighter week, so take it easy. Next week carries on from where you were.',
+  short_rest: 'Your rests got shorter recently, which costs a few reps at first. Aim for the same while you get used to it.',
+};
+
+export function whyWeight(sug, days = null, weighted = true) {
+  if (!sug && !weighted) return 'There\'s no history for this one yet. Do as many good reps as you can within the range. From next time the app works it out from what you did.';
+  if (sug && !sug.kg && WHY_REPS[sug.reason]) return WHY_REPS[sug.reason];
+  if (sug && !sug.kg && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one, so it starts with fewer reps. They come back quickly.`;
   if (!sug) return 'There\'s no history for this one yet. Pick a weight you can control for every rep. From next time the app works it out from what you did.';
   if (sug.reason === 'layoff') return `It's been ${sug.days || days || 14} days since you last did this, so it starts lighter. If it goes well you'll be back to your old weight within a few sessions.`;
   if (sug.reason === 'rusty') return `You've kept training, but it's been ${sug.days || days} days since this one, so it starts a little lighter.`;

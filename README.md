@@ -17,11 +17,12 @@ More things you can do:
 - **Do something else:** tap **Something else** on Home to put another workout first, make a quick one, or log cardio.
 - **Change what you train:** tap **Edit** on Home (or the pencil during a workout). Its muscles are highlighted: tap to add one or take it out, and the exercises follow. It's for the next time only unless you choose **Every time**. In Plan, changes are for every time.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
-- **Supersets and blocks:** in Plan > Goal and focus, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week.
+- **Training style:** in Plan > Training style, choose fitness, muscle or strength, give some muscles extra work, pair exercises to fit more into short sessions, or set a 4–6 week block that ends with a lighter week. A strength goal plans its own lighter weeks.
+- **Bodyweight exercises:** pull-ups, push-ups and the like only ask for reps. Using a belt or vest? Tap **Add weight**.
 - **Rest:** 30 seconds after every set to start with. Tap the countdown to change it, for every exercise or just that one. Your plan follows.
 - **Fewer workouts:** Plan > **Choose**, then untick what you don't want. Three that cover everything are plenty, however often you train.
 - **Change the order:** drag workouts in Plan. They take turns in that order from then on.
-- **Strength goals:** Progress > **Set a goal**, e.g. bench 100 kg by June. The app checks the pace is realistic, adds the lift to your plan twice a week, plans lighter weeks and a test day, and tells you if you're on track.
+- **Strength goals:** Progress suggests some from your recent sets, or set your own, e.g. bench 100 kg by June. The app checks the pace is realistic, adds the lift to your plan twice a week, plans lighter weeks and a test day, and tells you if you're on track.
 - **On the day:** feeling rough? Tap **Make it lighter** before the first set. If a set goes much better or worse than planned, you're offered a new weight for the rest. Tap **Why?** beside any weight to see how it was worked out.
 - **Plan suggestions:** after a month or so the app notices habits: training less often than your goal, workouts that run long, an exercise you always swap. It shows what it saw and what would change, at most once a week. Nothing changes unless you say yes. After about two months it also spots stuck lifts and signs you need rest. You can try a change for a few weeks, then see if it worked before keeping it.
 - **Time off:** Plan > **Going away?** pauses your plan and keeps your streak. After two weeks or more without lifting, weights start lighter and build back up in bigger steps.

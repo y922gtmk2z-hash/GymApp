@@ -296,6 +296,12 @@ Training days vary each week, so workouts no longer have one.
 - Home shows everything done today: planned, quick and cardio. Tap one for its details. Quick workout starts from Home in one tap. After finishing, Home offers two things: the next session, or a quick workout. "Something else" is only there before training.
 - Home has no blank half: the main card lists its exercises, or the best sets once it's done, the next workout follows, and the week shows its days.
 
+## 7m. [R15] Suggested goals, training style, and reps for bodyweight (2026-12-23)
+- "Goal and focus" in Plan is now "Training style": how workouts are built. A goal is always a number with a date, in Progress.
+- Progress suggests goals from recent sets: up to three, one for each area of the body, with where you are now, the number and the date. Tap to check, change and start it, or say no to it for 8 weeks.
+- Changing the style leaves the reps of a goal lift alone.
+- Bodyweight and band exercises ask for reps only. Weight can be added for a belt or vest, and taken off again.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

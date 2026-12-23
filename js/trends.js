@@ -9,7 +9,7 @@ const RECENT = 21;
 /** One value per session, newest first: estimated max, or reps for bodyweight work. Lighter and test sessions don't count. */
 export function values(exId, workouts, from, to) {
   const h = exerciseHistory(exId, workouts, { before: to }).filter((x) => x.date >= from);
-  const loaded = h.some((x) => x.sets.some((s) => s.kg > 0));
+  const loaded = !!h[0]?.sets.some((s) => s.kg > 0); // by reps once it's done without weight
   return h.map((x) => ({ date: x.date, restSec: x.restSec || 0,
     y: Math.max(0, ...x.sets.map((s) => (loaded ? (s.reps <= E1RM_MAX_REPS ? epley(s.kg || 0, s.reps) : 0) : s.reps))) })).filter((x) => x.y > 0);
 }

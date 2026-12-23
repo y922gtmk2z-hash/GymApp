@@ -14,7 +14,7 @@ import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reord
 import { goalLine } from './goals.js';
 import * as store from '../store.js';
 import * as S from '../stats.js';
-import { fmtWeight } from '../units.js';
+import { setText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName } from './common.js';
@@ -262,7 +262,7 @@ function sessionCard(ctx, s, { last, today }) {
 /** What's in it, or how it went. Shows as many lines as there's room for, so Home never needs scrolling for it. */
 function heroList(st, s, done = false) {
   const best = (e) => e.sets.filter(S.isWorking).sort((a, b) => (b.kg || 0) - (a.kg || 0) || b.reps - a.reps)[0];
-  const rows = done ? s.exercises.map((e) => [e.exId, best(e)]).filter(([, x]) => x).map(([id, x]) => [id, `${x.kg ? `${fmtWeight(x.kg, st.settings.units)} × ` : ''}${x.reps}${x.kg ? '' : ' reps'}`])
+  const rows = done ? s.exercises.map((e) => [e.exId, best(e)]).filter(([, x]) => x).map(([id, x]) => [id, setText(x, st.settings.units)])
     : s.exercises.map((e) => [e.exId, `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`]);
   return h('div.hero-list', rows.map(([id, text]) => h('div', h('span.clip', exName(st, id)), h('span.num.muted', text))));
 }

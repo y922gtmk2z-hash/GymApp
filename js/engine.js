@@ -411,6 +411,19 @@ export const REASON_TEXT = {
   rough: 'Lighter today, because you feel rough',
   max_weight: 'Heaviest weight you have: add reps instead',
 };
+/** The same, for exercises without a weight. */
+const REPS_TEXT = {
+  reps: 'One more rep than last time',
+  repeat: 'One more rep on the sets that fell short',
+  reps_only: 'Top of range: one more rep, or a harder variation',
+  top_hard: 'Top of range but at your limit: repeat once more',
+  stuck: 'Stuck here: drop back a little and build up again',
+  deload: 'Lighter week: take it easy',
+  layoff: 'After a break: fewer reps, then build back up',
+  rusty: 'A while since this one: fewer reps to start',
+  short_rest: 'Shorter rests cost a few reps at first: repeat these',
+};
+export const reasonText = (sug) => (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
 /** Exercises stalled with their latest session within the last 14 days. */
 export function stalledExercises(workouts, today) {

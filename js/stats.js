@@ -218,14 +218,17 @@ export function bestPRsByLift(prs = []) {
 /** Number of distinct lifts with a PR across workouts. */
 export const liftsWithPRs = (workouts) => workouts.reduce((a, w) => a + bestPRsByLift(w.prs).length, 0);
 
-/** True when an exercise is logged without added load (bodyweight work). */
+/** True when an exercise is done without added load. The last session decides: weight used, or typed in, before that doesn't. */
 export function isBodyweightOnly(exId, workouts) {
-  let any = false;
+  let last = null;
+  let loaded = false;
   for (const w of workouts) for (const e of w.exercises || []) {
-    if (e.exId !== exId) continue;
-    for (const s of e.sets || []) if (isWorking(s)) { any = true; if ((s.kg || 0) > 0) return false; }
+    const sets = e.exId === exId ? (e.sets || []).filter(isWorking) : [];
+    if (!sets.length || (last && (w.date < last.date || (w.date === last.date && (w.endedAt || 0) < (last.endedAt || 0))))) continue;
+    last = w;
+    loaded = sets.some((s) => (s.kg || 0) > 0);
   }
-  return any;
+  return !!last && !loaded;
 }
 
 /** Best reps in a single working set, per workout date: [{x, y}]. */

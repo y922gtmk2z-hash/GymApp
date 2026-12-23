@@ -1,9 +1,10 @@
 // Strength goals: a lift, a number and a date. Weekly milestones, lighter weeks, a test day, and how it's going. Pure.
 // goal = { id, exId, kind: 'kg'|'reps', start, target, from, by, plan, done? }
 //   start/target: kg for a single rep (or reps in one set). from/by: dates. plan: false only tracks it. done: the day it was reached or ended.
-import { loadKind, roundDownToIncrement } from './units.js';
+import { fromKg, loadKind, roundDownToIncrement, toKg } from './units.js';
+import { LEGS } from './data.js';
 import { estimateSessionSec, isAvailable, orderSession, repRest } from './engine.js';
-import { e1rmSeries, repsSeries, isWorking } from './stats.js';
+import { e1rmSeries, isBodyweightOnly, repsSeries, isWorking } from './stats.js';
 import { isAway, isAwayWeek } from './away.js';
 import { addDays, clone, daysBetween, weekStart } from './util.js';
 
@@ -108,6 +109,83 @@ export function check({ kind, start, target, from, by, own = 0 }) {
   // Further off than two years: a smaller number first beats a date nobody can plan for.
   if (level === 'fast' && need <= 104) out.suggest = addDays(weekStart(from), 7 * need + 6);
   return out;
+}
+
+// ---------- Suggested goals ----------
+
+const RECENT_DAYS = 42;
+/** Sessions with a lift in the last six weeks before a goal for it is more than a guess. */
+const ENOUGH = 3;
+/** How long a suggestion stays away after it's turned down. */
+export const QUIET_DAYS = 56;
+const WEEKS = [8, 12, 16, 24];
+/** The lifts people measure themselves by, best known first. */
+const MAIN = ['bench_bb', 'squat_bb', 'deadlift', 'ohp_bb', 'row_bb'];
+/** Better for reps: a heavy single with these is awkward or risky. */
+const NO_SINGLES = ['good_morning', 'kb_swing', 'lunge_db', 'step_up', 'sl_rdl_db', 'split_squat_db', 'goblet_squat', 'arnold_press'];
+const KIND_RANK = { barbell: 3, machine: 2, cable: 2, dumbbell: 1 };
+const PULL = ['back', 'biceps'];
+const areaOf = (m) => (LEGS.includes(m) ? 'legs' : PULL.includes(m) ? 'pull' : m === 'core' ? 'core' : 'push');
+
+const kindFor = (exId, workouts) => (isBodyweightOnly(exId, workouts) ? 'reps' : 'kg');
+const series = (exId, kind, workouts) => (kind === 'reps' ? repsSeries : e1rmSeries)(exId, workouts);
+
+/** Where a lift is now: {kind, now, own, times}. now: best of the last six weeks, null without any. own: gain a week lately. */
+export function standing(exId, workouts, today) {
+  const kind = kindFor(exId, workouts);
+  const all = series(exId, kind, workouts).filter((p) => p.x <= today);
+  const recent = all.filter((p) => p.x > addDays(today, -RECENT_DAYS));
+  return { kind, now: recent.length ? Math.max(...recent.map((p) => p.y)) : null, own: pace(all.filter((p) => p.x >= addDays(today, -56))), times: recent.length };
+}
+
+/** A round number within reach, and a date that's realistic at your own pace: {target, by}. Null when there isn't one. */
+export function recommend({ kind, now, own = 0 }, { today, units = 'kg' }) {
+  const reps = kind === 'reps';
+  if (!now || (reps && now >= 20)) return null; // past 20 reps it's time for something harder, not a bigger number
+  // Percent a week. Yours if it's quicker than the usual, but nobody keeps up a fast start.
+  const rate = reps ? 2 : Math.min(1, Math.max(0.5, (own / now) * 90));
+  const v = reps ? now : fromKg(now, units);
+  const [low, high] = [reps ? v + 1 : v * 1.03, v * (1 + (rate * 16) / 100)];
+  // The roundest number in reach, as near as it can be to twelve weeks' work.
+  const aim = v * (1 + (rate * 12) / 100);
+  const inReach = (x) => { const out = []; for (let n = Math.ceil(low / x - 1e-9) * x; n <= high; n += x) out.push(n); return out; };
+  const round = (reps ? [5, 2, 1] : units === 'lb' ? [25, 10, 5] : [10, 5, 2.5]).map(inReach).find((xs) => xs.length);
+  const target = round ? round.sort((a, b) => Math.abs(a - aim) - Math.abs(b - aim))[0] : reps ? v + 1 : null;
+  if (!target) return null;
+  const need = ((target / v - 1) * 100) / rate;
+  const weeks = WEEKS.find((w) => w >= need - 1e-9);
+  return weeks ? { target: reps ? target : toKg(target, units), by: addDays(weekStart(today), 7 * weeks + 6) } : null;
+}
+
+/**
+ * Goals worth setting, from what's being trained now: [{exId, kind, now, own, target, by}], best first, one for each area of the body.
+ * Big lifts done often come first, then ones in the plan. Skips lifts and areas that have a goal, and any turned down lately.
+ */
+export function suggestGoals({ workouts, goals = [], library, routine = null, resting = [], dismissed = {}, focus = {}, today, units = 'kg' }) {
+  const active = activeGoals(goals);
+  const room = Math.min(MAX_GOALS - active.length, active.length ? 2 : 3);
+  if (room <= 0) return [];
+  const find = (id) => library.find((e) => e.id === id);
+  const areas = new Set(active.map((g) => find(g.exId)).filter(Boolean).map((e) => areaOf(e.primary)));
+  const planned = new Set((routine?.active ? routine.sessions : []).flatMap((d) => d.exercises.map((e) => e.exId)));
+  const since = addDays(today, -RECENT_DAYS);
+  const ids = [...new Set(workouts.filter((w) => w.date > since && w.date <= today).flatMap((w) => (w.exercises || []).map((e) => e.exId)))];
+  const quiet = (id) => { const d = dismissed[`goal:${id}`]; return d && daysBetween(d, today) < QUIET_DAYS; };
+  const out = ids.flatMap((exId) => {
+    const ex = find(exId);
+    if (!ex || ex.type !== 'compound' || quiet(exId) || active.some((g) => g.exId === exId) || resting.some((r) => r.exId === exId && !r.back)) return [];
+    const at = standing(exId, workouts, today);
+    const load = loadKind(ex);
+    // Added weight on a pull-up says little without knowing what you weigh.
+    if (at.times < ENOUGH || (at.kind === 'kg' && (!KIND_RANK[load] || NO_SINGLES.includes(exId)))) return [];
+    const goal = recommend(at, { today, units });
+    if (!goal) return [];
+    const score = (MAIN.includes(exId) ? 5 - MAIN.indexOf(exId) * 0.4 : 0) + (KIND_RANK[load] || 1) + (planned.has(exId) ? 3 : 0) + (focus[ex.primary] === 'priority' ? 2 : 0) + Math.min(at.times, 6) / 6;
+    return [{ exId, kind: at.kind, now: at.now, own: at.own, ...goal, score, area: areaOf(ex.primary) }];
+  }).sort((a, b) => b.score - a.score || (a.exId < b.exId ? -1 : 1));
+  const picks = [];
+  for (const g of out) if (picks.length < room && !areas.has(g.area)) { areas.add(g.area); picks.push(g); }
+  return picks.map(({ score, area, ...g }) => g);
 }
 
 /** A weight and reps that would match a milestone: {kg, reps}. */

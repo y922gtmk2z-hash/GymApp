@@ -11,7 +11,8 @@ import { bodyFig, icon, planCtx, profileOf } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 
 const MINUTES = [30, 45, 60, 90];
-const GOALS = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps', 'dumbbell'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps', 'trophy'], ['general', 'General fitness', 'A bit of both, shorter rests', 'heart']];
+/** How workouts are built: sets, reps and rests. Not a goal: those are numbers with a date, in goals.js. */
+export const STYLES = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps', 'dumbbell'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps', 'trophy'], ['general', 'General fitness', 'Lighter weights, 8–15 reps', 'heart']];
 
 const levels = (muscles) => Object.fromEntries(muscles.map((m) => [m, 3]));
 
@@ -32,8 +33,8 @@ export function setupWizard({ first = false, from = null } = {}) {
   const days = () => Array.from({ length: count() }, (_, i) => ({ muscles: d.muscles[i] || [] }));
 
   const steps = [
-    { title: 'What\'s your main goal?', valid: () => true, draw: () => [
-      h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Goal' }, GOALS.map(([v, t, sub, ic]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { d.goal = v; draw(); } },
+    { title: 'How do you want to train?', valid: () => true, draw: () => [
+      h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Training style' }, STYLES.map(([v, t, sub, ic]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { d.goal = v; draw(); } },
         h('span.option-ic', icon(ic)), h('span.grow', h('b', t), h('small', sub)), h('span.radio', d.goal === v ? icon('check') : null)))),
       first ? field('Your name (optional)', h('input', { type: 'text', value: d.name, autocomplete: 'given-name', oninput: (e) => { d.name = e.target.value; } })) : null] },
     { title: 'How often can you train?', valid: () => true, draw: () => [

@@ -244,7 +244,7 @@ function renderLifts(stack, ctx) {
   const today = todayFn();
   const ids = liftIds(st, today);
   for (const g of activeGoals(st.liftGoals)) stack.append(goalProgressCard(st, g, today));
-  const add = newGoal(st);
+  const add = newGoal(st, today);
   if (add) stack.append(add);
   if (!ids.length) {
     stack.append(h('div.card', empty('No lifts yet', 'Finish a workout and your best lifts and records show up here.')));
@@ -271,7 +271,7 @@ function renderLifts(stack, ctx) {
     goalLink(st, target)));
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
     prs.length ? h('div', prs.slice(0, ui.allPrs ? prs.length : 6).map((p) => h('div.line',
-      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${p.reps} reps at ${fmtWeight(p.kg, units)}`),
+      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${p.reps} reps${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. Your first session sets the baseline.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
 }

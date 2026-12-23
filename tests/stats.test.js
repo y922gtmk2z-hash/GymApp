@@ -86,5 +86,10 @@ test('bodyweight exercises chart best reps', () => {
   const ws = [W('1', '2026-11-01', 'pushup', [[0, 12], [0, 15]]), W('2', '2026-11-04', 'pushup', [[0, 18]]), W('3', '2026-11-04', 'bench', [[60, 5]])];
   assert.equal(S.isBodyweightOnly('pushup', ws), true);
   assert.equal(S.isBodyweightOnly('bench', ws), false);
+  const was = [W('1', '2026-11-01', 'pullup', [[80, 8]]), W('2', '2026-11-04', 'pullup', [[0, 8]])];
+  assert.equal(S.isBodyweightOnly('pullup', was), true, 'the last time decides');
+  assert.equal(S.isBodyweightOnly('pullup', [...was].reverse()), true, 'in any order');
+  assert.equal(S.isBodyweightOnly('pullup', was.slice(0, 1)), false);
+  assert.equal(S.isBodyweightOnly('none', was), false);
   assert.deepEqual(S.repsSeries('pushup', ws), [{ x: '2026-11-01', y: 15 }, { x: '2026-11-04', y: 18 }]);
 });

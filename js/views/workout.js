@@ -15,7 +15,7 @@ import { goalTitle } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName } from '../data.js';
 import { quickName } from '../quick.js';
-import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
+import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
@@ -83,6 +83,22 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   };
 }
 
+/** Bodyweight exercises someone has asked to add weight to in this workout. */
+const addedWeight = new Set();
+/** Does this exercise show a weight? Bodyweight ones only do once some's been added, today or last time. */
+const weighted = (st, w, e, ex) => usesWeight(ex, profileForSwap(st, w).equipment) || addedWeight.has(e.exId) || e.sets.some((s) => s.kg > 0);
+
+/** Under a bodyweight exercise: add a weight, or take it off again. */
+function addedLine(st, w, e, i, ex) {
+  if (!ex || e.test?.kind === 'reps' || usesWeight(ex, profileForSwap(st, w).equipment)) return null;
+  const on = weighted(st, w, e, ex);
+  return h('button.link-btn.added', { type: 'button', onclick: () => {
+    if (on) addedWeight.delete(e.exId); else addedWeight.add(e.exId);
+    commitAW((a) => { if (on) for (const s of a.exercises[i].sets) if (!s.done) s.kg = null; }, { rerender: true });
+    if (!on) root().querySelector('.dock input')?.focus();
+  } }, icon(on ? 'minus' : 'plus'), on ? 'Remove weight' : 'Add weight');
+}
+
 /** Work on this exercise first. */
 function focusOn(exId) {
   const i = exId ? aw().exercises.findIndex((e) => e.exId === exId) : -1;
@@ -122,7 +138,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
     }
   }
   store.commit((s) => { s.activeWorkout = w; s.timer = null; }, { silent: true, flush: true });
-  focusEx = null; lastLogged = null; openCards = new Set();
+  focusEx = null; lastLogged = null; openCards = new Set(); addedWeight.clear();
   focusOn(first);
   scrollToNext = true;
   openOverlay();
@@ -372,8 +388,8 @@ function whySheet(i) {
     goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
   ].filter(Boolean);
   sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? `${e.test.target} reps` : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
-    h('p', D.whyWeight(e.suggestion)),
-    hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', x.sets.map((s) => `${displayWeight(s.kg, u)}×${s.reps}`).join(', '))))) : null,
+    h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex))),
+    hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u))))) : null,
     h('div.stack.tight', h('h3', `Why ${ex.name.toLowerCase()}?`), h('p.small.muted', reasons.join(' '))),
     h('button.btn.block', { type: 'button', onclick: () => { close(); swapSheet(i); } }, icon('swap'), 'Do something else')));
 }
@@ -417,8 +433,8 @@ function dockBody(st, w, next) {
         h('div.row.nowrap', { style: { gap: '8px' } }, h('span.small.muted', { style: { whiteSpace: 'nowrap' } }, label), h('span.pips', { 'aria-hidden': 'true' }, e.sets.map((x, k) => h('i', { class: [x.done ? 'on' : '', k === j ? 'cur' : '', x.warmup ? 'wu' : ''].join(' ') }))))),
       ex ? h('button.btn.small.howto', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, 'How to') : null,
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap'))),
-    h('div.dock-steps',
-      stepField({ label: `Weight in ${u}`, unit: ex && loadKind(ex) === 'bodyweight' ? `+${u}` : u, value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
+    h('div.dock-steps', { class: weighted(st, w, e, ex) ? '' : 'one' },
+      !weighted(st, w, e, ex) ? null : stepField({ label: `Weight in ${u}`, unit: !usesWeight(ex) ? `+${u}` : u, value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
         onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
         onStep: (d) => setKg(i, j, toKg(Math.max(0, Math.round((fromKg(aw().exercises[i].sets[j].kg ?? 0, u) + d * step) * 100) / 100), u)) }),
       stepField({ label: 'Reps', unit: 'reps', value: reps, key: `${i}:${j}:reps`,
@@ -475,7 +491,7 @@ function pressDone(i, j) {
   if (Date.now() - lastDoneAt < 700) return;
   const e = aw().exercises[i];
   const ex = exById(store.get(), e.exId);
-  const needsWeight = ex && !['bodyweight', 'bands'].includes(loadKind(ex));
+  const needsWeight = ex && usesWeight(ex, profileForSwap(store.get(), aw()).equipment);
   if (needsWeight && e.sets[j].kg == null && !e.askedWeight) {
     commitAW((a) => { a.exercises[i].askedWeight = true; });
     root().querySelector('.dock input')?.focus();
@@ -526,7 +542,7 @@ function reviewSheet(i) {
   const e = aw().exercises[i];
   let k = 0;
   sheet(exName(store.get(), e.exId), (close) => h('div.stack',
-    e.sets.map((s, j) => h('div.row.between.nowrap', h('span.num', `${s.warmup ? 'Warm-up' : `Set ${++k}`}: ${fmtWeight(s.kg ?? 0, units())} × ${s.reps}`),
+    e.sets.map((s, j) => h('div.row.between.nowrap', h('span.num', `${s.warmup ? 'Warm-up' : `Set ${++k}`}: ${setText(s, units())}`),
       h('button.btn.small', { type: 'button', onclick: () => { close(); commitAW((a) => { a.exercises[i].sets[j].done = false; }); focusEx = i; scrollToNext = true; render(); } }, 'Redo'))),
     h('button.btn.primary', { type: 'button', onclick: () => { close(); addSet(i); focusEx = i; scrollToNext = true; render(); } }, '+ Another set')));
 }
@@ -539,7 +555,7 @@ function lastText(st, w, exId) {
   const hist = E.historyAt(E.exerciseHistory(exId, st.workouts, { excludeId: w.editingId }), w.profileId, loadKind(exById(st, exId)));
   if (!hist.length) return null;
   const last = hist[0];
-  return `Last ${fmtDate(last.date)}: ${last.sets.map((s) => `${displayWeight(s.kg, units())}×${s.reps}`).join(', ')}`;
+  return `Last ${fmtDate(last.date)}: ${setsText(last.sets, units())}`;
 }
 
 function plateLine(st, ex, e) {
@@ -566,12 +582,14 @@ function plateSheet(e) {
 function exerciseCard(st, w, e, i, next, label) {
   const ex = exById(st, e.exId);
   const u = units();
-  const sug = e.suggestion;
+  // Without its weight, a suggestion is only its reps.
+  const sug = e.suggestion && !weighted(st, w, e, ex) ? { ...e.suggestion, kg: 0 } : e.suggestion;
   const last = lastText(st, w, e.exId);
   const setup = st.exerciseNotes?.[e.exId];
   const effort = st.settings.logEffort;
+  const kg = weighted(st, w, e, ex);
   let workIdx = 0;
-  const rows = e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : String(++workIdx), next && next[0] === i && next[1] === j, effort));
+  const rows = e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : String(++workIdx), next && next[0] === i && next[1] === j, effort, kg));
   const target = `${e.sets.filter((s) => !s.warmup).length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`;
   return h('div.card.sortable', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
     h('div.row.nowrap', { style: { gap: '12px' } },
@@ -579,13 +597,14 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? `${e.test.target} reps` : fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('div.muted', 'First time: enter a weight you can control for every rep.'),
-      last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why ${ex?.name || 'this exercise'} at this weight?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? `${e.test.target} reps` : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : 'First time: do as many good reps as you can.'),
+      last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
+    addedLine(st, w, e, i, ex),
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
     !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
-    h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
+    h('div.set-row.head', { class: [effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') }, h('span.center', 'Set'), kg ? h('span.center', u) : null, h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
     h('div.acts.plain-acts',
       ex ? h('button.act', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, icon('help'), 'How to') : null,
@@ -594,18 +613,21 @@ function exerciseCard(st, w, e, i, next, label) {
       h('button.act', { type: 'button', onclick: () => restSheet(i), 'aria-label': `Rest ${e.restSec} seconds, change` }, icon('timer'), `${e.restSec}s`)));
 }
 
-function setRow(e, i, s, j, label, isNext, effort) {
+/** '8 reps', or '6–8 reps' when sets differ. */
+const aimReps = (reps) => { const [a, b] = [Math.min(...reps), Math.max(...reps)]; return `${a === b ? a : `${a}–${b}`} rep${b === 1 ? '' : 's'}`; };
+
+function setRow(e, i, s, j, label, isNext, effort, kg = true) {
   const u = units();
-  const kgIn = numInput({ value: displayWeight(s.kg, u), label: `Set ${label} weight in ${u}`, placeholder: '–', onInput: (v) => { setKg(i, j, toKg(parseNum(v), u)); syncInputs(); } });
-  kgIn.dataset.k = `${i}:${j}:kg`;
+  const kgIn = kg && numInput({ value: displayWeight(s.kg, u), label: `Set ${label} weight in ${u}`, placeholder: '–', onInput: (v) => { setKg(i, j, toKg(parseNum(v), u)); syncInputs(); } });
+  if (kgIn) kgIn.dataset.k = `${i}:${j}:kg`;
   const repIn = numInput({ value: s.reps ?? '', decimal: false, label: `Set ${label} reps`, placeholder: String(targetReps(e, j)), onInput: (v) => { setReps(i, j, parseNum(v)); syncInputs(); } });
   repIn.dataset.k = `${i}:${j}:reps`;
   const rir = effort ? h('select.rir', { 'aria-label': `Set ${label} reps in reserve`, onchange: (ev) => commitAW((a) => { const v = ev.target.value; a.exercises[i].sets[j].rir = v === '' ? null : Number(v); }) },
     h('option', { value: '' }, '–'), [0, 1, 2, 3, 4].map((r) => h('option', { value: r, selected: s.rir === r }, r === 4 ? '4+' : String(r)))) : null;
-  return h('div.set-row', { class: [s.done ? 'done' : '', s.warmup ? 'warmup' : '', isNext ? 'next' : '', effort ? 'effort' : ''].join(' ') },
+  return h('div.set-row', { class: [s.done ? 'done' : '', s.warmup ? 'warmup' : '', isNext ? 'next' : '', effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') },
     h('button.idx', { type: 'button', 'aria-pressed': String(!!s.warmup), 'aria-label': `Set ${label}${s.warmup ? ', warm-up' : ''}. Toggle warm-up`,
       onclick: () => commitAW((a) => { a.exercises[i].sets[j].warmup = !a.exercises[i].sets[j].warmup; }, { rerender: true }) }, label),
-    kgIn, repIn, rir,
+    kgIn || null, repIn, rir,
     h('button.tick', { type: 'button', class: s.done ? 'on' : '', 'aria-pressed': String(!!s.done), 'aria-label': `Set ${label} done`, onclick: () => toggleDone(i, j) }, icon('check')));
 }
 
@@ -967,7 +989,7 @@ function tick() {
     restEl.className = `rest ${state}`;
     const clearTimer = () => { store.commit((s) => { s.timer = null; }, { silent: true, flush: true }); tick(); };
     const logged = lastLogged && w?.exercises[lastLogged[0]]?.sets[lastLogged[1]];
-    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), `${logged.kg ? `${fmtWeight(logged.kg, units())} × ` : ''}${logged.reps}${logged.kg ? '' : ' reps'} logged`, h('b', 'Undo')) : null;
+    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), `${setText(logged, units())} logged`, h('b', 'Undo')) : null;
     if (state === 'idle') restEl.replaceChildren(...(undo ? [undo] : []));
     else if (state === 'run') {
       restEl.replaceChildren(
@@ -1088,7 +1110,7 @@ async function finish() {
 }
 
 function prText(p, u) {
-  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps at ${fmtWeight(p.kg, u)}`}`;
+  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps${p.kg ? ` at ${fmtWeight(p.kg, u)}` : ''}`}`;
 }
 
 /** The week so far and what's next, after a workout. */

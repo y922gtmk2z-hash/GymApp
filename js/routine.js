@@ -134,12 +134,12 @@ export function setExercises(day, exercises) {
 }
 
 /** A new goal changes rep ranges and rests, except where they were set by hand. */
-export function retarget(routine, from, to, settings = {}) {
+export function retarget(routine, from, to, settings = {}, keep = []) {
   if (from === to) return routine;
   const r = clone(routine);
   for (const d of r.sessions) for (const e of d.exercises) {
     const was = REP_REST[from]?.[e.type];
-    if (!was) continue;
+    if (!was || keep.includes(e.exId)) continue;
     const now = repRest(to, e.type, e.exId, settings);
     if (e.repMin === was.repMin && e.repMax === was.repMax) Object.assign(e, { repMin: now.repMin, repMax: now.repMax });
     if (e.restSec === repRest(from, e.type, e.exId, settings).restSec) e.restSec = now.restSec;

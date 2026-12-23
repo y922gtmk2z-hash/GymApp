@@ -6,10 +6,11 @@ import { addDays, daysBetween, today as todayFn, weekStart, clone } from '../uti
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as Rot from '../rotation.js';
+import { activeGoals } from '../goals.js';
 import { goalFor } from '../streak.js';
 import { moveToPlace } from '../place.js';
 import { exerciseListEditor, musclePick } from './edit.js';
-import { addDay, chooseDays, editDay, setupWizard } from './setup.js';
+import { STYLES, addDay, chooseDays, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText } from './common.js';
@@ -35,7 +36,7 @@ export function render(root, ctx) {
   const gap = R.balance(st.routine.sessions);
   if (gap) stack.append(h('p.small.muted', gap));
   stack.append(volumeCard(st, today),
-    h('div.row.nowrap.even', h('button.btn', { type: 'button', onclick: () => openBuilder() }, icon('target'), 'Goal and focus'), awayRow(today)),
+    h('div.row.nowrap.even', h('button.btn', { type: 'button', onclick: () => openBuilder() }, icon('dumbbell'), 'Training style'), awayRow(today)),
     h('button.link-btn', { type: 'button', onclick: () => setupWizard() }, 'Start a new plan'));
 }
 
@@ -199,30 +200,36 @@ export function changePlace(id, to) {
     r.missing.length ? `Nothing there for ${muscleText(r.missing).toLowerCase()}.` : null].filter(Boolean).join(' '));
 }
 
-// ---------- Goal and focus ----------
+// ---------- Training style ----------
+// How workouts are built. What they're for, like an 80 kg bench by June, is a goal, in Progress.
 
 function openBuilder() {
   const st0 = store.get();
   const wk = weekStart(todayFn());
   const running = blockNow(st0, todayFn());
   const d = { ...clone(st0.builder), weeks: running?.weeks || 1, deloadLast: running ? running.deloadLast : true };
+  const lifts = activeGoals(st0.liftGoals).filter((g) => g.plan);
   const body = h('div.stack');
 
   const drawAll = () => {
     body.replaceChildren(h('div.stack',
-      h('div.field', h('label', 'Goal'), segmented({ label: 'Goal', value: d.goal,
-        options: [{ value: 'muscle', label: 'Muscle' }, { value: 'strength', label: 'Strength' }, { value: 'general', label: 'General' }],
-        onChange: (v) => { d.goal = v; } })),
-      h('div.field', h('label', 'Prioritise (optional)'),
-        h('div.row', { role: 'group', 'aria-label': 'Prioritise' }, MUSCLES.map((m) => h('button.chip', { type: 'button', 'aria-pressed': String(d.focus[m] === 'priority'),
+      h('p.small.muted', 'How your workouts are built. Targets like an 80 kg bench are in Progress.'),
+      h('div.field', h('label', 'Style'), segmented({ label: 'Style', value: d.goal,
+        options: [{ value: 'general', label: 'Fitness' }, { value: 'muscle', label: 'Muscle' }, { value: 'strength', label: 'Strength' }],
+        onChange: (v) => { d.goal = v; drawAll(); } }),
+        h('small.hint', `${STYLES.find(([v]) => v === d.goal)[2]}.${lifts.length ? ` ${lifts.map((g) => exName(st0, g.exId)).join(' and ')} keep${lifts.length > 1 ? '' : 's'} the reps for your goal.` : ''}`)),
+      h('div.field', h('label', 'Extra work on (optional)'),
+        h('div.row', { role: 'group', 'aria-label': 'Extra work on' }, MUSCLES.map((m) => h('button.chip', { type: 'button', 'aria-pressed': String(d.focus[m] === 'priority'),
           onclick: (e) => { d.focus[m] = d.focus[m] === 'priority' ? 'maintain' : 'priority'; e.currentTarget.setAttribute('aria-pressed', String(d.focus[m] === 'priority')); } }, MUSCLE_LABEL[m]))),
         h('small.hint', 'These get more sets, and go first when time is short.')),
       h('label.check', h('input', { type: 'checkbox', checked: !!d.supersets, onchange: (e) => { d.supersets = e.target.checked; } }),
         h('span', 'Pair exercises ', h('span.small.muted', '(two back to back, to save time)'))),
-      h('div.section-title', 'Training block'),
-      segmented({ label: 'Length of the block', value: d.weeks, options: [1, 4, 5, 6].map((n) => ({ value: n, label: n === 1 ? 'None' : `${n} weeks` })), onChange: (v) => { d.weeks = v; drawAll(); } }),
-      d.weeks > 1 ? h('label.check', h('input', { type: 'checkbox', checked: d.deloadLast, onchange: (e) => { d.deloadLast = e.target.checked; } }),
-        h('span', 'Make the last week lighter ', h('span.small.muted', '(to recover)'))) : h('p.small.muted', 'Optional: train for 4 to 6 weeks, then finish with a lighter one to recover.'),
+      // A goal plans its own lighter weeks, so there's nothing to set here.
+      lifts.length && !running ? h('p.small.muted', 'Lighter weeks follow your goal.') : [
+        h('div.section-title', 'Training block'),
+        segmented({ label: 'Length of the block', value: d.weeks, options: [1, 4, 5, 6].map((n) => ({ value: n, label: n === 1 ? 'None' : `${n} weeks` })), onChange: (v) => { d.weeks = v; drawAll(); } }),
+        d.weeks > 1 ? h('label.check', h('input', { type: 'checkbox', checked: d.deloadLast, onchange: (e) => { d.deloadLast = e.target.checked; } }),
+          h('span', 'Make the last week lighter ', h('span.small.muted', '(to recover)'))) : h('p.small.muted', 'Optional: train for 4 to 6 weeks, then finish with a lighter one to recover.')],
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: save }, 'Save'))));
   };
 
@@ -230,7 +237,7 @@ function openBuilder() {
     const st = store.get();
     // The plan follows the new goal. Workouts edited by hand keep their exercises.
     const same = MUSCLES.every((m) => (d.focus[m] === 'priority') === (st.builder.focus[m] === 'priority'));
-    let routine = R.retarget(st.routine, st.builder.goal, d.goal, st.settings);
+    let routine = R.retarget(st.routine, st.builder.goal, d.goal, st.settings, lifts.map((g) => g.exId));
     if (!same) routine = R.refresh(routine, { ...planCtx(st, d.goal), focus: d.focus, supersets: !!d.supersets });
     if (!!d.supersets !== !!st.builder.supersets) routine = R.setSupersets(routine, !!d.supersets, d.goal);
     const startWeek = running?.weeks === d.weeks ? running.startWeek : wk;
@@ -248,5 +255,5 @@ function openBuilder() {
   }
 
   drawAll();
-  const close = sheet('Goal and focus', body);
+  const close = sheet('Training style', body);
 }

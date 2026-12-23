@@ -130,3 +130,57 @@ test('goals are stored and validated', () => {
   const old = defaults(); delete old.liftGoals;
   assert.deepEqual(migrate(old).liftGoals, []);
 });
+
+// ---------- Suggested goals ----------
+
+const did = (exId, date, kg, reps = 8) => ({ id: `${exId}${date}`, date, exercises: [{ exId, repMin: 6, repMax: 10, sets: [{ kg, reps, done: true }] }], cardio: [] });
+const lately = (exId, kgs, reps) => kgs.map((kg, i) => did(exId, addDays(today, -7 * (kgs.length - i)), kg, reps));
+const ideas = (workouts, o = {}) => G.suggestGoals({ workouts, library: LIBRARY, today, ...o });
+
+test('goals are suggested from what\'s being trained, one for each area', () => {
+  const ws = [...lately('bench_bb', [50, 50, 52.5, 52.5]), ...lately('incline_bb', [40, 40, 42.5]), ...lately('squat_bb', [70, 72.5, 75]), ...lately('lat_raise_db', [8, 8, 8]), ...lately('good_morning', [40, 40, 40]), ...lately('ohp_bb', [30, 30])];
+  const got = ideas(ws);
+  assert.deepEqual(got.map((g) => g.exId).sort(), ['bench_bb', 'squat_bb'], 'big lifts, done three times or more');
+  for (const g of got) {
+    assert.ok(g.target > g.now, g.exId);
+    assert.equal(G.check({ kind: g.kind, start: g.now, target: g.target, from: today, by: g.by, own: g.own }).level, 'fine', `${g.exId} is realistic`);
+  }
+  assert.deepEqual(ideas([]), []);
+  assert.deepEqual(ideas(ws.map((w) => ({ ...w, date: addDays(w.date, -60) }))), [], 'nothing done lately');
+});
+
+test('no suggestion for a lift or area with a goal, one being rested, one turned down, or with no room', () => {
+  const ws = [...lately('bench_bb', [50, 50, 52.5]), ...lately('ohp_bb', [30, 30, 30]), ...lately('squat_bb', [70, 72.5, 75]), ...lately('row_bb', [50, 50, 50])];
+  const ids = (o) => ideas(ws, o).map((g) => g.exId).sort();
+  assert.deepEqual(ids(), ['bench_bb', 'row_bb', 'squat_bb']);
+  assert.deepEqual(ids({ goals: [goal({ exId: 'bench_bb' })] }), ['row_bb', 'squat_bb']);
+  assert.deepEqual(ids({ goals: ['bench_bb', 'squat_bb'].map((exId) => goal({ id: exId, exId })) }), ['row_bb']);
+  assert.deepEqual(ids({ goals: ['bench_bb', 'squat_bb', 'row_bb'].map((exId) => goal({ id: exId, exId })) }), []);
+  assert.deepEqual(ids({ resting: [{ exId: 'bench_bb' }] }), ['ohp_bb', 'row_bb', 'squat_bb']);
+  assert.deepEqual(ids({ dismissed: { 'goal:squat_bb': addDays(today, -10) } }), ['bench_bb', 'row_bb']);
+  assert.deepEqual(ids({ dismissed: { 'goal:squat_bb': addDays(today, -57) } }), ['bench_bb', 'row_bb', 'squat_bb'], 'asked again later');
+});
+
+test('suggested numbers are round, and always a realistic pace', () => {
+  const rec = (now, o = {}, units = 'kg') => G.recommend({ kind: 'kg', now, ...o }, { today, units });
+  assert.equal(rec(93).target, 100);
+  assert.equal(rec(71).target, 75);
+  assert.equal(rec(71, { own: 0.8 }).target, 80, 'further when you\'re climbing faster');
+  assert.equal(rec(96, { own: 1.5 }).target, 110, 'not one you\'d pass in three weeks');
+  assert.equal(rec(10), null, 'nothing round within reach');
+  assert.equal(rec(null), null);
+  assert.equal(Math.round(rec(93, {}, 'lb').target / 0.45359237 * 100) / 100 % 5, 0, 'round in pounds');
+  for (let now = 20; now < 200; now += 3) for (const own of [-1, 0, 0.5, 2]) {
+    const r = rec(now, { own });
+    if (r) assert.equal(G.check({ kind: 'kg', start: now, target: r.target, from: today, by: r.by, own }).level, 'fine', `${now} at ${own}`);
+  }
+  const reps = (now) => G.recommend({ kind: 'reps', now }, { today })?.target;
+  assert.deepEqual([3, 8, 12, 25].map(reps), [4, 10, 15, undefined]);
+});
+
+test('pull-ups get a goal in reps, and weight typed in before doesn\'t change that', () => {
+  const [g] = ideas(lately('pullup', [0, 0, 0], 8));
+  assert.deepEqual([g.exId, g.kind, g.target], ['pullup', 'reps', 10]);
+  assert.equal(ideas(lately('pullup', [80, 80, 0], 8))[0].kind, 'reps');
+  assert.deepEqual(ideas(lately('pullup', [10, 10, 10], 8)), [], 'added weight says too little on its own');
+});

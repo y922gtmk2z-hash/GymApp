@@ -25,6 +25,7 @@ export function fmtVolume(kg, units) {
 
 /** Increment kind for an exercise from its first equipment alternative. */
 export function loadKind(ex) {
+  if (ex?.load) return ex.load;
   const first = ex?.equip?.[0] || [];
   if (first.includes('barbell')) return 'barbell';
   if (first.includes('machine')) return 'machine';
@@ -34,6 +35,25 @@ export function loadKind(ex) {
   if (first.includes('bands')) return 'bands';
   return 'bodyweight';
 }
+
+const LOADS = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'];
+/** Is there a weight to enter? Not for bodyweight or bands, nor for an exercise that can only be done that way with this kit. */
+export function usesWeight(ex, kit = null) {
+  if (!ex) return true;
+  if (['bodyweight', 'bands'].includes(loadKind(ex))) return false;
+  const ways = (kit && ex.equip?.filter((alt) => alt.every((t) => t === 'bodyweight' || kit.includes(t)))) || [];
+  return !ways.length || ways.some((alt) => alt.some((t) => LOADS.includes(t)));
+}
+
+/** '71.5×12, 71.5×11', or '12, 11 reps' without any weight. */
+export function setsText(sets, units) {
+  const w = (s) => (s.warmup ? 'W ' : '');
+  if (!sets.some((s) => s.kg)) return `${sets.map((s) => `${w(s)}${s.reps}`).join(', ')} reps`;
+  return sets.map((s) => `${w(s)}${s.kg ? `${displayWeight(s.kg, units)}×${s.reps}` : `${s.reps} reps`}`).join(', ');
+}
+
+/** '71.5 kg × 12', or '12 reps' without any weight. */
+export const setText = (s, units) => (s.kg ? `${fmtWeight(s.kg, units)} × ${s.reps}` : `${s.reps} rep${s.reps === 1 ? '' : 's'}`);
 
 /** Weight increment in the DISPLAY unit, or 0 for reps-only kinds. */
 export function increment(kind, units) {

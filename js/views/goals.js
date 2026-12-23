@@ -3,10 +3,10 @@ import { h, sheet, toast, field, numInput, bar } from '../ui.js';
 import * as store from '../store.js';
 import * as G from '../goals.js';
 import { applyEdits, describe } from '../coach.js';
-import { e1rmSeries, epley, isBodyweightOnly, repsSeries } from '../stats.js';
+import { epley } from '../stats.js';
 import { fmtWeight, fromKg, toKg } from '../units.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid } from '../util.js';
-import { exById, exName, icon, library } from './common.js';
+import { exById, exIcon, exName, icon, library } from './common.js';
 import { changePlan, coachArgs } from './coach.js';
 import { lastDone, upNext } from '../rotation.js';
 import { goalFor } from '../streak.js';
@@ -67,13 +67,32 @@ export function goalLine(st, today) {
   return { text: exName(st, g.exId), value: h('b.num' + (tone ? `.${tone}` : ''), path), label: `Goal: ${exName(st, g.exId)}, ${path}. ${STATE[s.state][1]}`, open: () => weeksSheet(g.id) };
 }
 
-/** A way to add a goal, with what one is for if there are none yet. */
-export function newGoal(st) {
+/** A suggested goal: the number, the date and what it's based on. Nothing changes until it's started. */
+function ideaRow(st, g, today) {
+  const u = st.settings.units;
+  const month = g.kind === 'reps' ? round(g.own * 4, 0) : round(fromKg(g.own * 4, u), 1);
+  const why = `Now ${fmtGoal(g, g.now, u)}${month > 0 ? `, up ${month} a month` : ''}`;
+  const name = exName(st, g.exId);
+  return h('div.idea', h('button.nav-row', { type: 'button', onclick: () => goalSheet({ exId: g.exId }) }, exIcon(exById(st, g.exId)),
+    h('span.grow', h('b', name), h('span.small.block', h('b.num.accent-text', fmtGoal(g, g.target, u)), ` by ${fmtDate(g.by)}`), h('span.small.muted.block', why))),
+  h('button.icon-btn', { type: 'button', 'aria-label': `Don't suggest ${name}`, onclick: () => {
+    store.commit((s) => { s.dismissed[`goal:${g.exId}`] = today; });
+    toast(`${name} won't be suggested for a while`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { delete s.dismissed[`goal:${g.exId}`]; }) });
+  } }, icon('close')));
+}
+
+/** A way to add a goal, with some worked out from recent training, or what one is for if there are none yet. */
+export function newGoal(st, today) {
   const n = G.activeGoals(st.liftGoals).length;
   if (n >= G.MAX_GOALS) return null;
+  const ideas = G.suggestGoals({ workouts: st.workouts, goals: st.liftGoals, library: library(st), routine: st.routine, resting: st.resting, dismissed: st.dismissed, focus: st.builder.focus, today, units: st.settings.units });
+  if (ideas.length) return h('section.card', { 'aria-label': 'Suggested goals' },
+    h('div', h('h2', n ? 'More goals for you' : 'Goals for you'), h('p.small.muted.sub', 'Worked out from your recent sets. Tap one to check or change it before you start.')),
+    h('div', ideas.map((g) => ideaRow(st, g, today))),
+    h('button.btn.block', { type: 'button', onclick: () => goalSheet() }, icon('plus'), 'Set your own'));
   if (n) return h('button.btn.block', { type: 'button', onclick: () => goalSheet() }, icon('plus'), 'Add another goal');
   return h('section.card', { 'aria-label': 'Strength goals' },
-    h('div', h('h2', 'Strength goals'), h('p.small.muted.sub', 'Aim for a number, like a 100 kg bench by June. Your plan works towards it.')),
+    h('div', h('h2', 'Strength goals'), h('p.small.muted.sub', 'Aim for a number, like a 100 kg bench by June. Your plan works towards it. Once you\'ve done a lift a few times, goals are suggested here.')),
     h('button.btn.block', { type: 'button', onclick: () => goalSheet() }, icon('target'), 'Set a goal'));
 }
 
@@ -115,12 +134,6 @@ export function weeksSheet(id) {
 
 // ---------- Setting one ----------
 
-const nowFor = (st, exId, kind, today) => {
-  const s = (kind === 'reps' ? repsSeries : e1rmSeries)(exId, st.workouts);
-  const recent = s.filter((p) => p.x > addDays(today, -42));
-  return recent.length ? Math.max(...recent.map((p) => p.y)) : null;
-};
-
 /** Set a new goal, or change one. exId starts with that lift; from an old chart target, `target` carries its number over. */
 export function goalSheet({ id = null, exId = null, target = null } = {}) {
   const st = store.get();
@@ -136,15 +149,19 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
   const g = old ? { ...old } : { id: uid(), exId: exId || groups[0][1][0], from: today, by: addDays(weekStart(today), 7 * 12 + 6), plan: !!st.routine?.active, target };
   let known = null;
   const pickLift = () => {
-    g.kind = isBodyweightOnly(g.exId, st.workouts) ? 'reps' : 'kg';
-    known = nowFor(st, g.exId, g.kind, today);
+    const at = G.standing(g.exId, st.workouts, today);
+    g.kind = at.kind;
+    known = at.now;
     g.start = known;
-    // A round number a few weeks' work away.
-    if (g.target === null && known) g.target = g.kind === 'reps' ? Math.round(known) + 3 : toKg(Math.ceil((fromKg(known, u) * 1.06) / 5) * 5, u);
+    if (g.target !== null || !known) return;
+    // The same number and date as it's suggested with, or else a round number a bit above.
+    const idea = G.recommend(at, { today, units: u });
+    if (idea) Object.assign(g, idea);
+    else g.target = g.kind === 'reps' ? Math.round(known) + 3 : toKg(Math.ceil((fromKg(known, u) * 1.06) / 5) * 5, u);
   };
   if (!old) pickLift(); else known = old.start;
   let typed = { kg: null, reps: 5 };
-  const own = () => G.pace((g.kind === 'reps' ? repsSeries : e1rmSeries)(g.exId, st.workouts).filter((p) => p.x >= addDays(today, -56)));
+  const own = () => G.standing(g.exId, st.workouts, today).own;
 
   const body = h('div.stack');
   const verdict = h('div.stack.tight', { role: 'status' });
