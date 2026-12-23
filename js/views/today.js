@@ -252,7 +252,7 @@ function sessionCard(ctx, s, onSwitch = null) {
   const lifted = done ? S.workoutVolume(done) : null;
   const facts = done
     ? [done.durationSec ? fact('timer', fmtDuration(done.durationSec)) : null, lifted.sets ? fact('check', `${lifted.sets} sets`) : null, lifted.volume ? fact('dumbbell', fmtVolume(lifted.volume, st.settings.units)) : null]
-    : [fact('timer', `${mins} min`), cardio ? fact('heart', actName(st, s.cardio[0].activityId)) : fact('dumbbell', `${s.exercises.length} exercises`), fin ? fact('heart', `${fin.minutes} min cardio`) : null];
+    : [fact('timer', `${mins} min`), cardio ? fact('heart', actName(st, s.cardio[0].activityId)) : fact('dumbbell', `${s.exercises.length} exercises`), fin ? fact('heart', `${fin.minutes} min cardio`) : null, s.test ? fact('target', 'Test day') : null];
   const acts = [
     cardio ? null : act('list', 'Exercises', 'See exercises', () => exercisesSheet(ctx, s, done)),
     !cardio && !done && !resume && mins > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => shortSheet(ctx, s)) : null,

@@ -56,7 +56,13 @@ const CROSS = (height) => `<line class="cross" x1="0" x2="0" y1="${PAD.t}" y2="$
 export function lineChart({ series, target = null, goal = null, from, to, width = 340, height = 190, fmt = (v) => String(Math.round(v * 10) / 10), title = 'Chart' }) {
   const all = series.flatMap((s) => s.points.map((p) => p.y));
   if (target !== null && target !== undefined) all.push(target);
-  if (goal) for (const g of goal) if (g.x >= from && g.x <= to) all.push(g.y);
+  if (goal) {
+    // Only the part of the goal line inside the dates on show.
+    const [a, b] = goal;
+    const at = (d) => ({ x: d, y: a.y + ((b.y - a.y) * daysBetween(a.x, d)) / (daysBetween(a.x, b.x) || 1) });
+    goal = a.x > to || b.x < from ? null : [a.x < from ? at(from) : a, b.x > to ? at(to) : b];
+    if (goal) all.push(goal[0].y, goal[1].y);
+  }
   if (!all.length) return { svg: '', hits: [] };
   let min = Math.min(...all), max = Math.max(...all);
   const padY = (max - min) * 0.08 || 1;

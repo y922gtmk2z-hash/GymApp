@@ -161,7 +161,7 @@ export function sessionLines(st, s, { action = null } = {}) {
   const labels = supersetLabels(s.exercises);
   const rows = s.exercises.map((e, i) => h('button.ex-line.tap', { type: 'button', 'aria-label': `${exName(st, e.exId)}, ${e.sets} sets of ${e.repMin} to ${e.repMax}. How to do it`, onclick: () => exerciseInfo(st, e.exId, { action: action?.(e.exId) }) }, exIcon(exById(st, e.exId), '.sm'),
     h('span.grow', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' }, title: 'Superset' }, labels[i]) : null, exName(st, e.exId)),
-    h('span.muted.num', `${e.sets} × ${e.repMin}–${e.repMax}`)));
+    h('span.muted.num', e.test ? 'Test day' : `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`)));
   for (const c of (s.cardio || []).filter((x) => x.finisher)) rows.push(cardioLine(c, h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), `${c.minutes} min`));
   return rows;
 }

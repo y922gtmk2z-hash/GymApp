@@ -63,6 +63,7 @@ export function defaults() {
     dismissed: {},
     away: [],
     resting: [],
+    liftGoals: [], // see goals.js
     coach: { log: [], trials: [] },
     lastExportAt: null,
     lastDeloadWeek: null,
@@ -223,6 +224,7 @@ export function validate(s) {
     || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !(d.weekday >= 1 && d.weekday <= 7) || !Array.isArray(d.exercises)))) err('routine must be null or a list of days');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
   for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');
+  for (const g of Array.isArray(s.liftGoals) ? s.liftGoals : (err('liftGoals must be a list'), [])) if (typeof g?.exId !== 'string' || !isDate(g.from) || !isDate(g.by) || !Number.isFinite(g.start) || !Number.isFinite(g.target)) err('liftGoals needs an exercise, numbers and dates');
   if (!isObj(s.coach) || !Array.isArray(s.coach.log) || !Array.isArray(s.coach.trials)) err('coach must have log and trials lists');
   if (!isObj(s.quick) || !Array.isArray(s.quick.muscles)) err('quick must be an object with muscles');
   if (!isObj(s.game) || !Array.isArray(s.game.goals)) err('game must be an object with goals');

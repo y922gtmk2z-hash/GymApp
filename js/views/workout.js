@@ -8,11 +8,12 @@ import * as R from '../routine.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
-import { detectPRs, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
+import { attempts } from '../goals.js';
+import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
 import { rewardFor } from '../game.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
-import { today as todayFn, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
+import { today as todayFn, addDays, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
 import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, gameInput, dragGrip } from './common.js';
 import { exercisePicker, swapPicker } from './edit.js';
 import { doExport } from './more.js';
@@ -55,22 +56,26 @@ function maxKgFor(profile, ex) {
   return null;
 }
 
+/** Estimated one-rep best over the last six weeks. */
+const bestNow = (st, exId) => Math.max(0, ...e1rmSeries(exId, st.workouts).filter((p) => p.x > addDays(todayFn(), -42)).map((p) => p.y));
+
 function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false } = {}) {
   const history = E.exerciseHistory(ex.id, st.workouts);
   const goal = planned.goal || st.builder.goal;
   const rr = planned.repMin ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
   const nSets = planned.sets || 3;
-  const sug = E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), today: todayFn(),
+  const tries = planned.test ? attempts(planned.test, bestNow(st, ex.id), ex, st.settings.units) : null;
+  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), today: todayFn(),
     // Just back from resting this exercise: go by its own gap, even if everything else carried on.
     dates: st.resting.some((r) => r.exId === ex.id) ? [] : E.liftDates(st.workouts) });
-  const sets = Array.from({ length: nSets }, (_, i) => ({ kg: sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
+  const sets = Array.from({ length: nSets }, (_, i) => ({ kg: tries ? tries[i].kg : sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
   if (warmups && sug) {
     sets.unshift(...L.warmupSets(sug.kg, loadKind(ex), st.settings.units, st.settings.barKg).map((w) => ({ ...w, done: false, warmup: true })));
   }
   return {
     exId: ex.id, muscle: ex.primary, repMin: rr.repMin, repMax: rr.repMax, group: planned.group || null,
     restSec: rr.restSec ?? st.settings.restOverrides?.[ex.id] ?? st.settings.restDefaults?.[ex.type] ?? DEFAULT_REST,
-    note: '', suggestion: sug, sets,
+    note: '', suggestion: sug, sets, ...(planned.test ? { test: planned.test } : {}),
   };
 }
 
@@ -484,7 +489,7 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div', sug ? h('div', h('strong', `Aim for ${fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('div.muted', 'First time: enter a weight you can control for every rep.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? `${e.test.target} reps` : fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('div.muted', 'First time: enter a weight you can control for every rep.'),
       last ? h('div.muted', last) : null)) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
@@ -868,7 +873,7 @@ async function discard() {
 }
 
 function cleanEntry(e) {
-  return { exId: e.exId, note: e.note || '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}),
+  return { exId: e.exId, note: e.note || '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}), ...(e.test ? { test: e.test } : {}),
     sets: e.sets.filter((s) => s.done && Number.isFinite(s.reps) && s.reps > 0)
       .map((s) => ({ kg: s.kg ?? 0, reps: s.reps, done: true, warmup: !!s.warmup, ...(Number.isFinite(s.rir) ? { rir: s.rir } : {}) })) };
 }

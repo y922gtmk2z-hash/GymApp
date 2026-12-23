@@ -17,6 +17,7 @@ export function changePlan(edits, more = () => {}) {
   const before = snapshot(store.get());
   const wk = weekStart(todayFn());
   store.commit((s) => {
+    if (!edits.length) { more(s); return; }
     const n = s.routine.sessions.length;
     s.routine = { ...s.routine, ...C.applyEdits(s.routine, edits, coachArgs(s, todayFn())) };
     s.builder.days = s.routine.sessions.map((d) => ({ weekday: d.weekday, profileId: d.profileId, minutes: d.minutes, startTime: d.startTime }));
@@ -37,13 +38,13 @@ function body(s, today, after = () => {}) {
   const say = (answer) => (x) => { x.coach = C.answered(x.coach, s.key, answer, today); };
   const pick = (o) => {
     after();
-    const undo = changePlan(o.edits, say('yes'));
+    const undo = changePlan(o.edits || [], (x) => { say('yes')(x); if (o.goal) x.liftGoals = x.liftGoals.map((g) => (g.id === o.goal.id ? { ...g, ...o.goal } : g)); });
     toast('Your plan is updated', { action: 'Undo', ms: 7000, onAction: undo });
   };
   const [main, ...rest] = s.options;
   return [
     h('p.small', s.evidence),
-    main.lines?.length ? h('ul.changes', main.lines.map((l) => h('li', l)), h('li.muted', effect(main.minutes))) : null,
+    main.lines?.length ? h('ul.changes', main.lines.map((l) => h('li', l)), main.edits ? h('li.muted', effect(main.minutes)) : null) : null,
     h('button.btn.primary.block.big', { type: 'button', onclick: () => pick(main) }, main.label),
     h('div.row.even', rest.map((o) => h('button.btn', { type: 'button', onclick: () => pick(o) }, o.label)),
       h('button.btn', { type: 'button', onclick: () => { after(); store.commit(say('no')); toast('OK. Your plan stays as it is.'); } }, 'No thanks'))];

@@ -3,10 +3,12 @@
 // st.coach = { log: [{key, date, answer}], trials: [...] }
 import { MUSCLE_LABEL } from './data.js';
 import { MUSCLE_PRIORITY, cleanGroups, estimateSessionSec, isAvailable } from './engine.js';
-import { dayIdOf, freeWeekdays, list as L, musclesIn, setMuscles, splitKeyFor } from './routine.js';
+import { dayIdOf, freeWeekdays, list as L, musclesIn, setExercises, setMuscles } from './routine.js';
 import { isWorking } from './stats.js';
 import { isAwayWeek } from './away.js';
-import { addDays, clone, daysBetween, weekStart, weekday } from './util.js';
+import { activeGoals, goalEdits, pausedNow, status } from './goals.js';
+import { addDays, clone, daysBetween, fmtDate, weekStart, weekday } from './util.js';
+import { fmtWeight } from './units.js';
 
 export const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** After an answer, the same suggestion stays quiet for this long. */
@@ -31,11 +33,11 @@ export function normalWeeks(st, today, max = 8) {
 // ---------- Changes to the plan ----------
 
 /** Take sets, then spare exercises, out of a day until it fits. Small lifts give way first; no muscle is lost. */
-export function trimDay(day, sec, focus = {}) {
+export function trimDay(day, sec, focus = {}, keep = null) {
   const d = { ...day, exercises: clone(day.exercises) };
   const rank = (e) => (focus[e.muscle] === 'priority' ? -100 : 0) + (e.type === 'compound' ? 0 : 20) + MUSCLE_PRIORITY.indexOf(e.muscle);
   while (estimateSessionSec(d) > sec) {
-    const byLeast = [...d.exercises].sort((a, b) => rank(b) - rank(a));
+    const byLeast = d.exercises.filter((e) => e.exId !== keep).sort((a, b) => rank(b) - rank(a));
     const big = byLeast.filter((e) => e.sets > 2).sort((a, b) => b.sets - a.sets)[0];
     const spare = byLeast.find((e) => d.exercises.filter((x) => x.muscle === e.muscle).length > 1);
     if (big) big.sets -= 1;
@@ -47,7 +49,7 @@ export function trimDay(day, sec, focus = {}) {
 
 /**
  * Apply edits to the weekly plan. Each names a day by id:
- *   weekday {to} · minutes {to} · trim {sec} · sets {exId, by} · swap {exId, to} · put {exId, item} · drop {exId} · removeDay
+ *   weekday {to} · minutes {to} · trim {sec, keep} · add {item} · first {exId} · reps {exId, repMin, repMax} · sets {exId, by} · swap {exId, to} · put {exId, item} · drop {exId} · removeDay
  * ctx is planCtx() from the views.
  */
 export function applyEdits(routine, edits, ctx) {
@@ -69,9 +71,12 @@ export function applyEdits(routine, edits, ctx) {
       continue;
     }
     let xs = d.exercises;
-    if (e.type === 'trim') xs = trimDay(d, e.sec, ctx.focus).exercises;
+    if (e.type === 'trim') xs = trimDay(d, e.sec, ctx.focus, e.keep).exercises;
+    else if (e.type === 'add') { if (k >= 0) continue; xs = [{ ...e.item }, ...xs]; }
     else if (k < 0) continue;
     else if (e.type === 'sets') xs = xs[k].sets + e.by < 1 ? L.remove(xs, k) : L.patch(xs, k, { sets: xs[k].sets + e.by });
+    else if (e.type === 'first') { const it = xs[k]; const rest = xs.filter((_, n) => n !== k); xs = cleanGroups([(({ group, ...x }) => x)(it), ...rest]); }
+    else if (e.type === 'reps') xs = L.patch(xs, k, { repMin: e.repMin, repMax: e.repMax });
     else if (e.type === 'drop') xs = L.remove(xs, k);
     else if (e.type === 'put') xs = xs.map((x, n) => (n === k ? { ...e.item, ...(x.group ? { group: x.group } : {}) } : x));
     else if (e.type === 'swap') {
@@ -79,7 +84,7 @@ export function applyEdits(routine, edits, ctx) {
       if (!ex || xs.some((x) => x.exId === e.to)) continue;
       xs = L.swap(xs, k, ex, ctx.goal, ctx.settings);
     }
-    Object.assign(d, { exercises: xs, tuned: true, splitKey: splitKeyFor(xs) });
+    r.sessions[i] = setExercises(d, xs);
   }
   r.sessions.sort((a, b) => a.weekday - b.weekday);
   return r;
@@ -107,6 +112,12 @@ export function describe(before, after, name) {
     for (const e of n.exercises) { const o = d.exercises.find((x) => x.exId === e.exId); if (o && o.sets !== e.sets) (e.sets > o.sets ? more : less).push([e, o]); }
     if (less.length > 2) out.push(`${day}: ${less.reduce((a, [e, o]) => a + o.sets - e.sets, 0)} fewer sets across ${less.length} exercises`);
     else for (const [e, o] of less) out.push(`${day}: ${lower(name(e.exId))} goes from ${o.sets} to ${e.sets} sets`);
+    for (const e of n.exercises) {
+      const o = d.exercises.find((x) => x.exId === e.exId);
+      if (o && (o.repMin !== e.repMin || o.repMax !== e.repMax)) out.push(`${day}: ${lower(name(e.exId))} in heavier sets of ${e.repMin}–${e.repMax}`.replace('heavier ', e.repMax < o.repMax ? 'heavier ' : ''));
+    }
+    const top = n.exercises[0]?.exId;
+    if (top && d.exercises.some((x) => x.exId === top) && d.exercises[0].exId !== top && !gone.some((x) => x.exId === d.exercises[0].exId)) out.push(`${day}: ${lower(name(top))} goes first`);
     for (const [e, o] of more) out.push(`${day}: ${lower(name(e.exId))} goes from ${o.sets} to ${e.sets} sets`);
   }
   return out;
@@ -204,7 +215,30 @@ function repeatedSwaps({ st, weeks, library, profiles, name }) {
   return null;
 }
 
-export const RULES = [missedDay, longWorkouts, repeatedSwaps];
+/** A strength goal that's slipping: do more of the lift, or give it longer. */
+function goalBehind(a) {
+  const { st, today, settings, name } = a;
+  const goals = activeGoals(st.liftGoals);
+  for (const g of goals) {
+    if (pausedNow(g, { resting: st.resting, away: st.away, today })) continue;
+    const s = status(g, { workouts: st.workouts, today, goals, away: st.away });
+    if (s.state !== 'behind') continue;
+    const f = (v) => (g.kind === 'reps' ? `${Math.round(v)} reps` : fmtWeight(v, settings.units));
+    const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === g.exId));
+    const sets = days.reduce((n, d) => n + d.exercises.find((e) => e.exId === g.exId).sets, 0);
+    const setup = goalEdits(st.routine, g, a).filter((e) => e.type === 'add' || e.type === 'trim');
+    const more = setup.length ? setup : sets < 10 ? days.filter((d) => d.exercises.find((e) => e.exId === g.exId).sets < 5).map((d) => ({ type: 'sets', dayId: d.id, exId: g.exId, by: 1 })) : [];
+    const least = addDays(g.by, 28);
+    const by = addDays(weekStart(s.eta && s.eta > least ? s.eta : least), 6);
+    return { key: `goal:${g.id}`, kind: 'goal', title: `${name(g.exId)} is behind your goal`,
+      evidence: `You're at about ${f(s.now)}. On track for ${f(g.target)} by ${fmtDate(g.by)} would be ${f(s.expected)} by now.`,
+      options: [...(more.length ? [{ label: setup.length ? 'Do it more often' : 'Add a set each time', edits: more }] : []),
+        ...(by <= addDays(today, 730) ? [{ label: `Move the date to ${fmtDate(by)}`, goal: { id: g.id, by }, lines: [`Goal date moves from ${fmtDate(g.by)} to ${fmtDate(by, { year: true })}`] }] : [])] };
+  }
+  return null;
+}
+
+export const RULES = [goalBehind, missedDay, longWorkouts, repeatedSwaps];
 
 // ---------- What to say, and when to keep quiet ----------
 

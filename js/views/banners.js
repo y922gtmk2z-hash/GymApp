@@ -9,6 +9,8 @@ import { rebuildWeek } from './plan.js';
 import { doExport } from './more.js';
 import { backupState } from '../stats.js';
 import { coachBanner } from './coach.js';
+import { goalBanner } from './goals.js';
+import { lightWeeks } from '../goals.js';
 import { restingBanner } from './away.js';
 
 function reviewBanner(ctx, { today, wk }) {
@@ -47,6 +49,8 @@ function deloadBanner(ctx, { today, wk }) {
   const st = ctx.state;
   const next = addDays(wk, 7);
   if (st.dismissed?.deload === wk || st.lastDeloadWeek === next || st.lastDeloadWeek === wk) return null;
+  // A goal already has a lighter week coming.
+  if (lightWeeks(st.liftGoals).some((w) => w >= wk && w <= addDays(wk, 14))) return null;
   const s = E.deloadSuggestion(st.workouts, today, st.lastDeloadWeek);
   if (!s) return null;
   const why = s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts have stalled recently.`;
@@ -77,5 +81,5 @@ function backupBanner(ctx, { today }) {
       h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.backupReminder = today; }) }, 'Later')));
 }
 
-extras.top.push(restingBanner, reviewBanner, deloadBanner, coachBanner);
+extras.top.push(goalBanner, restingBanner, reviewBanner, deloadBanner, coachBanner);
 extras.bottom.push(backupBanner);
