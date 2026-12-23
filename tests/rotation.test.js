@@ -69,10 +69,73 @@ test('changing the order by hand counts from then on', () => {
   train(st, MON); train(st, addDays(MON, 1));
   const now = { date: addDays(MON, 1), at: clock++ };
   st.routine = Rot.reorder(st.routine, ['day1', 'day3', 'day2'], now);
-  assert.ok(Rot.pickedSince(st.routine, Rot.lastDone(st), addDays(MON, 1)));
+  // day2 was done today, so it isn't next again whatever the order.
   assert.deepEqual([2, 3, 4, 5].map((n) => train(st, addDays(MON, n))), ['day1', 'day3', 'day2', 'day1']);
-  assert.ok(!Rot.pickedSince(st.routine, Rot.lastDone(st), addDays(MON, 5)));
   assert.deepEqual(validate(st), []);
+});
+
+test('what was done today is never next, even when dragged to the top', () => {
+  const st = fresh();
+  train(st, MON);
+  st.routine = Rot.reorder(st.routine, ['day1', 'day2', 'day3'], { date: MON, at: clock++ });
+  assert.deepEqual(ids(open(st, MON)), ['day2', 'day3', 'day1']);
+  assert.ok(!Rot.pickedSince(st.routine, Rot.lastDone(st), MON), 'Home still says what was done');
+  st.routine = Rot.reorder(st.routine, ['day3', 'day2', 'day1'], { date: MON, at: clock++, picked: true });
+  assert.ok(Rot.pickedSince(st.routine, Rot.lastDone(st), MON));
+  assert.equal(train(st, MON), 'day3', 'a second one can still be picked');
+  assert.ok(!Rot.pickedSince(st.routine, Rot.lastDone(st), MON));
+  assert.deepEqual(ids(open(st, addDays(MON, 1))), ['day2', 'day1', 'day3']);
+  assert.deepEqual(validate(st), []);
+});
+
+test('a rest day follows once every workout is done, on whatever days', () => {
+  const st = fresh();
+  const at = (n) => addDays(MON, n);
+  train(st, at(0)); train(st, at(1));
+  assert.equal(Rot.restDay(st, at(1)), null);
+  train(st, at(4));
+  assert.equal(Rot.restDay(st, at(4)), at(5), 'due tomorrow');
+  assert.equal(Rot.restDay(st, at(5)), at(5), 'due today');
+  assert.equal(Rot.restDay(st, at(6)), null, 'rested');
+  // Training through it starts the next round; doing one twice doesn't finish a round early.
+  train(st, at(5));
+  assert.equal(Rot.restDay(st, at(5)), null);
+  log(st, open(st, at(6)).find((x) => x.dayId === 'day1'), at(6));
+  assert.equal(Rot.restDay(st, at(6)), null);
+  train(st, at(7)); train(st, at(8));
+  assert.equal(Rot.restDay(st, at(9)), at(9));
+});
+
+test('rounds count from when the plan was cut down, and one workout has no rounds', () => {
+  const st = fresh(5);
+  for (const n of [0, 1, 2]) train(st, addDays(MON, n));
+  const cut = (n, round) => ({ ...st, routine: { ...st.routine, round, sessions: st.routine.sessions.slice(0, n) } });
+  assert.equal(Rot.restDay(cut(3, addDays(MON, 2)), addDays(MON, 2)), null);
+  assert.equal(Rot.restDay(cut(3, MON), addDays(MON, 2)), addDays(MON, 3));
+  assert.equal(Rot.restDay(cut(1, MON), MON), null);
+  assert.deepEqual(validate(cut(3, MON)), []);
+  assert.ok(validate(cut(3, 'soon')).length);
+});
+
+test('a weekly goal leaves room for the rest days', () => {
+  assert.deepEqual([1, 2, 3, 4, 7].map(Rot.mostDays), [7, 4, 5, 5, 6]);
+});
+
+test('a new plan knows what was trained today, and so does the plan after a workout made on the spot', () => {
+  const st = fresh();
+  const [s] = open(st, MON);
+  log(st, s, MON);
+  // The same workouts under new ids, as setting up again makes them.
+  st.routine = { active: true, sessions: st.routine.sessions.map((d) => ({ ...d, id: `n_${d.id}` })), since: { date: MON, at: clock++ } };
+  assert.deepEqual(ids(open(st, MON)), ['n_day2', 'n_day3', 'n_day1']);
+  assert.equal(Rot.lastDone(st).n_day1.date, MON);
+  // Made on the spot: same muscles counts, one muscle out of several doesn't.
+  const spot = (d, xs) => log(st, { exercises: xs }, d);
+  const next = st.routine.sessions[1];
+  const m = next.exercises[0].muscle;
+  if (next.muscles.length > 2) { spot(addDays(MON, 1), next.exercises.filter((e) => e.muscle === m)); assert.equal(open(st, addDays(MON, 1))[0].dayId, 'n_day2'); }
+  spot(addDays(MON, 2), next.exercises);
+  assert.equal(open(st, addDays(MON, 3))[0].dayId, 'n_day3');
 });
 
 test('a change for next time waits for its turn, even past the end of the week, then is gone', () => {

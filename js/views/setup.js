@@ -4,7 +4,7 @@ import { MUSCLES } from '../data.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
-import { lastDone, reorder, upNext } from '../rotation.js';
+import { lastDone, mostDays, reorder, upNext } from '../rotation.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, weekStart, clone } from '../util.js';
 import { bodyFig, icon, planCtx, profileOf } from './common.js';
@@ -22,12 +22,14 @@ export function setupWizard({ first = false, from = null } = {}) {
   const st = store.get();
   const like = st.routine?.sessions[0];
   const d = from || { step: 0, name: st.user.name || '', goal: st.builder.goal && st.onboarded ? st.builder.goal : 'general', n: st.game.goals.length ? goalFor(st.game.goals, weekStart(todayFn())) : 3, minutes: like?.minutes || 60,
-    where: like?.profileId || st.profiles[0].id, tpl: null, muscles: [] };
+    where: like?.profileId || st.profiles[0].id, k: null, tpl: null, muscles: [] };
+  // How often and how many are separate: three workouts can fill six days. Until one's chosen, a few cover everything.
+  const count = () => d.k || (d.n > 4 ? 3 : d.n);
   let finished = false;
   const body = h('div');
   const chips = (opts, isOn, onTap, cls = 'div.row') => h(cls, opts.map(([v, label]) => h('button.chip', { type: 'button', 'aria-pressed': String(isOn(v)), onclick: () => { onTap(v); draw(); } }, label)));
   const applyTpl = (t) => { d.tpl = t.id; d.muscles = clone(t.days); };
-  const days = () => Array.from({ length: d.n }, (_, i) => ({ muscles: d.muscles[i] || [] }));
+  const days = () => Array.from({ length: count() }, (_, i) => ({ muscles: d.muscles[i] || [] }));
 
   const steps = [
     { title: 'What\'s your main goal?', valid: () => true, draw: () => [
@@ -40,10 +42,12 @@ export function setupWizard({ first = false, from = null } = {}) {
       h('div.stack.tight', h('h3', 'Time per workout'), chips(MINUTES.map((m) => [m, `${m} min`]), (m) => d.minutes === m, (m) => { d.minutes = m; }, 'div.chip-grid.four')),
       h('div.stack.tight', h('h3', 'Where'), chips(st.profiles.map((p) => [p.id, p.name]), (v) => d.where === v, (v) => { d.where = v; }))] },
     { title: 'What do you want to train?', valid: () => days().every((x) => x.muscles.length), draw: () => {
-      const ts = R.templates(d.n);
+      const ts = R.templates(count());
       const gap = R.balance(days());
-      if (d.muscles.length !== d.n) applyTpl(ts[0]);
+      if (d.muscles.length !== count()) applyTpl(ts[0]);
       return [
+        h('div.stack.tight', h('h3', 'Different workouts'), chips([1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]), (n) => count() === n, (n) => { d.k = n; }, 'div.day-chips'),
+          h('p.small.muted', count() > 1 ? `They take turns, then a rest day after all ${count()}.` : 'The same one every time.')),
         h('p.small.muted', 'Start from a ready-made plan, then tap to change any workout.'),
         chipScroll({ role: 'group', 'aria-label': 'Ready-made plans' }, ts.map((t) => h('button.chip', { type: 'button', 'aria-pressed': String(d.tpl === t.id), onclick: () => { applyTpl(t); draw(); } }, t.label))),
         ...days().map((x, i) => h('section.day-pick', { 'aria-label': `Workout ${i + 1}` },
@@ -79,9 +83,9 @@ export function setupWizard({ first = false, from = null } = {}) {
     finished = true;
     close();
     store.commit((s) => {
-      s.routine = { active: true, sessions };
+      s.routine = { active: true, sessions, since: { date: todayFn(), at: Date.now() }, round: todayFn() };
       s.builder.goal = d.goal;
-      s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), d.n);
+      s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count())));
       if (d.name.trim()) s.user.name = d.name.trim();
       s.onboarded = true;
     });
@@ -152,7 +156,7 @@ export function editDay(id) {
         removed = true;
         const before = clone(store.get().routine);
         close();
-        store.commit((s) => { s.routine.sessions = s.routine.sessions.filter((x) => x.id !== id); dropNext(s, id); });
+        store.commit((s) => { s.routine.sessions = s.routine.sessions.filter((x) => x.id !== id); s.routine.round = todayFn(); dropNext(s, id); });
         toast(`${d.name} taken out`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before; }) });
       } }, 'Take this workout out') : null,
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done'))));
@@ -173,6 +177,38 @@ function dropNext(s, dayId) {
   if (p) p.sessions = p.sessions.filter((x) => x.dayId !== dayId || !x.edited || x.date || s.activeWorkout?.sessionId === x.id || s.workouts.some((w) => w.sessionId === x.id));
 }
 
+/** Cut the plan down in one go: tick what stays. */
+export function chooseDays() {
+  const st = store.get();
+  const all = upNext(st.routine, lastDone(st));
+  const keep = new Set(all.map((d) => d.id));
+  const goal = goalFor(st.game.goals, weekStart(todayFn()));
+  let lower = true;
+  const body = h('div');
+  const most = () => mostDays(keep.size);
+  const draw = () => {
+    const n = keep.size;
+    const cut = n && n < all.length;
+    body.replaceChildren(h('div.stack', h('p.small.muted', 'Untick what you don\'t want. The rest take turns, then a rest day.'),
+      h('div.stack.tight', all.map((d) => h('button.swap-row.choose', { type: 'button', role: 'checkbox', 'aria-checked': String(keep.has(d.id)), 'data-id': d.id, onclick: () => { if (keep.has(d.id)) keep.delete(d.id); else keep.add(d.id); draw(); body.querySelector(`[data-id="${d.id}"]`)?.focus(); } },
+        bodyFig(levels(d.muscles), '.small-fig'), h('span.grow', h('b', d.name)), h('span.radio', keep.has(d.id) ? icon('check') : null)))),
+      n ? h('p.small.muted', R.balance(all.filter((d) => keep.has(d.id))) || 'Every muscle is covered.') : h('p.small.warn', 'Keep at least one.'),
+      cut && goal > most() ? h('label.check', h('input', { type: 'checkbox', checked: lower, onchange: (e) => { lower = e.target.checked; } }), h('span', `Aim for ${most()} days a week, not ${goal} `, h('span.small.muted', '(leaves time to rest)'))) : null,
+      h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', disabled: !cut, onclick: () => {
+        const before = clone({ routine: st.routine, game: st.game });
+        const aim = lower && goal > most() ? most() : null;
+        close();
+        store.commit((s) => {
+          s.routine = { ...s.routine, round: todayFn(), sessions: s.routine.sessions.filter((d) => keep.has(d.id)) };
+          if (aim) s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), aim);
+        });
+        toast(`${n} workout${n > 1 ? 's' : ''} in your plan`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
+      } }, cut ? `Keep ${n}` : 'Keep all'))));
+  };
+  draw();
+  const close = sheet('Choose workouts', body);
+}
+
 /** One more workout, last in line, starting with muscles the plan leaves out. */
 export function addDay() {
   const st = store.get();
@@ -181,6 +217,6 @@ export function addDay() {
   const empty = R.newDay({ muscles: gap.length ? gap : ['chest'], profileId: all[0].profileId, minutes: all[0].minutes });
   const day = R.fillDay(empty, all, planCtx(st)).day;
   const ids = upNext(st.routine, lastDone(st)).map((d) => d.id);
-  store.commit((s) => { s.routine = reorder({ ...s.routine, sessions: [...s.routine.sessions, day] }, [...ids, day.id], { date: todayFn(), at: Date.now() }); });
+  store.commit((s) => { s.routine = reorder({ ...s.routine, round: todayFn(), sessions: [...s.routine.sessions, day] }, [...ids, day.id], { date: todayFn(), at: Date.now() }); });
   editDay(day.id);
 }

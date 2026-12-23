@@ -515,15 +515,13 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 span.streak { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--streak); }
 span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .weekstrip { display: grid; grid-template-columns: repeat(7, 1fr); }
-.weekstrip .d { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 68px; padding: 5px 0; border: 0; background: none; border-radius: var(--r-md); font-size: .74rem; font-weight: 600; color: var(--muted); cursor: pointer; }
+.weekstrip .d { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .74rem; font-weight: 600; color: var(--muted); }
 .weekstrip .d strong { text-align: center; font-family: var(--rounded); font-size: 1.05rem; line-height: 1.8em; width: 1.8em; border-radius: 50%; color: var(--text); font-variant-numeric: tabular-nums; }
 .weekstrip .d.past strong { color: var(--muted); }
 .weekstrip .d.today { color: var(--text); }
-.weekstrip .d.today strong { background: var(--text); color: var(--bg); }
-.dots { display: flex; gap: 3px; min-height: 9px; }
-.dot { --c: var(--accent); width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--c); }
-.dot.cardio { --c: var(--cardio); }
-.dot.done { --c: var(--good); background: var(--c); }
+.weekstrip .d.today strong { box-shadow: inset 0 0 0 2px var(--text); }
+.weekstrip .d.did strong { display: grid; place-items: center; height: 1.8em; background: var(--good); color: var(--bg); box-shadow: none; }
+.weekstrip .d.did .ic { width: 1.1rem; height: 1.1rem; }
 .dot.cardio.done { --c: var(--cardio); }
 
 .hero { --h: var(--accent); gap: 14px; border: 0; padding: 17px; background: radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--h) 30%, var(--card)), color-mix(in srgb, var(--h) 9%, var(--card)) 72%); }
@@ -564,6 +562,16 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .home-line b { white-space: nowrap; }
 .home-lines .home-line:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .stack.home { --gap: 10px; }
+/* Home fills the screen: the main card takes whatever height is spare. */
+body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(--sab) - var(--tabbar-h) - 98px); }
+.home > .hero:has(.hero-list) { flex: 1 0 auto; max-height: 470px; }
+/* Lines that don't fit wrap into a second column, out of sight. With no room at all it takes none. */
+.hero-list { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; margin-top: -14px; }
+.hero-list > div { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .92rem; line-height: 1.25; }
+.week-card { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; gap: 10px; padding: 12px 14px; }
+.week-top { display: flex; align-items: center; gap: 10px; font-size: .95rem; }
+.next-up { padding: 12px 14px; }
+.choose[aria-checked="true"] .radio { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
 .sheet .quick-btn { background: var(--fill); box-shadow: none; }
 .goal-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .goal-row b, .goal-row .grow .small { display: block; }

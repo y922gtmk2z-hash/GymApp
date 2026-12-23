@@ -113,8 +113,8 @@ export function weekStrip(st, wk, today) {
     Array.from({ length: 7 }, (_, i) => {
       const date = addDays(wk, i);
       const did = trained.has(date);
-      return h('div.d', { role: 'img', class: date === today ? 'today' : date < today ? 'past' : '', 'aria-label': `${WEEKDAY_SHORT[i]} ${fmtDate(date)}${did ? ': trained' : ''}` },
-        h('span', WEEKDAY_SHORT[i][0]), h('strong', String(Number(date.slice(8)))), h('span.dots', did ? h('span.dot.done') : null));
+      return h('div.d', { role: 'img', class: [date === today ? 'today' : date < today ? 'past' : '', did ? 'did' : ''].filter(Boolean).join(' '), 'aria-label': `${WEEKDAY_SHORT[i]} ${fmtDate(date)}${did ? ': trained' : ''}` },
+        h('span', WEEKDAY_SHORT[i][0]), h('strong', did ? icon('check') : String(Number(date.slice(8)))));
     }));
 }
 

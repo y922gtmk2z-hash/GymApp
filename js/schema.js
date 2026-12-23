@@ -243,6 +243,7 @@ export function validate(s) {
   if (!isObj(s.exerciseNotes)) err('exerciseNotes must be an object');
   if (s.routine !== null && (!isObj(s.routine) || !Array.isArray(s.routine.sessions)
     || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !Array.isArray(d.exercises))
+    || (s.routine.round !== undefined && !isDate(s.routine.round))
     || (s.routine.since !== undefined && (!isDate(s.routine.since?.date) || !Number.isFinite(s.routine.since?.at))))) err('routine must be null or a list of workouts');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
   for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');

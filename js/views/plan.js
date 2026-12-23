@@ -9,7 +9,7 @@ import * as Rot from '../rotation.js';
 import { goalFor } from '../streak.js';
 import { moveToPlace } from '../place.js';
 import { exerciseListEditor, musclePick } from './edit.js';
-import { addDay, editDay, setupWizard } from './setup.js';
+import { addDay, chooseDays, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText } from './common.js';
@@ -29,8 +29,9 @@ export function render(root, ctx) {
   stack.append(...[coachCard(ctx, { today }), trialNote(st), blockNote(st, today),
     plan.deload ? h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), plan.forGoal ? 'Fewer sets and lower weights, so your goal lift can climb after it.' : 'Fewer sets and lower weights, to recover.')) : null].filter(Boolean));
 
-  stack.append(h('p.small.muted', st.routine.sessions.length > 1 ? 'Your workouts take turns. Tap one to change it, or drag to change the order.' : 'Tap your workout to change it.'), queue(st, plan, today),
-    h('button.btn.block', { type: 'button', onclick: () => addDay() }, icon('plus'), 'Add a workout'));
+  stack.append(h('p.small.muted', st.routine.sessions.length > 1 ? `Your workouts take turns, then a rest day after all ${st.routine.sessions.length}. Tap one to change it, or drag to reorder.` : 'Tap your workout to change it.'), queue(st, plan, today),
+    h('div.row.nowrap.even', h('button.btn', { type: 'button', 'aria-label': 'Add a workout', onclick: () => addDay() }, icon('plus'), 'Add'),
+      st.routine.sessions.length > 1 ? h('button.btn', { type: 'button', 'aria-label': 'Choose which workouts to keep', onclick: () => chooseDays() }, icon('list'), 'Choose') : null));
   const gap = R.balance(st.routine.sessions);
   if (gap) stack.append(h('p.small.muted', gap));
   stack.append(volumeCard(st, today),
@@ -48,11 +49,13 @@ function queue(st, plan, today) {
     ids.splice(to, 0, ...ids.splice(from, 1));
     store.commit((s) => { s.routine = Rot.reorder(s.routine, ids, { date: today, at: Date.now() }); });
   };
+  // Done today goes to the back, whatever the order: it isn't next again until tomorrow.
   const list = h('div.days', { role: 'list' }, days.map((d, i) => {
+    const did = last[d.id]?.date === today;
     const s = open.find((x) => x.dayId === d.id);
     const min = sessionMinutes(d);
-    const facts = [i ? null : h('span.accent-text', 'Next'), `${min} min`, last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
-    return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, class: i ? '' : 'today', 'aria-label': d.name }, h('div.row.nowrap',
+    const facts = [did ? h('span.done-tag', icon('check'), 'Done today') : i ? null : h('span.accent-text', 'Next'), `${min} min`, did ? null : last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
+    return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, class: i || did ? '' : 'today', 'aria-label': d.name }, h('div.row.nowrap',
       h('button.day-head', { type: 'button', onclick: () => editDay(d.id) }, bodyFig(sessionLevels(st, d), '.small-fig'),
         h('span.grow', h('b.day-title', d.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))), days.length > 1 ? null : icon('chev_r', '.go')),
       days.length > 1 ? dragGrip(d.name, i, days.length, (n) => { move(i, i + n); document.querySelector(`.day[data-id="${d.id}"] .grip`)?.focus(); }) : null));

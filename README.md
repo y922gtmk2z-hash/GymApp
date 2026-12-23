@@ -7,7 +7,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 
 ## Using it
 
-1. **Set up my plan** (Home or Plan): pick a goal, how often and how long you train, then the muscles for each workout, such as chest & legs or just chest. Start from a ready-made plan if you like. Exercises are filled in to fit your time and equipment; tap a workout to swap, add or refresh them, or drag them into the order you want. Workouts take turns: train on any day, and Home shows whichever is next. Miss a day and you pick up where you left off.
+1. **Set up my plan** (Home or Plan): pick a goal, how often and how long you train, then the muscles for each workout, such as chest & legs or just chest. Start from a ready-made plan if you like. Exercises are filled in to fit your time and equipment; tap a workout to swap, add or refresh them, or drag them into the order you want. Workouts take turns: train on any day, and Home shows whichever is next. Miss a day and you pick up where you left off. Once you've done them all, the app suggests a rest day.
 2. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan? **Something else > Quick workout** makes one from your time, muscles and equipment.
 3. **Progress** tab: your goals and lifts first, then training and past workouts, then weight. Tap **Check in** to log your weight, and your waist if you like. There is no food or calorie tracking.
 
@@ -19,6 +19,7 @@ More things you can do:
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Supersets and blocks:** in Plan > Goal and focus, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week.
 - **Rest:** 30 seconds after every set to start with. Tap the countdown to change it, for every exercise or just that one. Your plan follows.
+- **Fewer workouts:** Plan > **Choose**, then untick what you don't want. Three that cover everything are plenty, however often you train.
 - **Change the order:** drag workouts in Plan. They take turns in that order from then on.
 - **Strength goals:** Progress > **Set a goal**, e.g. bench 100 kg by June. The app checks the pace is realistic, adds the lift to your plan twice a week, plans lighter weeks and a test day, and tells you if you're on track.
 - **On the day:** feeling rough? Tap **Make it lighter** before the first set. If a set goes much better or worse than planned, you're offered a new weight for the rest. Tap **Why?** beside any weight to see how it was worked out.

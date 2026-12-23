@@ -288,6 +288,12 @@ Training days vary each week, so workouts no longer have one.
 - **Gone:** weekdays and start times, moving and skipping days, catching up on missed workouts, looking through other weeks, and the calendar export.
 - The first plan is the old one in weekday order. Past weeks and workouts are kept exactly as they were.
 
+## 7l. [R14] Fewer workouts, and rest days (2026-12-23)
+- How many workouts are in the plan is up to the user, and separate from how often they train. Setup suggests three for anyone training five days or more. "Choose" on Plan cuts the list down in one go.
+- Once every workout has been done, the next day is a rest day on Home, with "Train anyway". The weekly goal leaves room for it.
+- A workout done today is marked "Done today" in Plan and is never "Next" until tomorrow, even after dragging it to the top or making a new plan.
+- Home has no blank half: the main card lists its exercises, or the best sets once it's done, the next workout follows, and the week shows its days.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.
