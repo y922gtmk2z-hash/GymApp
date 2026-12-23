@@ -9,6 +9,7 @@ import { fmtDuration } from '../util.js';
 import { exName, actName, exById, exIcon, actIcon, icon, howBtn, exerciseInfo, activityInfo, bodyFig, sessionLevels } from './common.js';
 import { muscleFilter } from './edit.js';
 import { withSampleData } from '../sample.js';
+import { setRest } from '../routine.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
@@ -121,6 +122,8 @@ function renderSettings(root, ctx) {
   const quiet = (fn) => ctx.commit((st) => { fn(st); }, { silent: true });
   const group = (title, ...kids) => h('section.stack.tight', { 'aria-label': title }, h('h2.group', title), h('div.card', ...kids));
   const toggle = (label, hint, on, fn) => h('label.check.switch', h('span.grow', label, h('span.small.muted.block', hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => quiet((st) => fn(st, e.target.checked)) }));
+  const restInput = (type, label) => numInput({ value: s.restDefaults[type] ?? '', decimal: false, label: `Rest for ${label} in seconds`,
+    onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { today: today(), type })); }); } });
   root.append(h('div.stack.roomy',
     group('You',
       field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) })),
@@ -139,10 +142,9 @@ function renderSettings(root, ctx) {
       toggle('Add warm-up sets', 'To the first big lift of a planned session', s.autoWarmups !== false, (st, v) => { st.settings.autoWarmups = v; }),
       toggle('Log effort', 'Reps you had left per set. Fine-tunes weight jumps', !!s.logEffort, (st, v) => { st.settings.logEffort = v; }),
       h('div.grid2',
-        field('Rest, big lifts (s)', numInput({ value: s.restDefaults.compound ?? '', decimal: false, placeholder: 'By goal', label: 'Default rest for big lifts in seconds',
-          onInput: (v) => quiet((st) => { st.settings.restDefaults.compound = parseNum(v); }) })),
-        field('Rest, small lifts (s)', numInput({ value: s.restDefaults.isolation ?? '', decimal: false, placeholder: 'By goal', label: 'Default rest for small lifts in seconds',
-          onInput: (v) => quiet((st) => { st.settings.restDefaults.isolation = parseNum(v); }) })))),
+        field('Rest, big lifts (s)', restInput('compound', 'big lifts')),
+        field('Rest, small lifts (s)', restInput('isolation', 'small lifts'))),
+      h('p.small.muted', 'Used across your plan straight away. During a workout, tap the countdown to change it.')),
     group('Barbell and plates',
       field('Barbell weight (kg)', numInput({ value: s.barKg ?? 20, label: 'Barbell weight in kilograms',
         onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.barKg = n; }); } }), 'In lb mode a 45 lb bar and standard lb plates are used.'),

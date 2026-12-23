@@ -702,6 +702,9 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .rest { margin: 0 -14px; padding: 0 14px; }
 .rest.run, .rest.over { position: relative; padding-top: 14px; padding-bottom: 8px; background: color-mix(in srgb, var(--accent) 20%, var(--card-2)); }
 .rest.over { padding-bottom: 12px; background: var(--good); color: var(--good-ink); }
+.rest-edit { display: block; text-align: left; min-height: 48px; }
+.rest-edit > span { display: block; }
+.rest-label b { color: var(--text); text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; }
 .rest-label { font-size: .8rem; font-weight: 650; color: color-mix(in srgb, var(--text) 78%, transparent); }
 .rest .count { font-size: 3rem; line-height: 1; font-weight: 750; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 4ch; }
 .rest .count.small-count { font-size: 1.5rem; letter-spacing: -.01em; }

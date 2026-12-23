@@ -23,6 +23,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - How-tos: `js/howto.js` holds steps and start/finish poses for every built-in exercise, drawn by `js/figure.js`. A new library exercise needs an entry (`tests/howto.test.js` fails without one). Show an exercise with `howBtn()` or `exerciseInfo()` from `common.js` so its how-to is always one tap away.
 - Doing another planned workout today goes through `doToday()` (`js/adapt.js`): it swaps days for this week only, so nothing counts as missed.
 - The workout dock's Done button logs **one set**, then starts the rest timer. Never make one tap complete an exercise.
+- Rests are `DEFAULT_REST` (30s) until changed. Change them only through `setRest()` (`js/routine.js`), so settings, the plan and planned weeks never disagree.
 - `state.routine` is the one weekly plan. Each day is chosen by muscle (`day.muscles`), filled by `fill.js`, and named after its muscles unless `day.named`. `day.tuned` means exercises were edited by hand: never refill those. `buildWeek` uses the routine as is: never trim or reorder it. "Just this week" edits touch only the plan.
 - `buildWeek` with `days` instead of a routine is the old split generator. No screen uses it; only tests do.
 - Weeks plan themselves: views call `ensureWeek()` (`js/views/plan.js`), users never have to create one.

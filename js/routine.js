@@ -168,6 +168,24 @@ export function retarget(routine, from, to, settings = {}) {
   return r;
 }
 
+/**
+ * Change rest times for what's still to come: settings, the plan and planned weeks. Returns {settings, routine, plans}.
+ * all: every exercise, replacing rests saved for single ones. exId: that exercise. type: one kind of lift, except where a rest was set by hand.
+ */
+export function setRest(st, sec, { today, all = false, exId = null, type = null }) {
+  const s = clone({ settings: st.settings, routine: st.routine, plans: st.plans });
+  const set = s.settings;
+  const was = set.restDefaults[type];
+  if (all) { set.restDefaults = { compound: sec, isolation: sec }; set.restOverrides = {}; }
+  else if (exId) set.restOverrides = { ...set.restOverrides, [exId]: sec };
+  else set.restDefaults = { ...set.restDefaults, [type]: sec };
+  const hit = (e) => all || (exId ? e.exId === exId : e.type === type && e.restSec === was && !set.restOverrides?.[e.exId]);
+  const each = (xs) => { for (const e of xs || []) if (hit(e)) e.restSec = sec; };
+  for (const d of s.routine?.sessions || []) each(d.exercises);
+  for (const p of Object.values(s.plans)) for (const x of p.sessions) if (x.date >= today) each(x.exercises);
+  return s;
+}
+
 // ---------- Ready-made plans ----------
 
 const M = {

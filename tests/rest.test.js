@@ -1,0 +1,86 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as R from '../js/routine.js';
+import * as T from '../js/timer.js';
+import { defaults, migrate, validate, VERSION, DEFAULT_REST } from '../js/schema.js';
+import { withSampleData } from '../js/sample.js';
+
+const today = '2026-03-11';
+const lifts = (s) => s.routine.sessions.flatMap((d) => d.exercises);
+const planned = (s, from) => Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => x.date >= from).flatMap((x) => x.exercises));
+
+test('new plans rest 30 seconds', () => {
+  assert.equal(DEFAULT_REST, 30);
+  const s = withSampleData(defaults(), today);
+  assert.ok(lifts(s).every((e) => e.restSec === 30));
+});
+
+test('an existing plan moves to 30 seconds and keeps rests set by hand', () => {
+  const s = withSampleData(defaults(), today);
+  s.version = 4;
+  s.settings.restDefaults = { compound: null, isolation: null };
+  const day = s.routine.sessions[0].exercises;
+  const byGoal = (e) => { e.restSec = e.type === 'compound' ? 90 : 60; };
+  lifts(s).forEach(byGoal);
+  planned(s, '2000-01-01').forEach(byGoal);
+  day[0].restSec = 200; // edited in the plan
+  s.settings.restOverrides = { [day[1].exId]: 105 };
+  const m = migrate(JSON.parse(JSON.stringify(s)));
+  assert.equal(m.version, VERSION);
+  assert.deepEqual(validate(m), []);
+  assert.deepEqual(m.settings.restDefaults, { compound: 30, isolation: 30 });
+  const after = m.routine.sessions[0].exercises;
+  assert.equal(after[0].restSec, 200);
+  assert.equal(after[1].restSec, 105);
+  assert.ok(after.slice(2).every((e) => e.restSec === 30));
+  assert.ok(planned(m, today).filter((e) => e.exId !== day[1].exId).every((e) => e.restSec === 30));
+});
+
+test('defaults someone chose are not reset', () => {
+  const s = withSampleData(defaults(), today);
+  s.version = 4;
+  s.settings.restDefaults = { compound: 150, isolation: null };
+  assert.deepEqual(migrate(s).settings.restDefaults, { compound: 150, isolation: 30 });
+});
+
+test('changing rest for every exercise reaches the plan but not the past', () => {
+  const s = withSampleData(defaults(), today);
+  s.settings.restOverrides = { squat_bb: 180 };
+  const old = JSON.stringify(Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => x.date < today)));
+  const n = R.setRest(s, 60, { today, all: true });
+  assert.deepEqual(n.settings.restDefaults, { compound: 60, isolation: 60 });
+  assert.deepEqual(n.settings.restOverrides, {});
+  assert.ok(lifts(n).every((e) => e.restSec === 60));
+  assert.ok(planned(n, today).every((e) => e.restSec === 60));
+  assert.equal(JSON.stringify(Object.values(n.plans).flatMap((p) => p.sessions.filter((x) => x.date < today))), old);
+  assert.ok(lifts(s).every((e) => e.restSec === 30), 'input untouched');
+});
+
+test('changing rest for one exercise leaves the others', () => {
+  const s = withSampleData(defaults(), today);
+  const id = lifts(s)[0].exId;
+  const n = R.setRest(s, 120, { today, exId: id });
+  assert.equal(n.settings.restOverrides[id], 120);
+  assert.ok(lifts(n).every((e) => e.restSec === (e.exId === id ? 120 : 30)));
+});
+
+test('changing rest for big lifts skips small lifts and rests set by hand', () => {
+  const s = withSampleData(defaults(), today);
+  const big = lifts(s).filter((e) => e.type === 'compound');
+  big[0].restSec = 200;
+  const n = R.setRest(s, 90, { today, type: 'compound' });
+  assert.equal(lifts(n).find((e) => e.exId === big[0].exId).restSec, 200);
+  assert.ok(lifts(n).filter((e) => e.type === 'isolation').every((e) => e.restSec === 30));
+  assert.equal(lifts(n).find((e) => e.exId === big[1].exId).restSec, 90);
+});
+
+test('a running rest follows a change, counting time already rested', () => {
+  assert.ok(T.QUICK_CHIPS.includes(30));
+  const t = T.startTimer(30, null, 0);
+  const longer = T.retime(t, 90, 20000);
+  assert.equal(T.remaining(longer, 20000), 70);
+  assert.equal(longer.durationSec, 90);
+  const shorter = T.retime(T.startTimer(120, null, 0), 30, 50000);
+  assert.ok(T.isOver(shorter, 50000));
+  assert.equal(shorter.alerted, false);
+});

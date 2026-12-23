@@ -4,6 +4,8 @@ import * as store from '../store.js';
 import * as E from '../engine.js';
 import * as T from '../timer.js';
 import * as L from '../loading.js';
+import * as R from '../routine.js';
+import { DEFAULT_REST } from '../schema.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
 import { detectPRs, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
@@ -64,7 +66,7 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   }
   return {
     exId: ex.id, muscle: ex.primary, repMin: rr.repMin, repMax: rr.repMax, group: planned.group || null,
-    restSec: planned.fixedRest ? rr.restSec : st.settings.restOverrides?.[ex.id] ?? rr.restSec ?? 90,
+    restSec: rr.restSec ?? st.settings.restOverrides?.[ex.id] ?? st.settings.restDefaults?.[ex.type] ?? DEFAULT_REST,
     note: '', suggestion: sug, sets,
   };
 }
@@ -100,7 +102,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
       const ex = exById(st, pe.exId);
       if (!ex) continue;
       const warm = st.settings.autoWarmups && !warmed && !(quick && quick.minutes <= 20) && ex.type === 'compound' && ['barbell', 'dumbbell', 'machine'].includes(loadKind(ex));
-      const entry = makeEntry(st, ex, { ...pe, goal: w.goal, fixedRest: !!quick || !!minutes }, { deload, profile, warmups: warm });
+      const entry = makeEntry(st, ex, { ...pe, goal: w.goal }, { deload, profile, warmups: warm });
       if (warm && entry.sets.some((s) => s.warmup)) warmed = true;
       w.exercises.push(entry);
     }
@@ -480,6 +482,7 @@ function exerciseCard(st, w, e, i, next, label) {
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
+    !w.editingId && next?.[0] === i ? restTip(st, e, ex) : null,
     h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
     h('div.acts.plain-acts',
@@ -600,22 +603,76 @@ function noteSheet(i) {
   });
 }
 
+/** The exercise the current rest belongs to. */
+function timerExercise() {
+  const w = aw();
+  const id = store.get().timer?.exId;
+  const i = lastLogged ? lastLogged[0] : w.exercises.findIndex((e) => e.exId === id);
+  return w.exercises[i] ? i : nextSet(w)?.[0] ?? 0;
+}
+
+/** Change the rest: for every exercise (the new default) or just this one. A rest that's running follows. */
 function restSheet(i) {
   const e = aw().exercises[i];
+  if (!e) return;
+  const name = exName(store.get(), e.exId);
   let sec = e.restSec;
-  let remember = true;
+  let all = true;
   sheet('Rest time', (close) => {
-    const out = h('strong.big-num', { 'aria-live': 'polite' }, `${sec}s`);
-    const set = (v) => { sec = Math.max(15, Math.min(600, v)); out.textContent = `${sec}s`; };
+    const out = h('strong.big-num', { 'aria-live': 'polite' });
+    const save = h('button.btn.primary.block.big', { type: 'button' });
+    const note = h('p.small.muted');
+    const chips = h('div.chip-grid', T.QUICK_CHIPS.map((c) => h('button.chip', { type: 'button', 'data-sec': String(c), onclick: () => set(c) }, `${c}s`)));
+    const draw = () => {
+      out.textContent = `${sec}s`;
+      for (const c of chips.children) c.setAttribute('aria-pressed', String(Number(c.dataset.sec) === sec));
+      save.textContent = all ? `Use ${sec}s for every exercise` : `Use ${sec}s for this exercise`;
+      const own = Object.keys(store.get().settings.restOverrides || {}).length;
+      note.textContent = !all ? `Only ${name}, every time you do it.` : `This becomes your usual rest, in your plan too.${own ? ` It replaces the rest you saved for ${own} exercise${own > 1 ? 's' : ''}.` : ''}`;
+    };
+    const set = (v) => { sec = Math.max(15, Math.min(600, v)); draw(); };
+    save.addEventListener('click', () => { close(); changeRest(i, sec, all); });
+    draw();
     return h('div.stack',
       h('div.row.between', h('button.btn.icon', { type: 'button', 'aria-label': 'Less rest', onclick: () => set(sec - 15) }, icon('minus')), out, h('button.btn.icon', { type: 'button', 'aria-label': 'More rest', onclick: () => set(sec + 15) }, icon('plus'))),
-      h('div.chip-grid.four', T.QUICK_CHIPS.map((c) => h('button.chip', { type: 'button', onclick: () => set(c) }, `${c}s`))),
-      h('label.check', h('input', { type: 'checkbox', checked: true, onchange: (ev) => { remember = ev.target.checked; } }), `Remember for ${exName(store.get(), e.exId)}`),
-      h('button.btn.primary', { type: 'button', onclick: () => {
-        commitAW((a, st) => { a.exercises[i].restSec = sec; if (remember) st.settings.restOverrides[e.exId] = sec; }, { rerender: true });
-        close();
-      } }, 'Save'));
+      chips,
+      segmented({ label: 'Use for', value: 'all', options: [{ value: 'all', label: 'Every exercise' }, { value: 'one', label: 'Just this one' }], onChange: (v) => { all = v === 'all'; draw(); } }),
+      note, save);
   });
+}
+
+function changeRest(i, sec, all, message = null) {
+  const st = store.get();
+  const editing = !!aw().editingId;
+  const exId = aw().exercises[i].exId;
+  const before = clone({ settings: st.settings, routine: st.routine, plans: st.plans, rests: aw().exercises.map((e) => e.restSec) });
+  commitAW((a, s) => {
+    Object.assign(s, R.setRest(s, sec, { today: todayFn(), all, exId: all ? null : exId }));
+    if (editing) return; // a past workout keeps the rests it had
+    a.exercises.forEach((e) => { if (all || e.exId === exId) e.restSec = sec; });
+    if (s.timer) s.timer = T.retime(s.timer, sec);
+  }, { rerender: true });
+  toast(message || `${sec}s rest ${all ? 'for every exercise' : `for ${exName(st, exId)}`}`, { action: 'Undo', onAction: () => {
+    commitAW((a, s) => {
+      const { rests, ...rest } = before;
+      Object.assign(s, rest);
+      if (a && rests.length === a.exercises.length) a.exercises.forEach((e, k) => { e.restSec = rests[k]; });
+    });
+    if (aw()) render();
+  } });
+}
+
+/** Short rests suit most sets, but heavy big lifts often need longer. Said once. */
+function restTip(st, e, ex) {
+  const heavy = ex?.type === 'compound' && !['bodyweight', 'bands'].includes(loadKind(ex));
+  if (!heavy || e.restSec >= 60 || st.dismissed.restTip || !e.sets.some((s) => s.done && !s.warmup)) return null;
+  const done = (fn) => { commitAW((a, s) => { s.dismissed.restTip = todayFn(); fn?.(a, s); }, { rerender: true }); };
+  return h('div.banner.info', h('span.small', h('b', 'Reps dropping off? '), `Big lifts like this often go better with more than ${e.restSec}s rest.`),
+    h('div.row', h('button.btn.small', { type: 'button', onclick: () => done((a, s) => {
+      Object.assign(s, R.setRest(s, 90, { today: todayFn(), type: 'compound' }));
+      for (const x of a.exercises) if (exById(s, x.exId)?.type === 'compound' && x.restSec < 60) x.restSec = 90;
+      if (s.timer) s.timer = T.retime(s.timer, 90);
+    }) }, 'Use 90s for big lifts'), h('button.btn.small', { type: 'button', onclick: () => done() }, `Keep ${e.restSec}s`)));
 }
 
 function profileForSwap(st, w) {
@@ -632,7 +689,7 @@ function swapSheet(i) {
       const old = a.exercises[i];
       const done = old.sets.filter((x) => x.done);
       const left = old.sets.filter((x) => !x.warmup && !x.done).length || 1;
-      const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, repMin: old.repMin, repMax: old.repMax, restSec: old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
+      const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, repMin: old.repMin, repMax: old.repMax, restSec: s.settings.restOverrides?.[ex.id] ?? old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
       a.exercises[i] = done.length ? fresh : { ...fresh, note: old.note };
       if (done.length) {
         // Keep what was already lifted as its own entry, ahead of the replacement (and of its superset partner).
@@ -735,7 +792,8 @@ function tick() {
       restEl.replaceChildren(
         h('div.rest-bar', h('i', { 'data-restbar': '1' })),
         h('div.row.between.nowrap',
-          h('div.grow', h('div.rest-label', 'Rest'), h('div.count', { 'data-count': '1' }, T.display(T.remaining(t, now)))),
+          h('button.grow.plain.rest-edit', { type: 'button', 'aria-label': `Change the rest time, now ${t.durationSec} seconds`, onclick: () => restSheet(timerExercise()) },
+            h('span.rest-label', 'Rest ', h('b', 'Change')), h('span.count', { 'data-count': '1' }, T.display(T.remaining(t, now)))),
           h('div.row.nowrap', { style: { gap: '6px' } },
             h('button.btn.small', { type: 'button', 'aria-label': 'Minus 15 seconds', onclick: () => adjustRest(-15) }, '−15'),
             h('button.btn.small', { type: 'button', 'aria-label': 'Plus 15 seconds', onclick: () => adjustRest(15) }, '+15'),

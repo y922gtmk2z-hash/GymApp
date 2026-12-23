@@ -106,7 +106,7 @@ state = {
   settings: {
     units: "kg",                 // "kg" | "lb" (display only; storage is kg)
     theme: "dark",               // "dark" | "light" | "auto"
-    restDefaults: { compound: null, isolation: null }, // null = use goal table
+    restDefaults: { compound: 30, isolation: 30 },     // seconds; changed from the countdown or Settings
     restOverrides: { [exId]: sec },                    // remembered per exercise
     alarmMinutes: 30,
     weekStartsOn: 1,
