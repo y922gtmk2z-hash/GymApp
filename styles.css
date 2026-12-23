@@ -568,6 +568,7 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .home-line.notice.warn { --n: var(--warn); }
 .home-line.notice.good { --n: var(--good); }
 .home-line b { white-space: nowrap; }
+.home-lines .home-line:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .stack.home { --gap: 10px; }
 .sheet .quick-btn { background: var(--fill); box-shadow: none; }
 .goal-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
