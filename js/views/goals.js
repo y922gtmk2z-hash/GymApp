@@ -53,6 +53,18 @@ export function goalProgressCard(st, g, today) {
     h('div.row.even', h('button.btn', { type: 'button', onclick: () => weeksSheet(g.id) }, 'Week by week'), h('button.btn', { type: 'button', onclick: () => goalSheet({ id: g.id }) }, 'Change')));
 }
 
+/** One line for Home: the goal the plan works towards. Amber when it needs a look, green once it's there. */
+export function goalLine(st, today) {
+  const gs = G.activeGoals(st.liftGoals);
+  const g = gs.find((x) => x.plan) || gs[0];
+  if (!g) return null;
+  const s = goalStatus(st, g, today);
+  const u = st.settings.units;
+  const path = `${g.kind === 'reps' ? Math.round(s.now) : fmtWeight(s.now, u).replace(` ${u}`, '')} → ${fmtGoal(g, g.target, u)}`;
+  const tone = { behind: 'warn', late: 'warn', ready: 'good', reached: 'good' }[s.state];
+  return { text: exName(st, g.exId), value: h('b.num' + (tone ? `.${tone}` : ''), path), label: `Goal: ${exName(st, g.exId)}, ${path}. ${STATE[s.state][1]}`, open: () => weeksSheet(g.id) };
+}
+
 /** Compact list for the Plan page. */
 export function goalsCard(st, today) {
   const gs = G.activeGoals(st.liftGoals);

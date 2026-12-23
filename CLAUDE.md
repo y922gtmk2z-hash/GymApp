@@ -38,7 +38,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Visual system lives in `styles.css` tokens. One role per colour: blue = act or planned, green = done, violet = cardio, gold = records, orange = streak, amber = needs a look, red = destructive. Never reuse one for decoration. Aim for one filled primary button per screen.
 - Icons come from `icon()` (`js/icons.js`), never text glyphs like × or ›. Sub-pages set their title and back button with `ctx.setTitle()`. Sheets, focus and what's reachable go through `sheet()`/`syncLayers()` in `js/ui.js`.
 - Text sizes are in `rem`: `applyTextSize()` in `js/app.js` scales the root to the iPhone's text size and sets `.big-text` from 1.2x. Check new layouts at 1.5x.
-- Home is for today and this week. Trends and records belong in Progress.
+- Home is one screen: today's workout, at most one suggestion as a line (`suggestions` in `today.js`, first one wins), then a line each for something else, what's next, the week and a goal. Details open in sheets. Check it fits 390×763 before adding anything. Trends and records belong in Progress.
 - Class names are global: check a tone or state name isn't already a component before reusing it.
 - Exercises, in the plan and during a workout, are reordered by their `.grip` with `dragToReorder()` (`js/ui.js`). Keep the Up/Down buttons and arrow keys working too: dragging can't be the only way.
 - Moving workouts between days: `.slots` of fixed days with `dragToSlot()` (`js/ui.js`), in `js/views/week.js` (this week, from Home) and `setup.js` (every week). Rules are `moveTo()` (`js/adapt.js`) and `moveDay()`/`keepDays()` (`js/routine.js`): a free day takes the workout, a taken one swaps, nothing else shifts. Past, away and finished days are locked.

@@ -1,4 +1,5 @@
-// Home: the week, today's session, quick workout, then the weekly goal. Trends are in Progress.
+// Home, one screen: today's workout, one suggestion at most, then a line each for what's next, the week and your goal.
+// Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, weekStart, addDays, fmtDate, clone, weekday, WEEKDAY_SHORT, fmtDuration } from '../util.js';
 import { MUSCLES, muscleGroups } from '../data.js';
@@ -9,8 +10,9 @@ import { weekSheet, DAY } from './week.js';
 import { editSession, ensureWeek } from './plan.js';
 import { setupWizard } from './setup.js';
 import { awayCard, wasAwayBanner } from './away.js';
-import { catchUpCard } from './catchup.js';
+import { catchUpCard, catchUpSheet } from './catchup.js';
 import { muscleStatus, otherWorkouts, doToday } from '../adapt.js';
+import { goalLine } from './goals.js';
 import * as store from '../store.js';
 import * as S from '../stats.js';
 import { fmtVolume } from '../units.js';
@@ -18,10 +20,8 @@ import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { planFor, weekStrip, sessionLines, profileOf, sessionMinutes, workoutForSession, dayLabel, streakOf, icon, actIcon, bodyFig, sessionLevels, muscleText, exById, actName } from './common.js';
 
-/** Extra cards other modules add (summary, banners). Each: (ctx, {today, wk}) => Node|null */
-export const extras = { top: [], bottom: [] };
-
-let showAllBanners = false;
+/** Suggestions other modules can make, most important first. Each: (ctx, {today, wk}) => a banner or null. Home shows one. */
+export const suggestions = [];
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -46,11 +46,6 @@ export function render(root, ctx) {
   stack.append(weekStrip(st, wk, today, { onDay: () => (plan ? weekSheet(ctx) : ctx.navigate('plan')) }));
 
   const away = awayCard(today);
-  const gone = away ? null : wasAwayBanner(ctx, { today });
-  if (gone) stack.append(gone);
-  const catchUp = away || gone ? null : catchUpCard();
-  if (catchUp) stack.append(catchUp);
-
   // Today's session.
   const todays = (plan?.sessions || []).filter((s) => s.date === today && !s.skipped);
   if (!plan) {
@@ -58,36 +53,54 @@ export function render(root, ctx) {
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
   } else if (away) stack.append(away);
   else if (!todays.length) stack.append(restCard(ctx, plan, today));
-  const main = todays.find((s) => s.kind === 'lift' && !workoutForSession(st, s.id)) || todays[0];
-  for (const s of todays) stack.append(sessionCard(ctx, s, s === main && canSwitch(ctx, plan, today) ? () => switchSheet(ctx, plan, today) : null));
-  if (!away && todays.length) { const n = nextRow(ctx, plan, today); if (n) stack.append(n); }
-  stack.append(quickButtons(ctx));
+  for (const s of todays) stack.append(sessionCard(ctx, s));
 
-  // One suggestion at a time; the rest are a tap away.
-  const banners = [
-    ...extras.top.map((f) => f(ctx, { today, wk })),
-    ...extras.bottom.map((f) => f(ctx, { today, wk })),
-  ].filter(Boolean);
-  if (banners.length) {
-    stack.append(banners[0]);
-    if (banners.length > 1) {
-      if (showAllBanners) stack.append(...banners.slice(1));
-      stack.append(h('button.link-btn', { type: 'button', 'aria-expanded': String(showAllBanners), onclick: () => { showAllBanners = !showAllBanners; ctx.rerender(); } },
-        showAllBanners ? 'Show fewer suggestions' : `${banners.length - 1} more suggestion${banners.length > 2 ? 's' : ''}`));
-    }
-  }
+  const note = noticeRow(ctx, { today, wk, away });
+  if (note) stack.append(note);
 
-  stack.append(weekCard(ctx, plan, g, today));
+  const goal = goalLine(st, today);
+  const rest = plan && !away && !todays.length; // its card already says what's next and offers something else
+  stack.append(h('div.home-lines',
+    rest ? null : line('swap', 'Something else', { onclick: () => elseSheet(ctx, plan, today) }),
+    away || !plan || rest ? null : nextLine(ctx, plan, today),
+    line('progress', weekText(g), { onclick: () => weekGoalSheet(ctx, plan, g, today), label: `${weekText(g)}. Weekly goal and muscles trained` }),
+    goal ? line('target', goal.text, { onclick: goal.open, end: goal.value, label: goal.label }) : null));
 }
 
 // ---------- Home cards ----------
 
 const nextDay = (d, today) => (d === addDays(today, 1) ? 'tomorrow' : DAY[weekday(d) - 1]);
 
+/** One line of Home: what it says, and a tap for the rest. */
+const line = (ic, text, { onclick, end = null, label = null }) => h('button.home-line', { type: 'button', 'aria-label': label, onclick }, icon(ic), h('span.grow', text), end, icon('chev_r', '.go'));
+
 /** What's coming after today. Opens the week. */
-function nextRow(ctx, plan, today) {
+function nextLine(ctx, plan, today) {
   const next = plan.sessions.find((s) => s.date > today && !s.skipped && !workoutForSession(ctx.state, s.id));
-  return next ? h('button.next-row', { type: 'button', onclick: () => weekSheet(ctx) }, icon('plan'), h('span.grow', h('span.muted', 'Next: '), `${next.name}, ${nextDay(next.date, today)}`), icon('chev_r', '.go')) : null;
+  return next ? line('plan', [h('span.muted', 'Next: '), `${next.name}, ${nextDay(next.date, today)}`], { onclick: () => weekSheet(ctx) }) : null;
+}
+
+const weekText = (g) => (g.week.away ? 'Week paused' : g.week.hit ? `Weekly goal met: ${g.week.days} of ${g.week.goal} days` : `${g.week.days} of ${g.week.goal} days this week`);
+
+/** The one thing worth asking about today, as a single line. The question itself opens in a sheet. */
+function noticeRow(ctx, { today, wk, away }) {
+  const row = (title, tone, open) => h('button.home-line.notice', { type: 'button', class: tone, onclick: open }, icon('bolt'), h('span.grow', title), icon('chev_r', '.go'));
+  const banner = away ? null : wasAwayBanner(ctx, { today });
+  if (!banner && !away) { const c = catchUpCard(); if (c) return row(c.querySelector('h2').textContent, '', catchUpSheet); }
+  let b = banner;
+  for (const f of suggestions) { if (b) break; b = f(ctx, { today, wk }); }
+  if (!b) return null;
+  const title = b.querySelector('strong').textContent;
+  const buttons = [...b.querySelectorAll('button')];
+  const tone = ['warn', 'good'].find((t) => b.classList.contains(t)) || '';
+  // A banner with one button only leads somewhere: go straight there.
+  if (buttons.length === 1) return row(title, tone, () => buttons[0].click());
+  return row(title, tone, () => {
+    b.querySelector('strong').remove();
+    b.className = 'stack';
+    for (const x of buttons) { x.classList.remove('small'); x.addEventListener('click', () => close()); }
+    const close = sheet(title, b);
+  });
 }
 
 /** Ring of training days this week. */
@@ -101,21 +114,18 @@ function dayRing(days, goal) {
 const streakPill = (g) => h('button.streak', { type: 'button', class: g.streak ? 'on' : '', 'aria-label': `${g.streak} week streak. How it works`, onclick: () => rulesSheet(g) },
   icon('flame'), h('b.num', String(g.streak)));
 
-/** Training days against the weekly goal, and what that does for the streak. */
-function goalRow(ctx, g) {
+/** Training days against the weekly goal, what's been trained, and changing the goal. */
+function weekGoalSheet(ctx, plan, g, today) {
+  let n = g.week.goal;
   const left = Math.max(0, g.week.goal - g.week.days);
   const [title, msg] = g.week.hit ? ['Weekly goal met', 'Anything more is a bonus.'] : g.week.away ? ['Week paused', 'Your streak is safe while you\'re away.']
     : [`${left} more day${left > 1 ? 's' : ''} to go`, g.streak ? `Makes it ${g.streak + 1} weeks in a row.` : 'Hit your goal to start a streak.'];
-  return h('button.goal-row', { type: 'button', 'aria-label': `${g.week.days} of ${g.week.goal} training days this week. Change weekly goal`, onclick: () => goalSheet(ctx, g) },
-    dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg)), icon('chev_r', '.go'));
-}
-
-function goalSheet(ctx, g) {
-  let n = g.week.goal;
   sheet('Weekly goal', (close) => h('div.stack',
-    h('p.muted', 'How many days a week do you want to train? Pick something you can hit most weeks. Past weeks keep the goal they had.'),
-    segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),
-    h('button.btn.primary.block', { type: 'button', onclick: () => { close(); ctx.commit((s) => { s.game = { goals: setGoal(s.game.goals, weekStart(todayFn()), n), custom: true }; }); } }, 'Save')));
+    h('div.goal-row', dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg))),
+    muscleWeek(ctx.state, plan, g, today),
+    h('div.field', h('label', 'Days a week'), segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),
+      h('small.hint', 'Pick something you can hit most weeks. Past weeks keep the goal they had.')),
+    h('button.btn.primary.block', { type: 'button', onclick: () => { close(); if (n !== g.week.goal) ctx.commit((s) => { s.game = { goals: setGoal(s.game.goals, weekStart(todayFn()), n), custom: true }; }); } }, 'Done')));
 }
 
 function rulesSheet(g) {
@@ -138,7 +148,7 @@ function restCard(ctx, plan, today) {
       h('div.grow', h('div.eyebrow', 'Today'), h('h2.hero-title', 'Rest day'),
         h('p.muted', next ? `Next up: ${next.name}, ${dayLabel(next.date, today).toLowerCase() === 'tomorrow' ? 'tomorrow' : fmtDate(next.date, { weekday: true })}.` : 'No more sessions this week. Nice work.')),
       next?.kind === 'lift' ? bodyFig(sessionLevels(st, next), '.hero-fig') : h('span.hero-ic', icon('moon'))),
-    switchButton(ctx, plan, today));
+    h('button.btn.block.on-hero', { type: 'button', onclick: () => elseSheet(ctx, plan, today) }, icon('swap'), 'Train anyway'));
 }
 
 /** The week by muscle: done, to come, or about to be missed. */
@@ -157,12 +167,6 @@ function muscleWeek(st, plan, g, today) {
     h('div.stack.tight', all && s.done.length ? h('strong.good', 'Every muscle done') : null, line('ld', 'Done', s.done), line('ls', 'Started', s.started), line('l2', 'To come', s.coming), line('lr', 'Missing', s.risk)));
 }
 
-function weekCard(ctx, plan, g, today) {
-  const st = ctx.state;
-  return h('section.card', { 'aria-label': 'This week' },
-    h('div.card-head', h('h2', 'This week'), h('a.link-btn.small', { href: '#/plan' }, 'See plan')), goalRow(ctx, g), muscleWeek(st, plan, g, today));
-}
-
 /** Not enough time today: cut the session down, keep the most important work. */
 function shortSheet(ctx, s) {
   const full = sessionMinutes(s);
@@ -171,20 +175,14 @@ function shortSheet(ctx, s) {
     h('div.chip-grid.two', [15, 20, 30, 45].filter((m) => m < full).map((m) => h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
 }
 
-const canSwitch = (ctx, plan, today) => !ctx.state.activeWorkout && otherWorkouts(plan, ctx.state.workouts, today).length > 0;
-
-/** Pick any other workout from this week's plan. Null when there is nothing to pick. */
-function switchButton(ctx, plan, today, label = 'Train today instead') {
-  return canSwitch(ctx, plan, today) ? h('button.btn.block.on-hero', { type: 'button', onclick: () => switchSheet(ctx, plan, today) }, icon('swap'), label) : null;
-}
-
-function switchSheet(ctx, plan, today) {
+/** Not today's workout: another from this week, one made on the spot, or cardio. */
+function elseSheet(ctx, plan, today) {
   const st = ctx.state;
-  const list = otherWorkouts(plan, st.workouts, today);
-  const planned = plan.sessions.some((s) => s.date === today && s.kind === 'lift' && !s.skipped && !workoutForSession(st, s.id));
-  const wk = plan.weekStart;
+  const list = plan && !st.activeWorkout ? otherWorkouts(plan, st.workouts, today) : [];
+  const planned = !!plan && plan.sessions.some((s) => s.date === today && s.kind === 'lift' && !s.skipped && !workoutForSession(st, s.id));
+  const wk = plan?.weekStart;
   const day = (d) => (d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : WEEKDAY_SHORT[weekday(d) - 1]);
-  sheet('Pick a workout', (close) => {
+  sheet('Something else', (close) => {
     const row = ({ session: s, done }) => {
       const cardio = s.kind === 'cardio';
       const when = done ? `Done ${day(s.date)}` : s.skipped ? 'Skipped' : s.date < today ? `Missed ${day(s.date)}` : `Planned ${day(s.date)}`;
@@ -203,9 +201,12 @@ function switchSheet(ctx, plan, today) {
     };
     const todo = list.filter((x) => !x.done).sort((a, b) => (a.session.kind === 'cardio') - (b.session.kind === 'cardio'));
     const did = list.filter((x) => x.done);
+    const go = (run) => () => { close(); run(); };
     return h('div.stack',
-      todo.length ? h('p.small.muted', planned ? 'It swaps places with today\'s workout, this week only.' : 'It moves to today, this week only.') : null,
-      todo.length ? h('div.stack.tight', todo.map(row)) : null,
+      h('div.quick-row',
+        h('button.quick-btn.main', { type: 'button', onclick: go(quickSheet) }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))),
+        h('button.quick-btn', { type: 'button', onclick: go(() => ctx.quickCardio()) }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity')))),
+      todo.length ? h('div.stack.tight', h('h3.group', 'From your week'), h('p.small.muted', planned ? 'It swaps places with today\'s workout, this week only.' : 'It moves to today, this week only.'), todo.map(row)) : null,
       did.length ? h('div.stack.tight', h('h3.group', 'Already done this week'), did.map(row)) : null);
   });
 }
@@ -217,37 +218,33 @@ function exercisesSheet(ctx, s) {
     h('div.stack.tight', sessionLines(ctx.state, s))));
 }
 
-const fact = (ic, text) => h('span.fact', icon(ic), text);
-
-function sessionCard(ctx, s, onSwitch = null) {
+function sessionCard(ctx, s) {
   const st = ctx.state;
   const done = workoutForSession(st, s.id);
   const resume = st.activeWorkout?.sessionId === s.id;
   const cardio = s.kind === 'cardio';
   const mins = cardio ? s.minutes : sessionMinutes(s);
-  const fin = (s.cardio || []).find((c) => c.finisher);
   const muscles = [...new Set((s.exercises || []).slice().sort((a, b) => b.sets - a.sets).map((e) => e.muscle))];
   // Most names already say what's trained; only spell it out when they don't.
   const named = muscleGroups(muscles).every((m) => s.name.toLowerCase().includes(m.toLowerCase()));
   const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
   const lifted = done ? S.workoutVolume(done) : null;
-  const facts = done
-    ? [done.durationSec ? fact('timer', fmtDuration(done.durationSec)) : null, lifted.sets ? fact('check', `${lifted.sets} sets`) : null, lifted.volume ? fact('dumbbell', fmtVolume(lifted.volume, st.settings.units)) : null]
-    : [fact('timer', `${mins} min`), cardio ? fact('heart', actName(st, s.cardio[0].activityId)) : fact('dumbbell', `${s.exercises.length} exercises`), fin ? fact('heart', `${fin.minutes} min cardio`) : null, s.test ? fact('target', 'Test day') : null];
+  const facts = (done
+    ? [done.durationSec ? fmtDuration(done.durationSec) : null, lifted.sets ? `${lifted.sets} sets` : null, lifted.volume ? fmtVolume(lifted.volume, st.settings.units) : null]
+    : [`${mins} min`, cardio ? actName(st, s.cardio[0].activityId) : `${s.exercises.length} exercises`, s.test ? 'Test day' : null]).filter(Boolean).join(' · ');
   const acts = [
     cardio ? null : done ? act('list', 'Exercises', 'See exercises', () => exercisesSheet(ctx, s))
       : act('edit', 'Edit', 'Edit muscles and exercises', () => (resume ? ctx.editMuscles() : editSession(weekStart(s.date), s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }))),
     !cardio && !done && !resume && mins > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => shortSheet(ctx, s)) : null,
-    onSwitch ? act('swap', done ? 'Do another' : 'Switch', done ? 'Do another workout' : 'Do a different workout', onSwitch) : null,
   ].filter(Boolean);
   return h('section.card.hero', { class: [cardio ? 'cardio' : '', done ? 'is-done' : ''].join(' '), 'aria-label': `Today: ${s.name}` },
     h('div.hero-top',
       h('div.grow', h('div.eyebrow', done ? h('span.done-tag', icon('check'), 'Done today') : `Today${s.startTime ? ` · ${s.startTime}` : ''} · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
         cardio || named ? null : h('div.small.muted', muscleText(muscles)),
-        h('div.facts', facts)),
+        h('div.facts.num', facts)),
       cardio ? h('span.hero-ic', actIcon(s.cardio[0].activityId, '.xl')) : bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     done ? null : h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : cardio ? 'Start cardio' : 'Start workout'),
-    acts.length ? h('div.acts', acts) : null);
+    acts.length ? h('div.acts.plain-acts', acts) : null);
 }
 
 // ---------- First-run setup ----------

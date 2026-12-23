@@ -264,6 +264,11 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - Saved for this week as you go. "Every week" is offered afterwards, not asked.
 - On the week list, tapping a workout edits it; Move is inside, for anyone not dragging.
 
+## 7h. [R10] One-screen Home (2026-12-23)
+- Home fits one screen: the week strip, today's workout (Start, Edit, Shorten), then single lines for something else, what's next, days this week and the main strength goal.
+- At most one suggestion at a time, as one line that opens the question. The next one waits its turn.
+- "Something else" holds the week's other workouts, quick workout and cardio. The weekly goal, its ring and the muscle map open from the week line.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

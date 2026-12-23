@@ -9,12 +9,12 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 
 1. **Set up my plan** (Home or Plan): pick a goal, your days and time, then the muscles for each day, such as chest & legs or just chest. Start from a ready-made week if you like. Exercises are filled in to fit your time and equipment; tap a day to swap, add or refresh them, or drag them into the order you want. Every week plans itself from then on. If you miss a day or cut one short, the app suggests how to still cover everything that week.
 2. **Export** (Plan tab, top right) adds the week to Apple Calendar with an alert before each session.
-3. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan today? **Quick workout** makes one from your time, muscles and equipment.
+3. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan today? **Something else > Quick workout** makes one from your time, muscles and equipment.
 4. **Progress** tab > **Check in** to log your weight, and your waist if you like. Charts show weight, estimated max per lift, weekly sets per muscle, sessions, volume and cardio. Tap **Set a target** under any chart. There is no food or calorie tracking.
 
 More things you can do:
 
-- **Do a different workout:** tap **Switch** on Home to swap today's workout with another from this week's plan.
+- **Do something else:** tap **Something else** on Home to swap in another workout from your week, make a quick one, or log cardio.
 - **Change what you train:** tap **Edit** on today's workout (or the pencil during one, or any workout in your week). Its muscles are highlighted: tap to add one or take it out, and the exercises follow. It's for this week unless you choose **Every week**.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Supersets and blocks:** in Plan > Goals, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week. Export several weeks to Calendar at once.

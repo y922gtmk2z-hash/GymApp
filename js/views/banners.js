@@ -3,7 +3,7 @@ import { h, toast } from '../ui.js';
 import * as store from '../store.js';
 import * as E from '../engine.js';
 import { addDays, daysBetween, isoDate } from '../util.js';
-import { extras } from './today.js';
+import { suggestions } from './today.js';
 import { doExport } from './more.js';
 import { backupState } from '../stats.js';
 import { coachBanner, trialBanner } from './coach.js';
@@ -47,5 +47,4 @@ function backupBanner(ctx, { today }) {
       h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.backupReminder = today; }) }, 'Later')));
 }
 
-extras.top.push(goalBanner, trialBanner, restingBanner, deloadBanner, coachBanner);
-extras.bottom.push(backupBanner);
+suggestions.push(goalBanner, trialBanner, restingBanner, backupBanner, deloadBanner, coachBanner);
