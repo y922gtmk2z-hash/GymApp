@@ -6,6 +6,8 @@ Companion to the project brief (`BRIEF.md`). It turns the brief into a file layo
 
 **Revision 8:** the weight-loss phase (3b, `weight.js`), the generated split (3.2 to 3.4, and `buildWeek` without a plan), points and badges, People and most metrics are removed. The text below is the original plan, kept for history. `BRIEF.md` 7f lists what went.
 
+**Revision 13:** workouts take turns instead of having weekdays. Dated sessions, start times, moving and skipping days (3.9) and the calendar export (`ics.js`) are gone. See `BRIEF.md` 7k.
+
 ---
 
 ## 0. Decisions that fill gaps in the brief

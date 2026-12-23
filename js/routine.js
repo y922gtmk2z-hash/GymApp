@@ -1,16 +1,16 @@
-// The weekly plan the user owns. Pure, DOM-free.
-// routine = { active, sessions: [day], spare?: [weekday] }  (spare: extra days used for catching up)
-// day = { id, name, named?, muscles, weekday, profileId, minutes, startTime, splitKey, tuned?, shuffle?,
+// The plan the user owns: workouts that take turns, in this order. Pure, DOM-free. Whose turn it is: rotation.js.
+// routine = { active, sessions: [day], since?: {date, at} }  (since: when the order was last changed by hand)
+// day = { id, name, named?, muscles, profileId, minutes, splitKey, tuned?, shuffle?,
 //         exercises: [{exId, muscle, type, sets, repMin, repMax, restSec, group?}] }
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.
-import { clone, dateForWeekday, weekday, uid } from './util.js';
+import { clone, weekday, uid } from './util.js';
 import { cleanGroups, repRest, applyDeload, maxExercises, orderSession, pairSupersets, estimateSessionSec, REP_REST } from './engine.js';
 import { MUSCLES, LEGS, dayName, muscleGroups } from './data.js';
 import { fillSession } from './fill.js';
 
 const LOWER = new Set(['quads', 'hamstrings', 'glutes']);
 
-/** Weekly identity of a planned session: stays the same from week to week. */
+/** Which workout in the plan a session is: stays the same every time it comes round. */
 export const dayIdOf = (s) => s.dayId || s.splitKey;
 
 /** Cardio scheduling needs to know which days are heavy on legs. */
@@ -21,8 +21,8 @@ export function splitKeyFor(exercises) {
   return low / sets > 0.6 ? 'lower' : 'full';
 }
 
-export function newDay(wd, { muscles = [], name = dayName(muscles), profileId = 'gym', minutes = 60, startTime = '18:00', exercises = [] } = {}) {
-  return { id: 'd_' + uid(), name, muscles: [...muscles], weekday: wd, profileId, minutes, startTime, splitKey: splitKeyFor(exercises), exercises: clone(exercises) };
+export function newDay({ muscles = [], name = dayName(muscles), profileId = 'gym', minutes = 60, exercises = [] } = {}) {
+  return { id: 'd_' + uid(), name, muscles: [...muscles], profileId, minutes, splitKey: splitKeyFor(exercises), exercises: clone(exercises) };
 }
 
 function dayFromSession(s) {
@@ -31,72 +31,20 @@ function dayFromSession(s) {
     splitKey: s.dayId ? splitKeyFor(s.exercises) : s.splitKey, exercises: clone(s.exercises) };
 }
 
+/** For upgrading old data: a dated week becomes the plan. */
 export function routineFromPlan(plan) {
   return { active: true, sessions: plan.sessions.filter((s) => s.kind === 'lift').map(dayFromSession).sort((a, b) => a.weekday - b.weekday) };
 }
 
-/** Free weekdays (1-7) in a routine. */
-export function freeWeekdays(routine, exceptId = null) {
-  const used = new Set(routine.sessions.filter((d) => d.id !== exceptId).map((d) => d.weekday));
-  return [1, 2, 3, 4, 5, 6, 7].filter((w) => !used.has(w));
-}
-
 export function sessionFromDay(day, weekStart) {
-  return { id: `s-${weekStart}-${day.id}`, dayId: day.id, kind: 'lift', date: dateForWeekday(weekStart, day.weekday), name: day.name,
+  return { id: `s-${weekStart}-${day.id}`, dayId: day.id, kind: 'lift', name: day.name,
     ...(day.named ? { named: true } : {}), muscles: [...(day.muscles || musclesIn(day.exercises))],
-    splitKey: splitKeyFor(day.exercises), profileId: day.profileId, minutes: day.minutes, startTime: day.startTime || '18:00', skipped: false,
+    splitKey: splitKeyFor(day.exercises), profileId: day.profileId, minutes: day.minutes,
     exercises: clone(day.exercises), cardio: [] };
-}
-
-/** Copy one planned session into the routine (creating it from that week if there isn't one). */
-export function saveSession(routine, plan, sessionId) {
-  const s = plan.sessions.find((x) => x.id === sessionId);
-  const base = routine?.active ? clone(routine) : routineFromPlan(plan);
-  const day = dayFromSession(s);
-  const i = base.sessions.findIndex((d) => d.id === day.id);
-  // Keep the routine's own weekday: a one-off move shouldn't stick just because sets were edited.
-  if (i >= 0) base.sessions[i] = { ...day, tuned: true, weekday: base.sessions[i].weekday };
-  else {
-    if (!freeWeekdays(base).includes(day.weekday)) day.weekday = freeWeekdays(base)[0];
-    base.sessions.push({ ...day, tuned: true });
-  }
-  base.sessions.sort((a, b) => a.weekday - b.weekday);
-  return base;
-}
-
-/** Move a day to another weekday. If that one is taken the two swap. Start times stay with the weekday in a swap. */
-export function moveDay(routine, id, wd) {
-  const r = clone(routine);
-  const d = r.sessions.find((x) => x.id === id);
-  const other = d && r.sessions.find((x) => x !== d && x.weekday === wd);
-  if (!d || d.weekday === wd) return r;
-  if (other) { other.weekday = d.weekday; [d.startTime, other.startTime] = [other.startTime, d.startTime]; }
-  d.weekday = wd;
-  r.sessions.sort((a, b) => a.weekday - b.weekday);
-  return r;
-}
-
-/** Sessions that are on a different day than before. */
-export const movedSessions = (before, after) => after.sessions.filter((s) => before.sessions.some((b) => b.id === s.id && b.date !== s.date));
-
-/** Make a week's moves permanent. */
-export function keepDays(routine, before, after) {
-  return movedSessions(before, after).filter((s) => s.kind === 'lift').reduce((r, s) => moveDay(r, dayIdOf(s), weekday(s.date)), routine);
-}
-
-/** Problems that stop a routine being used. */
-export function routineErrors(routine) {
-  const errs = [];
-  if (!routine?.sessions?.length) return ['Add at least one day.'];
-  for (const d of routine.sessions) if (!d.exercises.length) errs.push(d.muscles?.length ? `${WD[d.weekday - 1]} has no exercises. Add some, or pick other muscles.` : `Pick muscles for ${WD[d.weekday - 1]}.`);
-  const wd = routine.sessions.map((d) => d.weekday);
-  if (new Set(wd).size !== wd.length) errs.push('Two days are on the same weekday.');
-  return errs;
 }
 
 // ---------- Filling days from muscles ----------
 
-const WD = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const musclesIn = (exercises) => MUSCLES.filter((m) => (exercises || []).some((e) => e.muscle === m));
 
 /** Most sets a muscle gets in one day: up to 12, fewer when it's trained on several days. */
@@ -187,7 +135,7 @@ export function pickMuscles(exercises, muscles, others, ctx, stash = {}, order =
   return { exercises: [...list, ...fresh], added: [...back, ...fresh], removed: exercises.filter((e) => !muscles.includes(e.muscle)) };
 }
 
-/** Store hand-edited exercises./** Store hand-edited exercises. The day's muscles, and so its name, follow what was added or removed. */
+/** Store hand-edited exercises. The day's muscles, and so its name, follow what was added or removed. */
 export function setExercises(day, exercises) {
   const before = musclesIn(day.exercises);
   const after = musclesIn(exercises);
@@ -210,10 +158,10 @@ export function retarget(routine, from, to, settings = {}) {
 }
 
 /**
- * Change rest times for what's still to come: settings, the plan and planned weeks. Returns {settings, routine, plans}.
+ * Change rest times for what's still to come: settings, the plan and workouts changed for next time. Returns {settings, routine, plans}.
  * all: every exercise, replacing rests saved for single ones. exId: that exercise. type: one kind of lift, except where a rest was set by hand.
  */
-export function setRest(st, sec, { today, all = false, exId = null, type = null }) {
+export function setRest(st, sec, { all = false, exId = null, type = null }) {
   const s = clone({ settings: st.settings, routine: st.routine, plans: st.plans });
   const set = s.settings;
   const was = set.restDefaults[type];
@@ -223,7 +171,7 @@ export function setRest(st, sec, { today, all = false, exId = null, type = null 
   const hit = (e) => all || (exId ? e.exId === exId : e.type === type && e.restSec === was && !set.restOverrides?.[e.exId]);
   const each = (xs) => { for (const e of xs || []) if (hit(e)) e.restSec = sec; };
   for (const d of s.routine?.sessions || []) each(d.exercises);
-  for (const p of Object.values(s.plans)) for (const x of p.sessions) if (x.date >= today) each(x.exercises);
+  for (const p of Object.values(s.plans)) for (const x of p.sessions) if (!x.date && !st.workouts.some((w) => w.sessionId === x.id)) each(x.exercises);
   return s;
 }
 
@@ -256,29 +204,13 @@ export function templates(n) {
   return out;
 }
 
-/** Friendly notes on a week. Advice only. */
+/** A friendly note on what the plan leaves out. Advice only. */
 export function balance(days) {
-  const notes = [];
   const all = new Set(days.flatMap((d) => d.muscles || []));
   const missing = MUSCLES.filter((m) => !all.has(m));
-  if (missing.length && missing.length < MUSCLES.length) {
-    const g = muscleGroups(missing).map((x) => x.toLowerCase());
-    notes.push(`Not in your week: ${g.length > 1 ? `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}` : g[0]}.`);
-  }
-  return [...notes, ...inARow(days)];
-}
-
-/** The same muscle two days running. */
-export function inARow(days) {
-  const by = Object.fromEntries(days.map((d) => [d.weekday, d]));
-  const runs = {};
-  for (let w = 1; w < 7; w++) {
-    if (!by[w] || !by[w + 1]) continue;
-    const both = (by[w].muscles || []).filter((m) => m !== 'core' && m !== 'calves' && (by[w + 1].muscles || []).includes(m));
-    if (both.length) (runs[dayName(both)] ||= []).push(`${WD[w - 1].slice(0, 3)} and ${WD[w].slice(0, 3)}`);
-  }
-  const [what] = Object.keys(runs);
-  return what ? [`${what} two days in a row (${runs[what][0]}). A rest day between helps them grow.`] : [];
+  if (!missing.length || missing.length === MUSCLES.length) return null;
+  const g = muscleGroups(missing).map((x) => x.toLowerCase());
+  return `Not in your plan: ${g.length > 1 ? `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}` : g[0]}.`;
 }
 
 // ---------- Exercise list edits (each returns a new list) ----------
@@ -310,15 +242,3 @@ export const list = {
   pair: (xs, i) => (xs[i + 1] ? cleanGroups(xs.map((e, k) => (k === i || k === i + 1 ? { ...e, group: 'Z' } : e))) : xs),
   unpair: (xs, i) => xs.map((e) => (e.group && e.group === xs[i].group ? (({ group, ...rest }) => rest)(e) : e)),
 };
-
-/** Apply the routine's version of one day to an already planned week. */
-export function applyDay(plan, day) {
-  const p = clone(plan);
-  const s = p.sessions.find((x) => x.kind === 'lift' && dayIdOf(x) === day.id);
-  if (!s) return p;
-  const fresh = sessionFromDay(day, p.weekStart);
-  const one = p.deload ? applyDeload({ sessions: [fresh] }).sessions[0] : fresh;
-  Object.assign(s, { name: day.name, muscles: fresh.muscles, exercises: one.exercises, profileId: day.profileId, minutes: day.minutes });
-  return p;
-}
-

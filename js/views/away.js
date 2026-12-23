@@ -3,18 +3,13 @@ import { h, sheet, toast, field, segmented } from '../ui.js';
 import * as store from '../store.js';
 import * as Aw from '../away.js';
 import { painAlternatives } from '../engine.js';
+import { openSessions } from '../rotation.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, clone } from '../util.js';
-import { exById, exName, exIcon, icon, infoExtras, library, planCtx, prefsOf, profileOf } from './common.js';
+import { exById, exName, exIcon, icon, infoExtras, library, prefsOf, profileOf } from './common.js';
 
 const span = (a) => (a.from === a.to ? fmtDate(a.from) : `${fmtDate(a.from)} to ${fmtDate(a.to)}`);
 
-/** Store time away and bring every planned week in line with it. */
-function setAway(away) {
-  store.commit((s) => {
-    s.away = away;
-    for (const wk of Object.keys(s.plans)) s.plans[wk] = Aw.applyAway(s.plans[wk], away, (id) => s.workouts.some((w) => w.sessionId === id));
-  });
-}
+const setAway = (away) => store.commit((s) => { s.away = away; });
 
 /** Mark days away: a holiday, or being ill. `range` edits time away that's already there. */
 export function awaySheet(range = null) {
@@ -29,11 +24,11 @@ export function awaySheet(range = null) {
     const draw = () => {
       from.value = d.from; to.value = d.to;
       const n = daysBetween(d.from, d.to) + 1;
-      note.textContent = `${n} day${n > 1 ? 's' : ''}. Nothing counts as missed and your streak is safe.${n >= 14 ? ' Weights start a little lighter when you\'re back.' : ''}`;
+      note.textContent = `${n} day${n > 1 ? 's' : ''}. Your streak is safe.${n >= 14 ? ' Weights start a little lighter when you\'re back.' : ''}`;
     };
     draw();
     return h('div.stack',
-      h('p.muted', 'On holiday, ill, or just need time off? Your plan waits for you.'),
+      h('p.muted', 'On holiday, ill, or just need time off? Your next workout waits for you.'),
       h('div.grid2.dates', field('First day', from), field('Last day', to)), chips, note,
       h('button.btn.primary.block.big', { type: 'button', onclick: () => {
         close();
@@ -50,7 +45,7 @@ export function awayCard(today) {
   if (!a) return null;
   return h('section.card.hero.rest-day', { 'aria-label': 'Away' },
     h('div.hero-top', h('div.grow', h('div.eyebrow', 'Plan paused'), h('h2.hero-title', a.to === today ? 'Last day away' : `Away until ${fmtDate(a.to, { weekday: true })}`),
-      h('p.muted', 'Nothing counts as missed and your streak is safe.')), h('span.hero-ic', icon('moon'))),
+      h('p.muted', 'Your next workout is waiting, and your streak is safe.')), h('span.hero-ic', icon('moon'))),
     h('div.row.nowrap.even',
       h('button.btn.on-hero', { type: 'button', onclick: () => awaySheet(a) }, 'Change dates'),
       h('button.btn.on-hero', { type: 'button', onclick: () => { const cur = clone(store.get().away); setAway(Aw.endAway(cur, today)); toast('Welcome back', { action: 'Undo', onAction: () => setAway(cur) }); } }, 'I\'m back')));
@@ -105,14 +100,11 @@ export function hurtsSheet(exId, { profile = null, onSwap = null, used = null } 
       h('p.small.muted', 'Pick something that doesn\'t hurt. If pain is sharp, lasting or getting worse, see a doctor or physio.'),
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => {
         close();
-        const before = clone({ resting: st.resting, plans: st.plans });
-        store.commit((s) => {
-          s.resting = Aw.restExercise(s.resting, exId, { today: todayFn(), weeks, use });
-          for (const wk of Object.keys(s.plans)) s.plans[wk] = Aw.applyResting(s.plans[wk], s.resting, { ...planCtx(s), today: todayFn() });
-        });
+        const before = clone(st.resting);
+        store.commit((s) => { s.resting = Aw.restExercise(s.resting, exId, { today: todayFn(), weeks, use }); });
         if (onSwap) onSwap(use ? exById(store.get(), use) : null);
-        toast(use ? `${exName(st, use)} instead for ${weeks} weeks` : `${name} left out for ${weeks} weeks`, onSwap ? {} : { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
-      } }, `Rest it for now`)));
+        toast(use ? `${exName(st, use)} instead for ${weeks} weeks` : `${name} left out for ${weeks} weeks`, onSwap ? {} : { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.resting = before; }) });
+      } }, 'Rest it for now')));
   });
 }
 
@@ -125,7 +117,10 @@ function endResting(r, { keep = false } = {}) {
     const fix = (xs, goal) => (sub ? Aw.keepSwap(xs, r.exId, sub, goal, s.settings) : Aw.bringBack(xs, r.exId));
     s.resting = keep ? s.resting.filter((x) => x.exId !== r.exId) : s.resting.map((x) => (x.exId === r.exId ? { ...x, back: todayFn() } : x));
     if (s.routine) s.routine.sessions = fix(s.routine.sessions, s.builder.goal);
-    for (const p of Object.values(s.plans)) p.sessions = fix(p.sessions, p.goal);
+    // The one that's next may have been changed by hand, so it isn't made afresh from the plan.
+    const p = s.plans[weekStart(todayFn())];
+    const open = openSessions(p, s.workouts);
+    if (p) p.sessions = p.sessions.map((x) => (open.includes(x) ? fix([x], p.goal)[0] : x));
   });
 }
 

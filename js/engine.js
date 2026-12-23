@@ -1,7 +1,7 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { MUSCLES, findExercise } from './data.js';
 import { loadKind, addIncrement, roundDownToIncrement } from './units.js';
-import { dateForWeekday, addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
+import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
 
 // ---------- Tables ----------
@@ -146,52 +146,20 @@ export function orderSession(exercises) {
 // ---------- Week building ----------
 
 /**
- * A week from the user's plan, exactly as they set it up.
- * args: { weekStart, goal, focus, library, routine, previousPlan?, deload?, supersets? }
+ * The plan's workouts as sessions still to do, in the order given and exactly as they were set up.
+ * args: { weekStart, goal, focus, library, routine, deload?, supersets? }
  */
-export function buildWeek({ weekStart, goal, focus, library, routine, previousPlan = null, deload = false, supersets = false }) {
+export function buildWeek({ weekStart, goal, focus, library, routine, deload = false, supersets = false }) {
   if (!routine?.active || !routine.sessions?.length) throw new RangeError('A week needs a plan');
   const sessions = routine.sessions.map((d) => {
     const s = sessionFromDay(d, weekStart);
     return { ...s, exercises: s.exercises.filter((e) => findExercise(e.exId, library)) };
-  }).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  const plan = {
-    weekStart, goal, focus: { ...focus }, deload: false, supersets, own: true,
-    days: routine.sessions.map((d) => ({ date: dateForWeekday(weekStart, d.weekday), weekday: d.weekday, profileId: d.profileId, minutes: d.minutes, startTime: d.startTime })).sort((a, b) => (a.date < b.date ? -1 : 1)),
-    sessions,
-    icsSequence: previousPlan?.weekStart === weekStart ? (previousPlan.icsSequence || 0) + 1 : 0,
-  };
+  });
+  const plan = { weekStart, goal, focus: { ...focus }, deload: false, supersets, own: true, sessions };
   return deload ? applyDeload(plan) : plan;
 }
 
 // ---------- Plan queries and edits ----------
-
-export function plannedSetsByMuscle(plan) {
-  const out = Object.fromEntries(MUSCLES.map((m) => [m, 0]));
-  for (const s of plan.sessions) {
-    if (s.skipped || s.kind === 'cardio') continue;
-    for (const e of s.exercises) out[e.muscle] = (out[e.muscle] || 0) + e.sets;
-  }
-  return out;
-}
-
-function editSession(plan, sessionId, fn) {
-  const p = clone(plan);
-  const s = p.sessions.find((x) => x.id === sessionId);
-  if (!s) throw new Error(`No session ${sessionId}`);
-  fn(s, p);
-  return p;
-}
-
-/** Move a session to another date. Fails if a session of the same kind already occupies that date. */
-export function moveSession(plan, sessionId, newDate) {
-  const s = plan.sessions.find((x) => x.id === sessionId);
-  const clash = plan.sessions.find((x) => x.id !== sessionId && x.date === newDate && !x.skipped && x.kind === s.kind);
-  if (clash) return { ok: false, conflictId: clash.id, plan };
-  const p = editSession(plan, sessionId, (x) => { x.date = newDate; });
-  p.sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === 'lift' ? -1 : 1));
-  return { ok: true, plan: p };
-}
 
 /** Same-muscle alternatives available in the profile: same pattern, then listed alternatives, then the rest. */
 export function suggestAlternatives(exId, profile, library, prefs = {}) {

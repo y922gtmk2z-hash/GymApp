@@ -35,35 +35,25 @@ test('says nothing without a month of data', () => {
   assert.equal(habits(s), null);
 });
 
-test('a day always done on another weekday moves there', () => {
-  const s = tidy();
-  const day = s.routine.sessions[2]; // Friday
-  for (const w of s.workouts) if (w.sessionId.endsWith(day.id)) w.date = addDays(w.date, 2);
-  const r = habits(s);
-  assert.equal(r.key, `day:${day.id}`);
-  assert.match(r.title, /Sunday/);
-  assert.match(r.evidence, /6 of the last 6 weeks/);
-  const after = C.applyEdits(s.routine, r.options[0].edits, args(s));
-  assert.equal(after.sessions.find((d) => d.id === day.id).weekday, 7);
-  assert.equal(s.routine.sessions[2].weekday, 5, 'nothing changes until accepted');
-});
-
-test('a day that never happens leads to fewer days, with its muscles kept', () => {
+test('fewer days than the goal, week after week, suggests aiming for what happens', () => {
   const s = tidy();
   const day = s.routine.sessions[2];
-  s.workouts = s.workouts.filter((w) => !w.sessionId.endsWith(day.id));
+  const all = s.workouts;
+  s.workouts = all.filter((w) => !w.sessionId.endsWith(day.id));
   const r = habits(s);
-  assert.match(r.title, /Plan 2 days/);
-  const after = C.applyEdits(s.routine, r.options[0].edits, args(s));
-  assert.equal(after.sessions.length, 2);
-  const has = new Set(after.sessions.flatMap((d) => d.muscles));
-  assert.ok(day.muscles.every((m) => has.has(m)));
+  assert.equal(r.key, 'aim:3');
+  assert.match(r.title, /Aim for 2 days a week instead of 3/);
+  assert.equal(r.options[0].aim, 2);
+  assert.ok(!r.options[0].edits, 'the workouts stay');
+  // One good week out of four is reason enough to leave it.
+  s.workouts = all.filter((w) => !(w.sessionId.endsWith(day.id) && w.date >= addDays(wk, -21)));
+  assert.equal(habits(s), null);
 });
 
-test('time away and lighter weeks do not count as missing a day', () => {
+test('time away and lighter weeks do not count as falling short', () => {
   const s = tidy();
   const day = s.routine.sessions[2];
-  const weeks = [1, 2, 3].map((n) => addDays(wk, -7 * n));
+  const weeks = [1, 2, 3, 4].map((n) => addDays(wk, -7 * n));
   s.workouts = s.workouts.filter((w) => !(w.sessionId.endsWith(day.id) && weeks.includes(weekStart(w.date))));
   assert.ok(habits(s));
   s.away = [{ from: weeks[2], to: addDays(wk, -1) }];

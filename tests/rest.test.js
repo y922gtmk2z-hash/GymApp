@@ -7,7 +7,7 @@ import { withSampleData } from '../js/sample.js';
 
 const today = '2026-03-11';
 const lifts = (s) => s.routine.sessions.flatMap((d) => d.exercises);
-const planned = (s, from) => Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => x.date >= from).flatMap((x) => x.exercises));
+const planned = (s, from) => Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => (x.date || '9999') >= from).flatMap((x) => x.exercises));
 
 test('new plans rest 30 seconds', () => {
   assert.equal(DEFAULT_REST, 30);
@@ -47,7 +47,7 @@ test('changing rest for every exercise reaches the plan but not the past', () =>
   const s = withSampleData(defaults(), today);
   s.settings.restOverrides = { squat_bb: 180 };
   const old = JSON.stringify(Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => x.date < today)));
-  const n = R.setRest(s, 60, { today, all: true });
+  const n = R.setRest(s, 60, { all: true });
   assert.deepEqual(n.settings.restDefaults, { compound: 60, isolation: 60 });
   assert.deepEqual(n.settings.restOverrides, {});
   assert.ok(lifts(n).every((e) => e.restSec === 60));
@@ -59,7 +59,7 @@ test('changing rest for every exercise reaches the plan but not the past', () =>
 test('changing rest for one exercise leaves the others', () => {
   const s = withSampleData(defaults(), today);
   const id = lifts(s)[0].exId;
-  const n = R.setRest(s, 120, { today, exId: id });
+  const n = R.setRest(s, 120, { exId: id });
   assert.equal(n.settings.restOverrides[id], 120);
   assert.ok(lifts(n).every((e) => e.restSec === (e.exId === id ? 120 : 30)));
 });
@@ -68,7 +68,7 @@ test('changing rest for big lifts skips small lifts and rests set by hand', () =
   const s = withSampleData(defaults(), today);
   const big = lifts(s).filter((e) => e.type === 'compound');
   big[0].restSec = 200;
-  const n = R.setRest(s, 90, { today, type: 'compound' });
+  const n = R.setRest(s, 90, { type: 'compound' });
   assert.equal(lifts(n).find((e) => e.exId === big[0].exId).restSec, 200);
   assert.ok(lifts(n).filter((e) => e.type === 'isolation').every((e) => e.restSec === 30));
   assert.equal(lifts(n).find((e) => e.exId === big[1].exId).restSec, 90);

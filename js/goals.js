@@ -123,15 +123,17 @@ export function goalEdits(routine, g, { library, profiles, settings = {} }) {
   const can = routine.sessions.filter((d) => !has.includes(d) && isAvailable(ex, profiles.find((p) => p.id === d.profileId)));
   const rr = repRest(g.kind === 'kg' ? 'strength' : 'general', ex.type, ex.id, settings);
   const heavy = g.kind === 'kg' && ex.type === 'compound';
-  const gap = (a, b) => { const n = Math.abs(a - b); return Math.min(n, 7 - n); };
+  // How many workouts apart two are, going round. Next to each other is too soon, unless the plan is too short to help it.
+  const n = routine.sessions.length;
+  const gap = (a, b) => { const k = Math.abs(routine.sessions.indexOf(a) - routine.sessions.indexOf(b)); return Math.min(k, n - k); };
+  const least = n > 3 ? 2 : 1;
   const on = [...has];
   const add = [];
   while (on.length < 2 && can.length) {
-    const score = (d) => (on.length ? Math.min(3, ...on.map((o) => gap(o.weekday, d.weekday))) * 10 : 0) + (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1;
+    const score = (d) => (on.length ? Math.min(3, ...on.map((o) => gap(o, d))) * 10 : 0) + (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1;
     can.sort((a, b) => score(b) - score(a));
     const d = can.shift();
-    // The day before or after is too soon to do it again.
-    if (on.length && Math.min(...on.map((o) => gap(o.weekday, d.weekday))) < 2) continue;
+    if (on.length && Math.min(...on.map((o) => gap(o, d))) < least) continue;
     on.push(d); add.push(d);
   }
   const edits = [];
@@ -149,16 +151,17 @@ export function goalEdits(routine, g, { library, profiles, settings = {} }) {
   return edits;
 }
 
-/** On a goal's last week, its first session becomes a test: a few heavy singles (or one all-out set), well rested. */
-export function applyGoals(plan, goals, { library, isDone = () => false }) {
+/** In a goal's last week, the next session with the lift becomes a test: a few heavy singles (or one all-out set), well rested. done: this week's finished ones. */
+export function applyGoals(plan, goals, { library, done = [] }) {
   const tests = activeGoals(goals).filter((g) => isTestWeek(g, plan.weekStart));
   if (!tests.length) return plan;
   const p = clone(plan);
   for (const g of tests) {
     const ex = library.find((e) => e.id === g.exId);
-    const open = p.sessions.filter((s) => s.kind !== 'cardio' && !s.skipped && s.exercises.length);
+    if ([...done, ...p.sessions].some((s) => s.exercises.some((e) => e.test?.goalId === g.id))) continue;
+    const open = p.sessions.filter((s) => s.exercises.length);
     const s = open.find((x) => x.exercises.some((e) => e.exId === g.exId)) || open.find((x) => x.exercises.some((e) => e.muscle === ex?.primary));
-    if (!ex || !s || isDone(s.id)) continue;
+    if (!ex || !s) continue;
     const reps = g.kind === 'reps';
     const item = { exId: ex.id, muscle: ex.primary, type: ex.type, sets: reps ? 2 : 3, repMin: reps ? g.target : 1, repMax: reps ? g.target : 1, restSec: TEST_REST, test: { goalId: g.id, target: g.target, kind: g.kind } };
     s.exercises = [item, ...orderSession(s.exercises.filter((e) => e.exId !== g.exId))];

@@ -9,15 +9,16 @@ import { backupState } from '../stats.js';
 import { coachBanner, trialBanner } from './coach.js';
 import { goalBanner } from './goals.js';
 import { lightWeeks } from '../goals.js';
+import { lastLighterWeek } from '../rotation.js';
 import { restingBanner } from './away.js';
 
 function deloadBanner(ctx, { today, wk }) {
   const st = ctx.state;
   const next = addDays(wk, 7);
-  if (st.dismissed?.deload === wk || st.lastDeloadWeek === next || st.lastDeloadWeek === wk) return null;
+  if (st.dismissed?.deload === wk || st.lastDeloadWeek > wk || st.plans[wk]?.deload) return null;
   // A goal already has a lighter week coming.
   if (lightWeeks(st.liftGoals).some((w) => w >= wk && w <= addDays(wk, 14))) return null;
-  const s = E.deloadSuggestion(st.workouts, today, st.lastDeloadWeek);
+  const s = E.deloadSuggestion(st.workouts, today, lastLighterWeek(st, wk));
   if (!s) return null;
   const why = s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts have stalled recently.`;
   return h('div.banner.warn', { role: 'region', 'aria-label': 'Deload suggestion' },
@@ -25,10 +26,7 @@ function deloadBanner(ctx, { today, wk }) {
     h('span.small', `${why} A lighter week (about 60% of the sets, weights down 10%) helps you recover and come back stronger.`),
     h('div.row',
       h('button.btn.small.primary', { type: 'button', onclick: () => {
-        store.commit((x) => {
-          x.lastDeloadWeek = next;
-          if (x.plans[next]) x.plans[next] = E.applyDeload(x.plans[next]);
-        });
+        store.commit((x) => { x.lastDeloadWeek = next; });
         toast('Next week will be a deload week');
       } }, 'Plan a deload'),
       h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.deload = wk; }) }, 'Not now')));

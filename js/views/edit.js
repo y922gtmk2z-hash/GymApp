@@ -77,25 +77,23 @@ const toggle = (sel, ms) => MUSCLES.filter((m) => (ms.includes(m) ? !has(sel, ms
 
 /**
  * The one way to choose what a workout trains: what's on is highlighted, tap to add or take out.
- * `pictures` shows them on tiles; otherwise compact chips. when: {muscle: ['Fri']} adds the other days that train it.
+ * `pictures` shows them on tiles; otherwise compact chips.
  */
-export function musclePick(sel, onChange, { pictures = false, when = {} } = {}) {
+export function musclePick(sel, onChange, { pictures = false } = {}) {
   if (!pictures) {
     return h('div.row.tight-row', { role: 'group', 'aria-label': 'Muscles' }, PICKS.map(([label, ms]) =>
       h('button.chip', { type: 'button', 'aria-pressed': String(has(sel, ms)), onclick: () => onChange(toggle(sel, ms)) }, label)));
   }
   const legs = LEGS.filter((m) => sel.includes(m));
-  const days = (ms) => [...new Set(ms.flatMap((m) => when[m] || []))].join(', ');
   return h('div.stack.tight',
     h('div.muscle-grid.four', { role: 'group', 'aria-label': 'Muscles' }, PICKS.map(([label, ms]) =>
       h('button.mf', { type: 'button', 'data-m': ms[0], 'aria-pressed': String(has(sel, ms)), onclick: () => onChange(toggle(sel, ms)) },
-        exIcon(ms === LEGS ? { primary: 'quads', secondary: LEGS } : { primary: ms[0] }), h('span', label, days(ms) ? h('small.block.muted', `also ${days(ms)}`) : null)))),
+        exIcon(ms === LEGS ? { primary: 'quads', secondary: LEGS } : { primary: ms[0] }), h('span', label)))),
     legs.length ? h('div.row.tight-row', { role: 'group', 'aria-label': 'Leg muscles' }, LEGS.map((m) =>
       h('button.chip.sub', { type: 'button', 'data-m': `leg-${m}`, 'aria-pressed': String(sel.includes(m)), onclick: () => onChange(toggle(sel, [m])) }, MUSCLE_LABEL[m]))) : null);
 }
 
 /**
- * Editable exercise list./**
  * Editable exercise list. get() returns the list, set(list) stores it. The caller owns the data.
  * onDraw runs after each change (e.g. to refresh a time estimate).
  * action(exId): an extra button for its how-to, e.g. to start with it.

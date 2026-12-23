@@ -2,16 +2,17 @@
 // Every suggestion shows its evidence, and nothing changes until it's accepted. At most one a week.
 // st.coach = { log: [{key, date, answer}], trials: [...] }
 import { MUSCLE_LABEL } from './data.js';
-import { MUSCLE_PRIORITY, SET_TARGETS, cleanGroups, estimateSessionSec, isAvailable, plannedSetsByMuscle, suggestAlternatives } from './engine.js';
-import { dayIdOf, freeWeekdays, list as L, musclesIn, setExercises, setMuscles } from './routine.js';
+import { MUSCLE_PRIORITY, SET_TARGETS, cleanGroups, estimateSessionSec, isAvailable, suggestAlternatives } from './engine.js';
+import { list as L, musclesIn, setExercises } from './routine.js';
+import { lastLighterWeek, weeklySets } from './rotation.js';
+import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
 import { isAwayWeek } from './away.js';
 import { activeGoals, goalEdits, pausedNow, status } from './goals.js';
-import { addDays, clone, daysBetween, fmtDate, weekStart, weekday } from './util.js';
+import { addDays, clone, daysBetween, fmtDate, weekStart } from './util.js';
 import { fmtWeight } from './units.js';
 import { activeTrial, liftTrend } from './trends.js';
 
-export const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 /** After an answer, the same suggestion stays quiet for this long. */
 export const QUIET_DAYS = 56;
 const MIN_WEEKS = 4;
@@ -49,8 +50,8 @@ export function trimDay(day, sec, focus = {}, keep = null) {
 }
 
 /**
- * Apply edits to the weekly plan. Each names a day by id:
- *   weekday {to} · minutes {to} · trim {sec, keep} · add {item} · first {exId} · reps {exId, repMin, repMax} · sets {exId, by} · swap {exId, to} · put {exId, item} · drop {exId} · removeDay
+ * Apply edits to the plan. Each names a workout by id:
+ *   minutes {to} · trim {sec, keep} · add {item} · first {exId} · reps {exId, repMin, repMax} · sets {exId, by} · swap {exId, to} · put {exId, item} · drop {exId}
  * ctx is planCtx() from the views.
  */
 export function applyEdits(routine, edits, ctx) {
@@ -60,17 +61,7 @@ export function applyEdits(routine, edits, ctx) {
     if (i < 0) continue;
     const d = r.sessions[i];
     const k = d.exercises.findIndex((x) => x.exId === e.exId);
-    if (e.type === 'weekday') { if (freeWeekdays(r, d.id).includes(e.to)) d.weekday = e.to; continue; }
     if (e.type === 'minutes') { d.minutes = e.to; continue; }
-    if (e.type === 'removeDay') {
-      r.sessions.splice(i, 1);
-      const left = d.muscles.filter((m) => !r.sessions.some((x) => x.muscles.includes(m)));
-      if (left.length && r.sessions.length) {
-        const j = r.sessions.reduce((b, x, n) => (x.muscles.length < r.sessions[b].muscles.length ? n : b), 0);
-        r.sessions[j] = setMuscles(r.sessions[j], [...r.sessions[j].muscles, ...left], r.sessions.filter((_, n) => n !== j), ctx);
-      }
-      continue;
-    }
     let xs = d.exercises;
     if (e.type === 'trim') xs = trimDay(d, e.sec, ctx.focus, e.keep).exercises;
     else if (e.type === 'add') { if (k >= 0) continue; xs = [{ ...e.item }, ...xs]; }
@@ -87,7 +78,6 @@ export function applyEdits(routine, edits, ctx) {
     }
     r.sessions[i] = setExercises(d, xs);
   }
-  r.sessions.sort((a, b) => a.weekday - b.weekday);
   return r;
 }
 
@@ -96,9 +86,8 @@ export function describe(before, after, name) {
   const out = [];
   for (const d of before.sessions) {
     const n = after.sessions.find((x) => x.id === d.id);
-    const day = DAY[d.weekday - 1];
-    if (!n) { out.push(`${day}'s ${lower(d.name)} goes`); continue; }
-    if (n.weekday !== d.weekday) out.push(`${d.name} moves from ${day} to ${DAY[n.weekday - 1]}`);
+    const day = d.name;
+    if (!n) continue;
     if (n.minutes !== d.minutes) out.push(`${day}: ${d.minutes} becomes ${n.minutes} minutes`);
     const gone = d.exercises.filter((e) => !n.exercises.some((x) => x.exId === e.exId));
     const added = n.exercises.filter((e) => !d.exercises.some((x) => x.exId === e.exId));
@@ -124,40 +113,22 @@ export function describe(before, after, name) {
   return out;
 }
 
-/** Minutes a week the plan grows (or shrinks) by. */
+/** Minutes the plan grows (or shrinks) by, once through every workout. */
 export const minutesChange = (before, after) => Math.round((after.sessions.reduce((a, d) => a + estimateSessionSec(d), 0) - before.sessions.reduce((a, d) => a + estimateSessionSec(d), 0)) / 60);
 
 // ---------- Habits ----------
 
-const sessionOf = (w, day) => w.plan.sessions.find((s) => s.kind !== 'cardio' && dayIdOf(s) === day.id && !s.away);
-
-/** A day that keeps not happening when it's planned. */
-function missedDay({ st, weeks, quiet }) {
-  const { routine } = st;
-  for (const d of routine.sessions) {
-    if (quiet.has(`day:${d.id}`)) continue;
-    // Only weeks when it was planned for the day it's on now.
-    const rel = weeks.filter((w) => sessionOf(w, d) && w.plan.days?.some((x) => x.weekday === d.weekday)).slice(0, 6);
-    if (rel.length < MIN_WEEKS) continue;
-    const doneOn = rel.map((w) => { const x = w.workouts.find((y) => y.sessionId === sessionOf(w, d).id); return x ? weekday(x.date) : null; });
-    if (doneOn.slice(0, 4).filter((x) => x !== d.weekday).length < 3) continue;
-    const off = doneOn.filter((x) => x !== d.weekday).length;
-    const free = freeWeekdays(routine);
-    const used = Object.fromEntries(free.map((x) => [x, rel.filter((w) => w.workouts.some((y) => (y.exercises || []).length && weekday(y.date) === x)).length]));
-    const to = [...free].sort((a, b) => used[b] - used[a])[0];
-    const base = { key: `day:${d.id}`, kind: 'day' };
-    const evidence = `It hasn't happened on a ${DAY[d.weekday - 1]} in ${off} of the last ${rel.length} weeks`;
-    if (to && used[to] >= 2) {
-      return { ...base, title: `Move ${lower(d.name)} to ${DAY[to - 1]}?`, evidence: `${evidence}, and you've trained on a ${DAY[to - 1]} in ${used[to]} of them.`,
-        options: [{ label: `Move it to ${DAY[to - 1]}`, edits: [{ type: 'weekday', dayId: d.id, to }] }] };
-    }
-    if (doneOn.slice(0, 4).filter((x) => x === null).length < 3 || routine.sessions.length < 3) continue;
-    const n = routine.sessions.length - 1;
-    const move = free.find((x) => !routine.sessions.some((y) => y.id !== d.id && Math.abs(y.weekday - x) <= 1)) || free[0];
-    return { ...base, title: `Plan ${n} days a week instead of ${n + 1}?`, evidence: `${DAY[d.weekday - 1]}'s ${lower(d.name)}: ${lower(evidence)}. A plan you finish works better than one you don't.`,
-      options: [{ label: `Plan ${n} days`, edits: [{ type: 'removeDay', dayId: d.id }] }, ...(move ? [{ label: `Move it to ${DAY[move - 1]}`, edits: [{ type: 'weekday', dayId: d.id, to: move }] }] : [])] };
-  }
-  return null;
+/** Fewer days a week than you're aiming for, week after week: aim for what really happens. */
+function aimTooHigh({ st, weeks, today }) {
+  const goal = goalFor(st.game?.goals, weekStart(today));
+  const last = weeks.slice(0, MIN_WEEKS);
+  const days = last.map((w) => new Set(w.workouts.map((x) => x.date)).size);
+  if (goal < 2 || last.length < MIN_WEEKS || days.some((n, i) => n >= Math.min(goal, goalFor(st.game?.goals, last[i].wk)))) return null;
+  const to = Math.max(1, Math.round(median(days)));
+  const most = Math.max(...days);
+  return { key: `aim:${goal}`, kind: 'aim', title: `Aim for ${to} day${to > 1 ? 's' : ''} a week instead of ${goal}?`,
+    evidence: `You've trained ${most === Math.min(...days) ? '' : 'at most '}${most} day${most === 1 ? '' : 's'} in each of the last ${last.length} weeks. Your workouts still take turns, so nothing gets left out.`,
+    options: [{ label: `Aim for ${to}`, aim: to }] };
 }
 
 /** Workouts that keep running over the time set aside for them. */
@@ -260,7 +231,8 @@ function trends({ st, today }) {
 /** Several lifts going down, and it feels hard: do less for a while. */
 function slipping(a) {
   const { st, today, weeks, name } = a;
-  if (!deep(weeks) || (st.lastDeloadWeek && daysBetween(st.lastDeloadWeek, today) < 28)) return null;
+  const light = lastLighterWeek(st, weekStart(today));
+  if (!deep(weeks) || (light && daysBetween(light, today) < 28)) return null;
   const down = Object.values(trends(a)).filter((t) => t.state === 'down').sort((x, y) => x.pct - y.pct);
   const recent = st.workouts.filter((w) => w.date > addDays(today, -21));
   const rough = recent.filter((w) => w.feel === 'rough').length;
@@ -302,7 +274,7 @@ function stalledMuscle(a) {
   if (!deep(weeks)) return null;
   const t = trends(a);
   const primary = (id) => library.find((e) => e.id === id)?.primary;
-  const planned = plannedSetsByMuscle({ sessions: st.routine.sessions });
+  const planned = weeklySets(st.routine, goalFor(st.game?.goals, weekStart(a.today)));
   const last = weeks.slice(0, 5);
   for (const m of [...MUSCLE_PRIORITY].sort((x, y) => (a.focus?.[y] === 'priority') - (a.focus?.[x] === 'priority'))) {
     if (a.quiet.has(`more:${m}`)) continue;
@@ -340,7 +312,7 @@ export function undoEdits(routine, edits) {
   }).filter(Boolean);
 }
 
-export const HABITS = [missedDay, longWorkouts, repeatedSwaps];
+export const HABITS = [aimTooHigh, longWorkouts, repeatedSwaps];
 export const RULES = [slipping, goalBehind, ...HABITS, oneStuck, stalledMuscle];
 
 // ---------- What to say, and when to keep quiet ----------
@@ -348,7 +320,7 @@ export const RULES = [slipping, goalBehind, ...HABITS, oneStuck, stalledMuscle];
 /**
  * The one thing worth suggesting now, or null.
  * args: {st, today, library, profiles, settings, goal, focus, name(id)}
- * Returns {key, kind, title, evidence, options: [{label, edits, lines, minutes}], trial?, watch?}. An option has edits, or `goal` (a goal to change) or `light` (a week to make lighter).
+ * Returns {key, kind, title, evidence, options: [{label, edits, lines, minutes}], trial?, watch?}. An option has edits, or `goal` (a goal to change), `aim` (days a week) or `light` (a week to make lighter).
  * trial: weeks to try it for. watch: lifts that show whether it worked.
  */
 export function suggest(args, rules = RULES) {

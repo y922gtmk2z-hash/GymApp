@@ -3,7 +3,7 @@ import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 8;
+export const VERSION = 9;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -23,7 +23,6 @@ export function defaults() {
       theme: 'dark',
       restDefaults: { compound: DEFAULT_REST, isolation: DEFAULT_REST },
       restOverrides: {},
-      alarmMinutes: 30,
       weekStartsOn: 1,
       logEffort: false,
       autoWarmups: true,
@@ -35,7 +34,7 @@ export function defaults() {
     customActivities: [],
     exercisePrefs: { exclude: [], favourite: [] },
     exerciseNotes: {},
-    routine: null, // the user's own weekly plan, see routine.js
+    routine: null, // the user's own plan, see routine.js and rotation.js
     quick: { minutes: 30, muscles: ['chest', 'back', 'quads'], equipment: null, goal: 'general', supersets: false },
     game: { goals: [], custom: false }, // weekly training-day goals, see streak.js
     block: null,
@@ -45,11 +44,6 @@ export function defaults() {
       weeks: 1,
       goal: 'muscle',
       focus: defaultFocus(),
-      days: [
-        { weekday: 1, profileId: 'gym', minutes: 60, startTime: '18:00' },
-        { weekday: 3, profileId: 'gym', minutes: 60, startTime: '18:00' },
-        { weekday: 5, profileId: 'gym', minutes: 60, startTime: '18:00' },
-      ],
     },
     plans: {},
     workouts: [],
@@ -170,6 +164,17 @@ MIGRATIONS[6] = (s) => {
 // Version 8: a planned session can be done somewhere else for the day (`usual`, see place.js). Nothing older has one.
 MIGRATIONS[7] = (s) => ({ ...s, version: 8 });
 
+// Version 9: workouts take turns instead of having a weekday. The plan keeps its order, Monday first, and history says
+// whose turn it is. Every planned week and workout stays as it was; the current week is picked up by planNow() (rotation.js).
+MIGRATIONS[8] = (s) => {
+  const { days: _, ...builder } = s.builder || {};
+  const { alarmMinutes: __, ...settings } = s.settings || {};
+  if (!s.routine) return { ...s, version: 9, builder, settings };
+  const { spare, ...routine } = s.routine;
+  return { ...s, version: 9, builder, settings, routine: { ...routine,
+    sessions: [...(routine.sessions || [])].sort((a, b) => a.weekday - b.weekday).map(({ weekday, startTime, ...d }) => d) } };
+};
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -203,7 +208,6 @@ export function validate(s) {
   else {
     if (!['kg', 'lb'].includes(s.settings.units)) err('settings.units must be kg or lb');
     if (!['dark', 'light', 'auto'].includes(s.settings.theme)) err('settings.theme must be dark, light or auto');
-    if (typeof s.settings.alarmMinutes !== 'number') err('settings.alarmMinutes must be a number');
   }
   if (!Array.isArray(s.profiles) || !s.profiles.length) err('profiles must be a non-empty list');
   else s.profiles.forEach((p, i) => {
@@ -240,7 +244,8 @@ export function validate(s) {
   if (!isObj(s.exercisePrefs) || !Array.isArray(s.exercisePrefs.exclude) || !Array.isArray(s.exercisePrefs.favourite)) err('exercisePrefs must have exclude and favourite lists');
   if (!isObj(s.exerciseNotes)) err('exerciseNotes must be an object');
   if (s.routine !== null && (!isObj(s.routine) || !Array.isArray(s.routine.sessions)
-    || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !(d.weekday >= 1 && d.weekday <= 7) || !Array.isArray(d.exercises)))) err('routine must be null or a list of days');
+    || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !Array.isArray(d.exercises))
+    || (s.routine.since !== undefined && (!isDate(s.routine.since?.date) || !Number.isFinite(s.routine.since?.at))))) err('routine must be null or a list of workouts');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
   for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');
   for (const g of Array.isArray(s.liftGoals) ? s.liftGoals : (err('liftGoals must be a list'), [])) if (typeof g?.exId !== 'string' || !isDate(g.from) || !isDate(g.by) || !Number.isFinite(g.start) || !Number.isFinite(g.target)) err('liftGoals needs an exercise, numbers and dates');

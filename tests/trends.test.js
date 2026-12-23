@@ -5,7 +5,7 @@ import * as C from '../js/coach.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
-import { plannedSetsByMuscle } from '../js/engine.js';
+import { weeklySets } from '../js/rotation.js';
 import { addDays, weekStart } from '../js/util.js';
 
 const today = '2026-03-11';
@@ -44,14 +44,14 @@ test('says nothing while everything is going up', () => assert.equal(C.suggest(a
 test('a stalled muscle gets two more sets, or something new when it has plenty', () => {
   const chest = (id) => LIBRARY.find((e) => e.id === id).primary === 'biceps';
   const s = history((id, ago) => (chest(id) ? 60 : rising(id, ago)));
-  const before = plannedSetsByMuscle({ sessions: s.routine.sessions }).biceps;
+  const before = weeklySets(s.routine, 3).biceps;
   const r = C.suggest(args(s));
   assert.equal(r.key, 'more:biceps');
   assert.equal(r.trial, 4);
   assert.match(r.evidence, new RegExp(`on ${before} biceps sets a week`));
   assert.match(r.evidence, /worth trying/);
   const after = C.applyEdits(s.routine, r.options[0].edits, args(s));
-  assert.equal(plannedSetsByMuscle({ sessions: after.sessions }).biceps, before + 2);
+  assert.equal(weeklySets(after, 3).biceps, before + 2);
   const back = C.applyEdits(after, C.undoEdits(s.routine, r.options[0].edits), args(s));
   assert.deepEqual(back.sessions.map((d) => d.exercises), s.routine.sessions.map((d) => d.exercises));
   // Skipping those sessions explains the stall better than the plan does.

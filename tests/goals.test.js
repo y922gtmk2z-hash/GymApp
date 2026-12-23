@@ -7,6 +7,7 @@ import { defaults, validate, migrate } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
 import { buildWeek, estimateSessionSec, exerciseHistory } from '../js/engine.js';
 import { addDays, weekStart } from '../js/util.js';
+import { routineOf } from './helpers.js';
 
 const today = '2026-03-11';
 const wk = weekStart(today);
@@ -68,7 +69,6 @@ test('the plan gets the lift first, twice a week and in heavier sets, inside the
   const after = applyEdits(s.routine, G.goalEdits(s.routine, g, ctx), ctx);
   const on = after.sessions.filter((d) => d.exercises.some((e) => e.exId === benchId));
   assert.equal(on.length, 2);
-  assert.ok(Math.abs(on[0].weekday - on[1].weekday) >= 2);
   for (const d of on) {
     assert.equal(d.exercises[0].exId, benchId);
     assert.deepEqual([d.exercises[0].repMin, d.exercises[0].repMax], [3, 6]);
@@ -77,6 +77,11 @@ test('the plan gets the lift first, twice a week and in heavier sets, inside the
   }
   assert.ok(describe(s.routine, after, name).some((l) => /heavier sets of 3–6/.test(l)));
   assert.deepEqual(G.goalEdits(after, g, ctx), [], 'nothing left to change');
+  // With more workouts there's room to keep them apart.
+  const five = routineOf(5, { goal: 'general' });
+  const far = applyEdits(five, G.goalEdits(five, g, ctx), ctx).sessions.map((d) => d.exercises.some((e) => e.exId === benchId));
+  assert.equal(far.filter(Boolean).length, 2);
+  assert.ok(far.every((x, i) => !x || !far[(i + 1) % 5]), 'never one after the other');
 });
 
 test('test week turns the first session into singles that build to the goal', () => {
@@ -89,7 +94,7 @@ test('test week turns the first session into singles that build to the goal', ()
   assert.equal(it.exId, benchId);
   assert.equal(it.repMax, 1);
   assert.equal(it.restSec, 180);
-  assert.equal(G.applyGoals(plan, [g], { library: LIBRARY, isDone: () => true }).sessions.some((x) => x.test), false);
+  assert.equal(G.applyGoals(plan, [g], { library: LIBRARY, done: p.sessions }).sessions.some((x) => x.test), false);
   assert.equal(G.applyGoals({ ...plan, weekStart: addDays(wk, -7) }, [g], { library: LIBRARY }).sessions.some((x) => x.test), false);
   const ex = LIBRARY.find((e) => e.id === benchId);
   const tries = G.attempts(it.test, 98, ex, 'kg');

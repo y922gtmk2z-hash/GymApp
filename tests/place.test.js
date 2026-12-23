@@ -5,7 +5,7 @@ import { LIBRARY, defaultProfiles } from '../js/data.js';
 import { isAvailable } from '../js/engine.js';
 import { musclesIn, setExercises } from '../js/routine.js';
 import { suggest, HABITS } from '../js/coach.js';
-import { defaults, migrate, validate } from '../js/schema.js';
+import { defaults, migrate, validate, VERSION } from '../js/schema.js';
 import { withSampleData } from '../js/sample.js';
 import { weekStart } from '../js/util.js';
 import { weekOf } from './helpers.js';
@@ -88,5 +88,5 @@ test('a workout done at home teaches the plan nothing and saves cleanly', () => 
 
 test('version 8 leaves older data as it was', () => {
   const v7 = { ...defaults(), version: 7 };
-  assert.deepEqual(migrate(v7), { ...v7, version: 8 });
+  assert.deepEqual(migrate(v7), { ...v7, version: VERSION });
 });

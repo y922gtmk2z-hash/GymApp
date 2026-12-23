@@ -4,38 +4,27 @@ import * as store from '../store.js';
 import * as C from '../coach.js';
 import { setGoal } from '../streak.js';
 import * as T from '../trends.js';
-import { applyDeload } from '../engine.js';
 import { fmtWeight } from '../units.js';
-import { today as todayFn, weekStart, addDays, clone, fmtDate, uid } from '../util.js';
+import { today as todayFn, weekStart, clone, fmtDate, uid } from '../util.js';
 import { exName, icon, planCtx } from './common.js';
-import { rebuildWeek, replanFrom } from './plan.js';
 
 /** Everything the rules need. */
 export const coachArgs = (st, today) => ({ ...planCtx(st), st, today, name: (id) => exName(st, id) });
 
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
-const snapshot = (s) => clone({ routine: s.routine, plans: s.plans, coach: s.coach, game: s.game, liftGoals: s.liftGoals, lastDeloadWeek: s.lastDeloadWeek });
+const snapshot = (s) => clone({ routine: s.routine, coach: s.coach, game: s.game, liftGoals: s.liftGoals, lastDeloadWeek: s.lastDeloadWeek });
 
-/** Change the weekly plan and every week still to come. This week keeps any changes made to it by hand. */
+/** Change the plan. Everything still to come follows, except a workout changed by hand for next time. Returns an undo. */
 export function changePlan(edits, more = () => {}) {
   const before = snapshot(store.get());
-  const wk = weekStart(todayFn());
   store.commit((s) => {
-    if (!edits.length) { more(s); return; }
-    const n = s.routine.sessions.length;
-    s.routine = { ...s.routine, ...C.applyEdits(s.routine, edits, coachArgs(s, todayFn())) };
-    s.builder.days = s.routine.sessions.map((d) => ({ weekday: d.weekday, profileId: d.profileId, minutes: d.minutes, startTime: d.startTime }));
-    if (s.routine.sessions.length !== n && !s.game.custom) s.game.goals = setGoal(s.game.goals, wk, s.routine.sessions.length);
+    if (edits.length) s.routine = C.applyEdits(s.routine, edits, coachArgs(s, todayFn()));
     more(s);
-  }, { silent: true });
-  const p = store.get().plans[wk];
-  if (p && !p.edited && !p.adapted) rebuildWeek(wk, { fresh: true, silent: true });
-  replanFrom(addDays(wk, 7));
-  store.commit(() => {});
+  });
   return () => store.commit((s) => { Object.assign(s, before); });
 }
 
-const effect = (m) => (Math.abs(m) < 2 ? 'Takes about the same time.' : `About ${Math.abs(m)} minutes ${m > 0 ? 'longer' : 'shorter'} a week.`);
+const effect = (m) => (Math.abs(m) < 2 ? 'Takes about the same time.' : `About ${Math.abs(m)} minutes ${m > 0 ? 'longer' : 'shorter'} over all your workouts.`);
 
 /** What a suggestion says and offers. after() runs once it's answered. */
 function body(s, today, after = () => {}) {
@@ -52,9 +41,10 @@ function body(s, today, after = () => {}) {
     const undo = changePlan(o.edits || [], (x) => {
       say(trial ? 'trial' : 'yes')(x);
       if (t) x.coach.trials = [...x.coach.trials, t];
+      if (o.aim) x.game.goals = setGoal(x.game.goals, weekStart(today), o.aim);
       if (o.goal) x.liftGoals = x.liftGoals.map((g) => (g.id === o.goal.id ? { ...g, ...o.goal } : g));
     });
-    toast(trial ? `Trying it for ${trial} weeks. You'll see if it worked.` : 'Your plan is updated', { action: 'Undo', ms: 7000, onAction: undo });
+    toast(trial ? `Trying it for ${trial} weeks. You'll see if it worked.` : o.aim ? `Your weekly goal is ${o.aim}` : 'Your plan is updated', { action: 'Undo', ms: 7000, onAction: undo });
   };
   const [main, ...rest] = s.options;
   return [
@@ -68,7 +58,7 @@ function body(s, today, after = () => {}) {
 
 function makeLighter(wk, more) {
   const before = snapshot(store.get());
-  store.commit((s) => { more(s); s.lastDeloadWeek = wk; if (s.plans[wk] && !s.plans[wk].deload) s.plans[wk] = applyDeload(s.plans[wk]); });
+  store.commit((s) => { more(s); s.lastDeloadWeek = wk; });
   return () => store.commit((s) => { Object.assign(s, before); });
 }
 

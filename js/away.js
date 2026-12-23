@@ -38,16 +38,6 @@ export function endAway(away, date) {
   return (away || []).map((a) => (date >= a.from && date <= a.to ? { ...a, to: addDays(date, -1) } : a)).filter((a) => a.from <= a.to);
 }
 
-/** Sessions on days away are set aside, never missed. Ones no longer covered come back. */
-export function applyAway(plan, away, isDone = () => false) {
-  return { ...plan, sessions: plan.sessions.map((s) => {
-    const off = !isDone(s.id) && isAway(away, s.date);
-    if (off && !s.away && !s.skipped) return { ...s, skipped: true, settled: true, away: true };
-    if (!off && s.away) { const { away: _, settled, ...back } = s; return { ...back, skipped: false }; }
-    return s;
-  }) };
-}
-
 /** A gap in training long enough to have been time away: {from, to}, or null. */
 export function unexplainedGap(workouts, away, today, days = 10) {
   const last = workouts.reduce((a, w) => (w.date <= today && w.date > a ? w.date : a), '');
@@ -67,14 +57,14 @@ export function restExercise(resting, exId, { today, weeks, use }) {
 }
 
 /** Put stand-ins into a plan for exercises being rested. The original is kept beside each one as `was`. */
-export function applyResting(plan, resting, { today, library, profiles, settings = {}, prefs = {} }) {
+export function applyResting(plan, resting, { library, profiles, settings = {}, prefs = {} }) {
   const list = activeResting(resting);
   if (!list.length) return plan;
   const p = clone(plan);
   // The stand-in can't be done there, or already is: a different movement, never one like the one that hurts.
   const other = (exId, profile, free) => { const r = painAlternatives(exId, profile, library, prefs); return r.same ? null : r.list.find(free); };
   for (const s of p.sessions) {
-    if (s.date < today || s.kind === 'cardio' || !s.exercises.some((e) => list.some((r) => r.exId === e.exId))) continue;
+    if (!s.exercises.some((e) => list.some((r) => r.exId === e.exId))) continue;
     const profile = profiles.find((x) => x.id === s.profileId) || profiles[0];
     s.exercises = s.exercises.flatMap((e) => {
       const r = list.find((x) => x.exId === e.exId);

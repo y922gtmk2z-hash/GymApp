@@ -86,10 +86,10 @@ describe('a week from the plan', () => {
       assert.equal(s.profileId, 'home');
     }
   });
-  test('sessions have stable ids and dates, in order', () => {
+  test('sessions have stable ids and no date, in order', () => {
     const plan = weekOf({ n: 4 });
     assert.deepEqual(plan.sessions.map((s) => s.id), [1, 2, 3, 4].map((n) => `s-2026-11-16-day${n}`));
-    assert.deepEqual(plan.sessions.map((s) => s.date), ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19']);
+    assert.ok(plan.sessions.every((s) => s.date === undefined));
     assert.deepEqual(weekOf({ n: 4 }), plan, 'deterministic');
   });
   test('nothing is planned but the plan: no cardio, no steps, no warnings', () => {
@@ -128,17 +128,8 @@ describe('a week from the plan', () => {
   });
 });
 
-describe('re-balance', () => {
-  test('move keeps ids and refuses clashes', () => {
-    const plan = weekOf();
-    const r = E.moveSession(plan, plan.sessions[0].id, '2026-11-20');
-    assert.equal(r.ok, true);
-    assert.equal(r.plan.sessions.find((s) => s.id === plan.sessions[0].id).date, '2026-11-20');
-    const clash = E.moveSession(plan, plan.sessions[0].id, plan.sessions[1].date);
-    assert.equal(clash.ok, false);
-    assert.equal(clash.conflictId, plan.sessions[1].id);
-  });
-  test('alternatives: same muscle, available, same pattern first', () => {
+describe('alternatives', () => {
+  test('same muscle, available, same pattern first', () => {
     const alts = E.suggestAlternatives('bench_bb', home, LIBRARY);
     assert.ok(alts.length > 0);
     assert.ok(alts.every((e) => e.primary === 'chest' && E.isAvailable(e, home)));

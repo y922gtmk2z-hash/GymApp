@@ -5,15 +5,17 @@ import * as G from '../goals.js';
 import { applyEdits, describe } from '../coach.js';
 import { e1rmSeries, epley, isBodyweightOnly, repsSeries } from '../stats.js';
 import { fmtWeight, fromKg, toKg } from '../units.js';
-import { today as todayFn, addDays, fmtDate, weekStart, parseNum, round, uid } from '../util.js';
+import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid } from '../util.js';
 import { exById, exName, icon, library } from './common.js';
 import { changePlan, coachArgs } from './coach.js';
+import { lastDone, upNext } from '../rotation.js';
+import { goalFor } from '../streak.js';
 
 const fmtGoal = (g, v, u) => (g.kind === 'reps' ? `${Math.round(v)} reps` : fmtWeight(v, u));
 export const goalTitle = (st, g) => `${exName(st, g.exId)}: ${fmtGoal(g, g.target, st.settings.units)}`;
 const args = (st, today) => ({ workouts: st.workouts, today, goals: G.activeGoals(st.liftGoals), away: st.away });
 export const goalStatus = (st, g, today) => G.status(g, args(st, today));
-/** Test weeks and lighter weeks come from goals, so every planned week follows a change. */
+/** Test weeks and lighter weeks come from goals, so what's next follows a change. */
 const saveGoals = (fn, edits = []) => changePlan(edits, (s) => { s.liftGoals = fn(s.liftGoals); });
 
 const STATE = {
@@ -225,10 +227,10 @@ export function goalBanner(ctx, { today, wk }) {
   return null;
 }
 
-/** This week if that lift is still to come, else next week. */
+/** This week if there's time to get to that lift, else next week. */
 function testWeekEnd(st, g, wk) {
   const today = todayFn();
-  const p = st.plans[wk];
-  const left = !p?.edited && !p?.adapted && p?.sessions.some((s) => s.date >= today && !s.skipped && s.exercises?.some((e) => e.exId === g.exId) && !st.workouts.some((w) => w.sessionId === s.id));
+  const i = upNext(st.routine, lastDone(st)).findIndex((d) => d.exercises.some((e) => e.exId === g.exId));
+  const left = i >= 0 && (i + 1) * 7 / goalFor(st.game.goals, wk) <= daysBetween(today, addDays(wk, 6)) + 1;
   return addDays(wk, left ? 6 : 13);
 }

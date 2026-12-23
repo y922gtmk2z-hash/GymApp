@@ -1,10 +1,10 @@
-// Deterministic demo data: 12 weeks of training, some cardio and weigh-ins. Pure.
+// Deterministic demo data: 12 weeks of training on Mondays, Wednesdays and Fridays, some cardio and weigh-ins. Pure.
 import { buildWeek } from './engine.js';
 import { fillAll, newDay, templates } from './routine.js';
 import { recomputeAllPRs } from './stats.js';
 import { LIBRARY } from './data.js';
 import { defaultFocus } from './schema.js';
-import { addDays, weekStart, daysBetween, uid } from './util.js';
+import { addDays, dateForWeekday, weekStart, daysBetween, uid } from './util.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -25,20 +25,19 @@ export function withSampleData(base, today) {
   const start = addDays(weekStart(today), -7 * weeks);
   s.user.name = s.user.name || 'Sam';
   s.onboarded = true;
-  s.builder = { supersets: false, weeks: 1, goal: 'general', focus: defaultFocus(), days: [1, 3, 5].map((wd) => ({ weekday: wd, profileId: 'gym', minutes: 60, startTime: '18:00' })) };
+  s.builder = { supersets: false, weeks: 1, goal: 'general', focus: defaultFocus() };
   const ctx = { goal: 'general', focus: s.builder.focus, library: LIBRARY, profiles: s.profiles, settings: s.settings, prefs: s.exercisePrefs };
-  s.routine = { active: true, sessions: fillAll(templates(3)[0].days.map((muscles, i) => newDay([1, 3, 5][i], { muscles })).map((d, i) => ({ ...d, id: `day${i + 1}` })), ctx) };
+  s.routine = { active: true, sessions: fillAll(templates(3)[0].days.map((muscles) => newDay({ muscles })).map((d, i) => ({ ...d, id: `day${i + 1}` })), ctx) };
   s.plans = {};
   s.workouts = [];
   s.metrics = [];
-  let prev = null;
   for (let i = 0; i <= weeks; i++) {
     const wk = addDays(start, 7 * i);
-    const plan = buildWeek({ weekStart: wk, goal: 'general', focus: s.builder.focus, routine: s.routine, library: LIBRARY, previousPlan: prev });
+    const plan = buildWeek({ weekStart: wk, goal: 'general', focus: s.builder.focus, routine: s.routine, library: LIBRARY });
     s.plans[wk] = plan;
-    prev = plan;
-    for (const sess of plan.sessions) {
-      if (sess.date >= today) continue;
+    for (const [k, sess] of plan.sessions.entries()) {
+      sess.date = dateForWeekday(wk, [1, 3, 5][k]);
+      if (sess.date >= today) { delete sess.date; continue; }
       if (rand() < 0.08) continue; // the odd missed session
       const w = { id: uid(), date: sess.date, startedAt: null, endedAt: 1 + i, durationSec: sess.minutes * 60 - Math.round(rand() * 300),
         sessionId: sess.id, place: sess.profileId || null, name: sess.name, note: '', exercises: [], cardio: [], prs: [] };

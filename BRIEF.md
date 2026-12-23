@@ -252,7 +252,7 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **On the day:** a rough day makes the session lighter without setting back the next one. A set far off the plan offers a new weight. "Why?" explains any weight.
 - **Your record:** monthly review, year in review, this time last year, lifetime totals. In Progress, with a dismissible nudge on Home.
 
-## 7e. [R7] Move workouts between days (2026-12-23)
+## 7e. [R7] Move workouts between days (2026-12-23, replaced by 7k)
 - The week is seven fixed days, rest days included. Dropping a workout on a free day moves it; dropping it on another workout swaps the two. Start times stay with the day in a swap.
 - **Home:** a "Next" line under today's workout. It and the row of days open "This week", where moves are for this week only, with Undo and "Every week". Past, away and finished days are locked.
 - **My plan:** the same layout, for every week. Rest days have a button to add a workout.
@@ -277,6 +277,16 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - Home fits one screen: the week strip, today's workout (Start, Edit, Shorten), then single lines for something else, what's next, days this week and the main strength goal.
 - At most one suggestion at a time, as one line that opens the question. The next one waits its turn.
 - "Something else" holds the week's other workouts, quick workout and cardio. The weekly goal, its ring and the muscle map open from the week line.
+
+## 7k. [R13] Workouts take turns (2026-12-23)
+Training days vary each week, so workouts no longer have one.
+- **Home shows whichever workout is next**, with when it (or its muscles) was last trained. A day off changes nothing: you pick up where you left off.
+- Finishing a workout sends it to the back. Doing another one first, from Something else, leaves the rest in order. The order can be dragged in Plan.
+- A change on Home is for the next time only, however far off that is, with "Every time" offered afterwards. A change in Plan is for every time.
+- How often to train is the weekly goal, asked in setup. It drives the streak and the sets per muscle in a week. After four weeks below it, the app offers a lower one.
+- Lighter weeks are still calendar weeks. A strength goal's test comes forward if its week would otherwise run out.
+- **Gone:** weekdays and start times, moving and skipping days, catching up on missed workouts, looking through other weeks, and the calendar export.
+- The first plan is the old one in weekday order. Past weeks and workouts are kept exactly as they were.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

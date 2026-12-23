@@ -7,9 +7,10 @@ import * as E from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
-import { exName, exById, planFor, icon, exIcon, volRow } from './common.js';
+import { exName, exById, icon, exIcon, volRow } from './common.js';
 import { goalProgressCard, goalSheet, goalTitle, newGoal } from './goals.js';
 import { recentWorkouts, renderHistory } from './history.js';
+import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { liftGains, stalledLifts } from '../trends.js';
 
@@ -351,16 +352,15 @@ function consistencyCard(st, today) {
 
 // ---------- Training volume ----------
 
-function summaryCard(st, plan, today, wk) {
+function summaryCard(st, today, wk) {
   const units = st.settings.units;
   const weekW = st.workouts.filter((w) => w.date >= wk && w.date <= addDays(wk, 6));
-  const planned = (plan?.sessions || []).filter((s) => !s.skipped);
-  const done = planned.filter((s) => weekW.some((w) => w.sessionId === s.id)).length + weekW.filter((w) => !w.sessionId).length;
+  const days = new Set(weekW.map((w) => w.date)).size;
   const prs = S.liftsWithPRs(weekW);
   const wt = S.weekOverWeek(st.metrics, 'weightKg', today);
   const delta = (d, f) => (d === null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${f(Math.abs(d))}`);
   const tiles = [
-    h('div.tile', h('div.v', plan ? `${done}/${planned.length}` : String(done)), h('div.l', 'Sessions')),
+    h('div.tile', h('div.v', `${days}/${goalFor(st.game.goals, wk)}`), h('div.l', 'Days trained')),
     h('div.tile', h('div.v', String(prs)), h('div.l', 'Lifts with a record')),
     h('div.tile', h('div.v', delta(wt.delta, (v) => `${round(fromKg(v, units), 1)} ${units}`)), h('div.l', 'Weight vs last week')),
   ];
@@ -368,9 +368,10 @@ function summaryCard(st, plan, today, wk) {
 }
 
 /** Sets per muscle this week. Tap one for its history. */
-function musclesCard(ctx, sets, plan, today, weeks) {
+function musclesCard(ctx, sets, today, weeks) {
+  const st = ctx.state;
   const wk = weekStart(today);
-  const t = plan ? E.weeklyTargets(plan.goal, plan.focus) : null;
+  const t = st.routine?.active ? E.weeklyTargets(st.builder.goal, st.builder.focus) : null;
   const now = (m) => sets[wk]?.[m] || 0;
   const max = Math.max(1, ...MUSCLES.map((m) => Math.max(t?.[m].max || 0, now(m))));
   const tgt = t?.[ui.muscle];
@@ -387,7 +388,7 @@ function musclesCard(ctx, sets, plan, today, weeks) {
 const weekBars = (weeks, thisWk, value, cls = '') => weeks.map((wk) => ({ label: `${Number(wk.slice(8))}/${Number(wk.slice(5, 7))}`, full: wk === thisWk ? 'This week so far' : `Week of ${fmtDate(wk)}`, y: value(wk), cls: `${cls}${wk === thisWk ? ' partial' : ''}` }));
 
 /** Sessions, weight lifted or cardio by week: one chart, one question at a time. */
-function trendCard(ctx, plan, today, weeks) {
+function trendCard(ctx, today, weeks) {
   const st = ctx.state;
   const units = st.settings.units;
   const wk = weekStart(today);
@@ -396,14 +397,14 @@ function trendCard(ctx, plan, today, weeks) {
   if (ui.trend === 'cardio' && !hasCardio) ui.trend = 'sessions';
   const vol = ui.trend === 'volume' ? S.volumeByWeek(st.workouts) : null;
   const by = ui.trend === 'sessions' ? S.sessionsByWeek(st.workouts) : null;
-  const planned = plan ? plan.sessions.filter((s) => !s.skipped).length : null;
-  const chart = ui.trend === 'sessions' ? C.barChart({ bars: weekBars(weeks, wk, (w) => by[w] || 0), target: planned, title: 'Sessions per week' })
+  const goal = goalFor(st.game.goals, wk);
+  const chart = ui.trend === 'sessions' ? C.barChart({ bars: weekBars(weeks, wk, (w) => by[w] || 0), target: goal, title: 'Sessions per week' })
     : ui.trend === 'volume' ? C.barChart({ bars: weekBars(weeks, wk, (w) => fromKg(vol[w] || 0, units)), fmt: (v) => (v >= 1000 ? `${round(v / 1000, 1)}k` : String(Math.round(v))), title: `Weight lifted per week in ${units}` })
       : C.barChart({ bars: weekBars(weeks, wk, (w) => cardio[w] || 0, 'cardio'), title: 'Cardio minutes per week' });
-  const target = ui.trend === 'sessions' ? planned : null;
+  const target = ui.trend === 'sessions' ? goal : null;
   return h('section.card', { 'aria-label': 'Week by week' }, h('h2', 'Week by week'),
     segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'volume', label: `Lifted (${units})` }, ...(hasCardio ? [{ value: 'cardio', label: 'Cardio (min)' }] : [])], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
-    chartBox(chart, { legend: target ? legend([['accent', 'Done'], ['text', `Planned ${target}`]]) : null }),
+    chartBox(chart, { legend: target ? legend([['accent', 'Done'], ['text', `Goal ${target}`]]) : null }),
     rangePicker(ctx));
 }
 
@@ -419,7 +420,6 @@ function renderVolume(stack, ctx) {
   const from = C.rangeStart(ui.range, today, earliest);
   // Weeks from before the first workout would only be empty bars.
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
-  const curPlan = planFor(st, wk) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
-  stack.append(summaryCard(st, planFor(st, wk), today, wk), recentWorkouts(ctx), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today));
+  stack.append(summaryCard(st, today, wk), recentWorkouts(ctx), trendCard(ctx, today, weeks), musclesCard(ctx, sets, today, weeks), consistencyCard(st, today));
 }

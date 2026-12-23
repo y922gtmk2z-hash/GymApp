@@ -5,6 +5,7 @@ import * as E from '../engine.js';
 import * as T from '../timer.js';
 import * as L from '../loading.js';
 import * as R from '../routine.js';
+import { lastDone, openSessions, upNext } from '../rotation.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
@@ -15,7 +16,7 @@ import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } 
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName } from '../data.js';
 import { quickName } from '../quick.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
-import { today as todayFn, addDays, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
+import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
 import { doExport } from './settings.js';
@@ -770,7 +771,7 @@ function changeRest(i, sec, all, message = null) {
   const exId = aw().exercises[i].exId;
   const before = clone({ settings: st.settings, routine: st.routine, plans: st.plans, rests: aw().exercises.map((e) => e.restSec) });
   commitAW((a, s) => {
-    Object.assign(s, R.setRest(s, sec, { today: todayFn(), all, exId: all ? null : exId }));
+    Object.assign(s, R.setRest(s, sec, { all, exId: all ? null : exId }));
     if (editing) return; // a past workout keeps the rests it had
     a.exercises.forEach((e) => { if (all || e.exId === exId) e.restSec = sec; });
     if (s.timer) s.timer = T.retime(s.timer, sec);
@@ -792,7 +793,7 @@ function restTip(st, e, ex) {
   const done = (fn) => { commitAW((a, s) => { s.dismissed.restTip = todayFn(); fn?.(a, s); }, { rerender: true }); };
   return h('div.banner.info', h('span.small', h('b', 'Reps dropping off? '), `Big lifts like this often go better with more than ${e.restSec}s rest.`),
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => done((a, s) => {
-      Object.assign(s, R.setRest(s, 90, { today: todayFn(), type: 'compound' }));
+      Object.assign(s, R.setRest(s, 90, { type: 'compound' }));
       for (const x of a.exercises) if (exById(s, x.exId)?.type === 'compound' && x.restSec < 60) x.restSec = 90;
       if (s.timer) s.timer = T.retime(s.timer, 90);
     }) }, 'Use 90s for big lifts'), h('button.btn.small', { type: 'button', onclick: () => done() }, `Keep ${e.restSec}s`)));
@@ -849,7 +850,7 @@ export function editMuscles() {
   const stash = {};
   const box = h('div');
   const said = h('p.small.muted', { role: 'status' }, 'Tap a muscle to add it or take it out. Sets you\'ve done always stay.');
-  const others = () => { const st = store.get(); const p = findSession(st, aw().sessionId).plan; return (p?.sessions || []).filter((x) => x.id !== aw().sessionId && x.kind === 'lift' && !x.skipped); };
+  const others = () => { const st = store.get(); return openSessions(findSession(st, aw().sessionId).plan, st.workouts).filter((x) => x.id !== aw().sessionId); };
   const begun = (e) => e.sets.some((s) => s.done);
   const change = (want) => {
     const st = store.get();
@@ -1094,9 +1095,13 @@ function prText(p, u) {
   return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps at ${fmtWeight(p.kg, u)}`}`;
 }
 
-/** The week so far, after a workout. */
-function weekLine({ streak, week: w }) {
-  return w.hit ? `Weekly goal met: ${w.days} of ${w.goal} days.${streak > 1 ? ` ${streak} weeks in a row.` : ''}` : `${w.days} of ${w.goal} days this week.`;
+/** The week so far and what's next, after a workout. */
+function weekLine(st) {
+  const { streak, week: w } = streakOf(st, todayFn());
+  const day = st.routine?.active && st.routine.sessions.length > 1 ? upNext(st.routine, lastDone(st))[0] : null;
+  const s = day && openSessions(st.plans[weekStart(todayFn())], st.workouts).find((x) => x.dayId === day.id);
+  const next = day ? ` Next: ${(s || day).name}.` : '';
+  return ( w.hit ? `Weekly goal met: ${w.days} of ${w.goal} days.${streak > 1 ? ` ${streak} weeks in a row.` : ''}` : `${w.days} of ${w.goal} days this week.`) + next;
 }
 
 function summarySheet(w) {
@@ -1107,7 +1112,7 @@ function summarySheet(w) {
   const best = bestPRsByLift(w.prs);
   const since = st.lastExportAt ? st.workouts.filter((x) => (x.endedAt || 0) > new Date(st.lastExportAt).getTime()).length : st.workouts.length;
   sheet('Workout saved', (close) => h('div.stack',
-    h('p.muted', weekLine(streakOf(st, todayFn()))),
+    h('p.muted', weekLine(st)),
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,

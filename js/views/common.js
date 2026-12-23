@@ -9,7 +9,7 @@ import { streakState } from '../streak.js';
 import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
 import { estimateSessionSec } from '../engine.js';
 import { restingIds } from '../away.js';
-import { addDays, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
+import { addDays, daysBetween, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
 
 export const library = (st) => allExercises(st.customExercises);
 export const activities = (st) => allActivities(st.customActivities);
@@ -95,18 +95,7 @@ export const dragGrip = (name, i, n, onStep) => h('button.grip', { type: 'button
   onStep(d);
 } }, icon('grip'));
 
-/** Handle for dragToSlot(). onStep(-1|1) moves it a day with the arrow keys. */
-export const dayGrip = (name, day, onStep) => h('button.grip', { type: 'button', 'aria-label': `Move ${name}, ${day}. Drag, or use the up and down arrow keys`, onkeydown: (ev) => {
-  const d = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
-  if (d) { ev.preventDefault(); onStep(d); }
-} }, icon('grip'));
-
-/** The weekly goal and streak. */
 export const streakOf = (st, today) => streakState({ workouts: st.workouts, goals: st.game.goals, away: st.away, exMuscle: (id) => exById(st, id)?.primary || null, today });
-
-export function planFor(st, wk) {
-  return st.plans[wk] || null;
-}
 
 export function sessionMinutes(s) {
   return Math.round(estimateSessionSec(s) / 60);
@@ -117,24 +106,15 @@ export function workoutForSession(st, sessionId) {
   return st.workouts.find((w) => w.sessionId === sessionId) || null;
 }
 
-/** The week at a glance: a ring per planned session, filled once done. */
-export function weekStrip(st, wk, today, { onDay } = {}) {
-  const plan = planFor(st, wk);
-  return h('div.weekstrip', { role: 'group', 'aria-label': 'This week' },
+/** The days trained this week. */
+export function weekStrip(st, wk, today) {
+  const trained = new Set(st.workouts.map((w) => w.date));
+  return h('div.weekstrip', { role: 'group', 'aria-label': 'Days trained this week' },
     Array.from({ length: 7 }, (_, i) => {
       const date = addDays(wk, i);
-      const sessions = (plan?.sessions || []).filter((s) => s.date === date);
-      const dots = sessions.map((s) => {
-        const done = workoutForSession(st, s.id);
-        return h('span.dot', { class: [s.kind === 'cardio' ? 'cardio' : 'planned', done ? 'done' : '', s.skipped ? 'skipped' : !done && date < today && plan ? 'missed' : ''].join(' ') });
-      });
-      const adhoc = st.workouts.some((w) => w.date === date && !w.sessionId);
-      if (adhoc) dots.push(h('span.dot.done'));
-      const label = `${date === today ? 'Today, ' : ''}${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (workoutForSession(st, s.id) ? ' (done)' : s.away ? ' (away)' : s.skipped ? ' (skipped)' : date < today ? ' (missed)' : '')).join(', ') : adhoc ? 'extra workout' : 'rest'}`;
-      return h(onDay ? 'button.d' : 'div.d', { type: onDay ? 'button' : undefined, role: onDay ? undefined : 'img', class: date === today ? 'today' : date < today ? 'past' : '', 'aria-label': label, onclick: onDay ? () => onDay(date) : undefined },
-        h('span', WEEKDAY_SHORT[i][0]),
-        h('strong', String(Number(date.slice(8)))),
-        h('span.dots', dots));
+      const did = trained.has(date);
+      return h('div.d', { role: 'img', class: date === today ? 'today' : date < today ? 'past' : '', 'aria-label': `${WEEKDAY_SHORT[i]} ${fmtDate(date)}${did ? ': trained' : ''}` },
+        h('span', WEEKDAY_SHORT[i][0]), h('strong', String(Number(date.slice(8)))), h('span.dots', did ? h('span.dot.done') : null));
     }));
 }
 
@@ -166,10 +146,10 @@ export function supersetLabels(exercises) {
   return exercises.map((e) => (e.group ? `${e.group}${(seen[e.group] = (seen[e.group] || 0) + 1)}` : null));
 }
 
-export function dayLabel(date, today) {
-  if (date === today) return 'Today';
-  if (date === addDays(today, 1)) return 'Tomorrow';
-  return fmtDate(date, { weekday: true });
+/** 'today', 'yesterday', '6 days ago', '3 weeks ago'. */
+export function agoText(date, today) {
+  const n = daysBetween(date, today);
+  return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n < 14 ? `${n} days ago` : `${Math.floor(n / 7)} weeks ago`;
 }
 
 export { weekStart, weekday };

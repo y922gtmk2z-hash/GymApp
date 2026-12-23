@@ -9,6 +9,7 @@ import { exName, actName, actIcon, icon, howBtn, exerciseInfo, activityInfo } fr
 import { muscleFilter } from './edit.js';
 import { withSampleData } from '../sample.js';
 import { setRest } from '../routine.js';
+import { openSessions } from '../rotation.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug } from '../util.js';
@@ -114,7 +115,7 @@ function renderSettings(root, ctx) {
   const group = (title, ...kids) => h('section.stack.tight', { 'aria-label': title }, h('h2.group', title), h('div.card', ...kids));
   const toggle = (label, hint, on, fn) => h('label.check.switch', h('span.grow', label, h('span.small.muted.block', hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => quiet((st) => fn(st, e.target.checked)) }));
   const restInput = (type, label) => numInput({ value: s.restDefaults[type] ?? '', decimal: false, label: `Rest for ${label} in seconds`,
-    onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { today: today(), type })); }); } });
+    onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { type })); }); } });
   root.append(h('div.stack.roomy.settings',
     group('You',
       field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) }))),
@@ -142,9 +143,6 @@ function renderSettings(root, ctx) {
         } }, String(p));
         return b;
       })))),
-    group('Plan',
-      field('Calendar alert (minutes before)', numInput({ value: s.alarmMinutes, decimal: false, label: 'Calendar alert, minutes before',
-        onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.alarmMinutes = Math.round(n); }); } }))),
     group('Data on this device',
       h('p.small.muted', 'Example data is 12 weeks of training and check-ins. Both options replace your data, so export a backup first.'),
       h('div.row.nowrap.even',
@@ -233,10 +231,8 @@ function renderProfiles(root, ctx) {
 }
 
 function profileInUse(st, id) {
-  const t = today();
-  if (st.builder.days.some((d) => d.profileId === id)) return true;
   if (st.routine?.sessions.some((d) => d.profileId === id)) return true;
-  return Object.values(st.plans).some((p) => p.sessions.some((s) => s.profileId === id && s.date >= t));
+  return Object.values(st.plans).some((p) => openSessions(p, st.workouts).some((s) => s.profileId === id || s.usual?.profileId === id));
 }
 
 function editProfile(ctx, id) {
