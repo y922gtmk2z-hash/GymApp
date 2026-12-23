@@ -338,6 +338,7 @@ export function buildWeek(args) {
   const library = args.library.filter((e) => !exclude.has(e.id));
   // The user's own plan replaces the generated split, exercises and sets.
   const own = args.routine?.active && args.routine.sessions?.length ? args.routine.sessions.map((d) => sessionFromDay(d, weekStart)) : null;
+  if (!own && !args.days) throw new RangeError('A week needs a routine or training days');
   const days = (own ? own.map((s, i) => ({ ...args.routine.sessions[i], date: s.date, own: s })) : [...args.days])
     .map((d) => ({ ...d, date: d.date || dateForWeekday(weekStart, d.weekday) }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));

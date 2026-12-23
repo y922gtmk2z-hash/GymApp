@@ -1,8 +1,9 @@
 // State schema: defaults, migrations and validation. Pure, Node-testable.
-import { MUSCLES, defaultProfiles } from './data.js';
+import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
+import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 3;
+export const VERSION = 4;
 
 export const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 
@@ -100,6 +101,29 @@ MIGRATIONS[2] = (s) => {
   const n = s.builder?.days?.length;
   return { ...s, version: 3, routine: s.routine ?? null, quick: { ...d.quick, ...(s.quick || {}) },
     game: s.game || { goals: n && n !== 3 ? [{ from: '2000-01-03', n }] : [], custom: false } };
+};
+
+// Version 4: one weekly plan, built from muscles. Whatever was last planned becomes that plan,
+// and 'Full A' or 'Upper B' become names that say what's trained.
+MIGRATIONS[3] = (s) => {
+  const JARGON = /^(Full|Upper|Lower|Push|Pull|Legs)( [A-C])?$|^Day \d$|^New day$/;
+  const primary = (id) => findExercise(id, s.customExercises || [])?.primary;
+  const out = JSON.parse(JSON.stringify({ ...s, version: 4 }));
+  const rename = (d) => {
+    d.muscles = d.muscles || musclesIn(d.exercises);
+    if (JARGON.test(d.name)) d.name = dayName(d.muscles); else d.named = true;
+  };
+  for (const p of Object.values(out.plans || {})) for (const x of p.sessions || []) if (x.kind !== 'cardio' && x.exercises?.length) rename(x);
+  for (const w of out.workouts || []) {
+    if (!JARGON.test(w.name) || !w.exercises?.length) continue;
+    w.name = dayName(MUSCLES.filter((m) => w.exercises.some((e) => primary(e.exId) === m)));
+  }
+  if (!out.routine?.active) {
+    const last = Object.keys(out.plans || {}).sort().reverse().map((k) => out.plans[k]).find((p) => !p.deload && p.sessions?.some((x) => x.kind !== 'cardio'));
+    out.routine = last ? routineFromPlan(last) : null;
+  } else out.routine.sessions.forEach(rename);
+  for (const d of out.routine?.sessions || []) d.tuned = true;
+  return out;
 };
 
 export function migrate(input) {

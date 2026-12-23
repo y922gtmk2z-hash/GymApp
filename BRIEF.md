@@ -225,6 +225,15 @@ state {
 - **Short on time / machine taken:** shorten today's session; swap mid-exercise and keep finished sets.
 - **Backup prompt** in the workout summary after 3 or more workouts without a backup.
 
+## 7b. [R4] Plans by muscle, and a week that adapts (2026-12-23)
+Replaces the split-based auto plan and the separate "My plan" of R3.
+- **Setup:** goal, then days, time and place, then muscles for each day (for example chest & legs, or just chest). Ready-made weeks fill it in; any day can be changed. Exercises are chosen to fit, stay the same each week so weights progress, and can be refreshed, swapped or edited.
+- **Names** say what is trained: "Chest & legs", "Back", "Full body".
+- **Advice, never blocks:** muscles missing from the week, and the same muscle two days running.
+- **Adapting week:** a missed, skipped or shortened workout prompts one suggestion that still covers every muscle: reworked remaining days, or a free day. Time limits hold, back-to-back days for a muscle are avoided, priority muscles go last when room runs out. Quick workouts count.
+- What doesn't fit is named, and goes first next week. The usual plan returns the following Monday.
+- The muscle map on Home shows done, started, to come and missing.
+
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.
 

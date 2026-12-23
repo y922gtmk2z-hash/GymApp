@@ -7,6 +7,33 @@ export const MUSCLE_LABEL = {
   quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', core: 'Core',
 };
 
+export const LEGS = ['quads', 'hamstrings', 'glutes', 'calves'];
+
+/** Muscles as people say them: 'Legs' for most of the leg, 'Arms' for both arm muscles. In reading order. */
+export function muscleGroups(muscles) {
+  const has = new Set(muscles);
+  const legs = LEGS.filter((m) => has.has(m));
+  const out = ['chest', 'back', 'shoulders'].filter((m) => has.has(m)).map((m) => MUSCLE_LABEL[m]);
+  if (has.has('biceps') && has.has('triceps')) out.push('Arms');
+  else for (const m of ['biceps', 'triceps']) if (has.has(m)) out.push(MUSCLE_LABEL[m]);
+  if (legs.length >= 3 || (has.has('quads') && has.has('hamstrings'))) out.push('Legs');
+  else out.push(...legs.map((m) => MUSCLE_LABEL[m]));
+  if (has.has('core')) out.push('Core');
+  return out;
+}
+
+/** Plain name for a training day: 'Chest', 'Chest & legs', 'Upper body', 'Full body'. */
+export function dayName(muscles) {
+  const g = muscleGroups(muscles);
+  if (!g.length) return 'Workout';
+  const has = (...xs) => xs.every((x) => g.includes(x));
+  if (has('Chest', 'Back', 'Shoulders', 'Legs')) return 'Full body';
+  if (has('Chest', 'Back', 'Shoulders') && !g.some((x) => ['Legs', ...LEGS.map((m) => MUSCLE_LABEL[m])].includes(x))) return 'Upper body';
+  if (g.length > 3) return `${g[0]}, ${g[1].toLowerCase()} & more`;
+  const low = g.map((x, i) => (i ? x.toLowerCase() : x));
+  return low.length > 1 ? `${low.slice(0, -1).join(', ')} & ${low[low.length - 1]}` : low[0];
+}
+
 export const STRENGTH_EQUIPMENT = ['barbell', 'rack', 'bench', 'dumbbell', 'cable', 'machine', 'pullup_bar', 'bodyweight', 'kettlebell', 'bands'];
 export const CARDIO_EQUIPMENT = ['treadmill', 'bike', 'rower', 'elliptical', 'stair_machine', 'jump_rope', 'outdoors', 'pool'];
 export const EQUIPMENT = [...STRENGTH_EQUIPMENT, ...CARDIO_EQUIPMENT];

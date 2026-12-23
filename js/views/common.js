@@ -3,7 +3,7 @@ import { h, sheet } from '../ui.js';
 import { iconSvg } from '../icons.js';
 import { exerciseSvg, bodySvg, combinedLevels } from '../bodymap.js';
 import { gameState } from '../game.js';
-import { MUSCLE_LABEL, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
+import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
 import { estimateSessionSec } from '../engine.js';
 import { zone2 } from '../weight.js';
 import { metricSeries } from '../stats.js';
@@ -15,6 +15,10 @@ export const exName = (st, id) => findExercise(id, st.customExercises)?.name || 
 export const actName = (st, id) => findActivity(id, st.customActivities)?.name || id;
 export const exById = (st, id) => findExercise(id, st.customExercises);
 export const profileOf = (st, id) => st.profiles.find((p) => p.id === id) || st.profiles[0];
+
+/** What filling a day needs to know about this person. */
+export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets, finisher: !!(st.weightGoal?.active && st.weightGoal.finishers),
+  library: library(st), profiles: st.profiles, settings: st.settings, prefs: st.exercisePrefs });
 
 // ---------- Pictures ----------
 
@@ -28,7 +32,7 @@ export const sessionLevels = (st, s) => combinedLevels(sessionExercises(st, s));
 
 /** 'Chest, back and quads' for a session. */
 export function muscleText(muscles, max = 4) {
-  const names = [...new Set(muscles)].map((m) => MUSCLE_LABEL[m].toLowerCase());
+  const names = muscleGroups(muscles).map((x) => x.toLowerCase());
   if (!names.length) return '';
   const shown = names.slice(0, max);
   const rest = names.length - shown.length;
@@ -84,11 +88,11 @@ export function weekStrip(st, wk, today, { onDay } = {}) {
       const sessions = (plan?.sessions || []).filter((s) => s.date === date);
       const dots = sessions.map((s) => {
         const done = workoutForSession(st, s.id);
-        return h('span.dot', { class: [s.kind === 'cardio' ? 'cardio' : 'planned', done ? 'done' : '', s.skipped ? 'skipped' : ''].join(' ') });
+        return h('span.dot', { class: [s.kind === 'cardio' ? 'cardio' : 'planned', done ? 'done' : '', s.skipped ? 'skipped' : !done && date < today && plan ? 'missed' : ''].join(' ') });
       });
       const adhoc = st.workouts.some((w) => w.date === date && !w.sessionId);
       if (adhoc) dots.push(h('span.dot.done'));
-      const label = `${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (s.skipped ? ' (skipped)' : '')).join(', ') : 'rest'}`;
+      const label = `${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (workoutForSession(st, s.id) ? ' (done)' : s.skipped ? ' (skipped)' : date < today ? ' (missed)' : '')).join(', ') : 'rest'}`;
       return h(onDay ? 'button.d' : 'div.d', { role: 'listitem', class: date === today ? 'today' : '', 'aria-label': label, onclick: onDay ? () => onDay(date) : undefined, style: onDay ? { border: 0 } : undefined },
         h('span', WEEKDAY_SHORT[i][0]),
         h('strong', String(Number(date.slice(8)))),

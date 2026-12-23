@@ -229,3 +229,186 @@ test('migrates a version 2 document to version 3 and keeps the training-day coun
   s.routine = { active: true, sessions: [{ id: 'x' }] };
   assert.equal(validate(s).length, 1);
 });
+
+// ---------- Plans from muscles ----------
+
+const A = await import('../js/adapt.js');
+const { dayName, LEGS } = await import('../js/data.js');
+const ctx = { goal: 'muscle', focus: {}, supersets: false, library: LIBRARY, profiles: st.profiles, settings: st.settings, prefs: st.exercisePrefs };
+const plan = (days, o = {}) => ({ routine: { active: true, sessions: R.fillAll(days.map(([wd, muscles, m = 60, profileId = 'gym']) => R.newDay(wd, { muscles, minutes: m, profileId })), { ...ctx, ...o }) } });
+const week = (r, o = {}) => E.buildWeek({ ...ctx, weekStart: WK, routine: r.routine, ...o });
+const did = (s, o = {}) => ({ id: 'w' + s.id + (o.date || ''), date: o.date || s.date, sessionId: 'sessionId' in o ? o.sessionId : s.id,
+  exercises: s.exercises.slice(0, o.n ?? 99).map((e) => ({ exId: e.exId, sets: Array.from({ length: e.sets }, () => ({ kg: 20, reps: 8, done: true, warmup: false })) })) });
+const propose = (p, workouts, today, o = {}) => A.propose({ ...ctx, plan: p, workouts, today, exMuscle: muscleOf, ...o });
+const has = (s, m) => s.exercises.some((e) => e.muscle === m);
+
+test('days are named after their muscles', () => {
+  assert.equal(dayName(['chest']), 'Chest');
+  assert.equal(dayName([...LEGS, 'chest']), 'Chest & legs');
+  assert.equal(dayName(['shoulders', 'triceps', 'biceps']), 'Shoulders & arms');
+  assert.equal(dayName(['chest', 'back', 'shoulders', 'biceps', 'triceps']), 'Upper body');
+  assert.equal(dayName(MUSCLES), 'Full body');
+});
+
+test('every ready-made week fills every day, in time, with the right muscles and equipment', () => {
+  for (let n = 1; n <= 7; n++) for (const t of R.templates(n)) for (const min of [30, 45, 60, 90]) for (const prof of ['gym', 'home']) for (const finisher of [false, true]) {
+    assert.equal(t.days.length, n);
+    assert.equal(new Set(t.days.flat()).size, MUSCLES.length, `${n} ${t.id} covers everything`);
+    const { routine } = plan(t.days.map((m, i) => [i + 1, m, min, prof]), { finisher });
+    for (const d of routine.sessions) {
+      const tag = `${n} ${t.id} ${min} ${prof} ${d.name}`;
+      assert.ok(d.exercises.length, tag);
+      assert.ok(E.estimateSessionSec(d) <= (min - (finisher ? 10 : 0)) * 60, tag);
+      for (const e of d.exercises) {
+        assert.ok(d.muscles.includes(e.muscle), tag);
+        assert.ok(E.isAvailable(ex(e.exId), st.profiles.find((p) => p.id === prof)), tag);
+        assert.ok(d.exercises.filter((x) => x.muscle === e.muscle).reduce((a, x) => a + x.sets, 0) <= 12, tag);
+      }
+    }
+    assert.deepEqual(R.routineErrors(routine), []);
+  }
+});
+
+test('changing one day leaves the others alone; hand-picked exercises survive', () => {
+  const { routine } = plan([[1, ['chest', ...LEGS]], [3, ['chest']], [5, ['back']]]);
+  const [mon, wed, fri] = routine.sessions;
+  const back = R.setMuscles(wed, ['back'], [mon, fri], ctx);
+  assert.equal(back.name, 'Back');
+  assert.ok(back.exercises.length && back.exercises.every((e) => e.muscle === 'back'));
+  const tuned = R.setExercises(wed, R.list.patch(wed.exercises, 0, { sets: 6 }));
+  const more = R.setMuscles(tuned, ['chest', 'biceps'], [mon, fri], ctx);
+  assert.equal(more.exercises.find((e) => e.exId === wed.exercises[0].exId).sets, 6);
+  assert.ok(has(more, 'biceps'));
+  assert.equal(R.setExercises(wed, R.list.add(wed.exercises, ex('curl_bb'), 'muscle')).name, 'Chest & biceps');
+  assert.equal(R.setMuscles({ ...wed, named: true, name: 'Big day' }, ['back'], [], ctx).name, 'Big day');
+});
+
+test('balance advice names gaps and back-to-back days', () => {
+  const notes = R.balance([{ weekday: 1, muscles: ['chest'] }, { weekday: 2, muscles: ['chest'] }]).join(' ');
+  assert.match(notes, /back/); assert.match(notes, /Chest two days in a row \(Mon and Tue\)/);
+  assert.deepEqual(R.balance([{ weekday: 1, muscles: MUSCLES }, { weekday: 4, muscles: MUSCLES }]), []);
+});
+
+test('a new goal changes rep ranges except those set by hand', () => {
+  const { routine } = plan([[1, ['chest']]]);
+  routine.sessions[0].exercises[0].repMin = 7;
+  const r = R.retarget(routine, 'muscle', 'strength', st.settings).sessions[0].exercises;
+  assert.equal(r[0].repMin, 7);
+  assert.deepEqual([r[1].repMin, r[1].repMax], [3, 6]);
+});
+
+// ---------- A week that changes ----------
+
+const three = () => week(plan([[1, ['chest', ...LEGS]], [3, ['back', 'biceps']], [5, ['shoulders', 'triceps']]]));
+
+test('nothing is suggested while the week is on track, or in a deload', () => {
+  const p = three();
+  assert.equal(propose(p, [], WK), null);
+  assert.equal(propose(p, [did(p.sessions[0])], addDays(WK, 1)), null);
+  assert.equal(propose(E.applyDeload(p), [], addDays(WK, 3)), null);
+});
+
+test('missing Monday still covers every muscle, within the time, and asks only once', () => {
+  const p = three();
+  const s = propose(p, [], addDays(WK, 1));
+  assert.deepEqual(s.lost, []);
+  assert.ok(s.atRisk.includes('chest') && s.changes.length);
+  const next = A.applyProposal(p, s);
+  const left = next.sessions.filter((x) => !x.skipped);
+  for (const m of MUSCLES.filter((x) => x !== 'core')) assert.ok(left.some((x) => has(x, m)), m);
+  for (const x of left) assert.ok(E.estimateSessionSec(x) <= x.minutes * 60, x.name);
+  assert.equal(propose(next, [], addDays(WK, 1)), null);
+  assert.equal(propose(A.leaveWeek(p, s), [], addDays(WK, 1)), null);
+  // Missing the changed Wednesday too starts again from what's left.
+  assert.ok(propose(next, [], addDays(WK, 3)));
+  // The usual plan is untouched.
+  assert.equal(p.sessions[1].name, 'Back & biceps');
+});
+
+test('a missed day can move to a free day, never one that is taken or already trained', () => {
+  const p = three();
+  const s = propose(p, [], addDays(WK, 1));
+  assert.ok(s.days.includes(addDays(WK, 1)) && !s.days.includes(addDays(WK, 2)) && !s.days.includes(addDays(WK, 4)));
+  const moved = A.moveMissed(p, s.moveId, s.days[0]);
+  assert.equal(propose(moved, [], addDays(WK, 1)), null);
+  assert.ok(propose(moved, [], addDays(WK, 2)), 'missing it again asks again');
+});
+
+test('a workout cut short hands on the rest; swapped exercises still count', () => {
+  const p = three();
+  const s = propose(p, [did(p.sessions[0], { n: 3 })], addDays(WK, 1));
+  assert.equal(s.missed.length, 0);
+  assert.ok(s.short[0].muscles.length && s.changes.length);
+  const swapped = did(p.sessions[1]);
+  swapped.exercises.forEach((e) => { if (muscleOf(e.exId) === 'back') e.exId = 'lat_pulldown'; });
+  assert.equal(propose(p, [did(p.sessions[0]), swapped], addDays(WK, 3)), null);
+});
+
+test('quick workouts count: they cover missed work, or free up a later day', () => {
+  const p = week(plan([[1, ['chest']], [3, ['back']], [5, LEGS]]));
+  assert.equal(propose(p, [did(p.sessions[0], { date: addDays(WK, 1), sessionId: null })], addDays(WK, 1)), null);
+  const s = propose(p, [did(p.sessions[0]), { ...did(p.sessions[1], { date: addDays(WK, 1), sessionId: null }) }], addDays(WK, 2));
+  assert.deepEqual(s.eased, ['back']);
+  assert.ok(s.changes.length && !has(s.changes[0].session, 'back') && s.changes[0].session.exercises.length);
+});
+
+test('priority muscles are the last to go when room runs out', () => {
+  const r = plan([[1, ['calves', 'biceps']], [2, ['chest', 'back']], [3, [...LEGS]], [5, ['shoulders', 'triceps', 'core'], 30]]);
+  const p = week(r);
+  const lost = (focus) => propose(p, [], addDays(WK, 4), { focus }).lost;
+  assert.ok(lost({}).includes('biceps'));
+  assert.ok(!lost({ biceps: 'priority' }).includes('biceps'));
+});
+
+test('no plan in the week ever breaks: any split, any missed days', () => {
+  for (let n = 1; n <= 7; n++) for (const t of R.templates(n)) for (const min of [30, 60]) {
+    const p = week(plan(t.days.map((m, i) => [n > 4 ? i + 1 : i * 2 % 7 + 1, m, min])));
+    for (let d = 0; d < 7; d++) for (const mask of [0, 1, 2, 5]) {
+      const today = addDays(WK, d);
+      const s = propose(p, p.sessions.filter((x, i) => x.date < today && (mask >> i) & 1).map((x) => did(x)), today);
+      if (!s) continue;
+      const next = A.applyProposal(p, s);
+      for (const c of s.changes) {
+        assert.ok(c.session.exercises.length && c.session.exercises.every((e) => e.sets >= 2), `${t.id} ${d} ${mask}`);
+        assert.ok(E.estimateSessionSec(c.session) <= min * 60);
+        assert.ok(c.date >= today);
+        assert.equal(new Set(c.session.exercises.map((e) => e.exId)).size, c.session.exercises.length);
+      }
+      assert.ok(s.lost.length <= s.atRisk.length, `${t.id}: never leaves more uncovered`);
+      assert.equal(propose(next, p.sessions.filter((x, i) => x.date < today && (mask >> i) & 1).map((x) => did(x)), today), null, `${t.id} ${d} ${mask} asks once`);
+    }
+  }
+});
+
+test('muscle status and what last week left out', () => {
+  const p = three();
+  const s = A.muscleStatus({ plan: p, workouts: [did(p.sessions[1])], today: addDays(WK, 3), exMuscle: muscleOf });
+  assert.deepEqual(s.done, ['back', 'biceps']);
+  assert.deepEqual(s.coming, ['shoulders', 'triceps']);
+  assert.ok(s.risk.includes('chest'));
+  assert.deepEqual(A.untrained(p, [did(p.sessions[0]), did(p.sessions[1])], muscleOf), ['shoulders', 'triceps']);
+  assert.deepEqual(A.untrained(p, [], muscleOf), [], 'a week off is a week off');
+  const n = A.bringForward(p, ['triceps']);
+  assert.equal(n.sessions[2].exercises[0].muscle, 'triceps');
+});
+
+test('missed cardio can move', () => {
+  const p = { ...three(), sessions: [{ id: 'c1', kind: 'cardio', date: WK, exercises: [], cardio: [{ minutes: 30 }] }] };
+  assert.equal(A.missedCardio({ plan: p, workouts: [], today: addDays(WK, 5) }).days.length, 2);
+  assert.equal(A.missedCardio({ plan: p, workouts: [], today: WK }), null);
+});
+
+test('migrates version 3: the last plan carries over with plain names, exercises untouched', () => {
+  const v3 = defaults();
+  v3.version = 3;
+  const old = E.buildWeek(args({ days: [1, 2, 4, 5].map((weekday) => ({ weekday, profileId: 'gym', minutes: 60, startTime: '18:00' })) }));
+  v3.plans[WK] = old;
+  v3.workouts.push({ id: 'w', date: WK, name: 'Upper A', sessionId: old.sessions[0].id, exercises: [{ exId: 'bench_bb', sets: [] }, { exId: 'row_bb', sets: [] }] }, { id: 'w2', date: WK, name: 'Garage session', exercises: [] });
+  const s = migrate(JSON.parse(JSON.stringify(v3)));
+  assert.deepEqual(validate(s), []);
+  assert.deepEqual(s.routine.sessions.map((d) => d.exercises), old.sessions.map((x) => x.exercises));
+  assert.equal(s.routine.sessions[0].name, 'Upper body');
+  assert.match(s.plans[WK].sessions[1].name, /Legs/);
+  assert.deepEqual(s.workouts.map((w) => w.name), ['Chest & back', 'Garage session']);
+  assert.equal(s.plans[WK].sessions[0].id, old.sessions[0].id);
+});

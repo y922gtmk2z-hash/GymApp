@@ -1,4 +1,4 @@
-// Plan tab: builder, week calendar, session editing, volume bars, calendar export.
+// Plan tab: the week, session editing, goals, volume bars, calendar export. Setting up the plan itself is in setup.js.
 import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar } from '../ui.js';
 import * as E from '../engine.js';
 import * as W from '../weight.js';
@@ -6,15 +6,17 @@ import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { buildCalendar, planEvents } from '../ics.js';
 import { saveFile } from '../share.js';
 import { metricSeries, recentAverage } from '../stats.js';
-import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, weekday, WEEKDAY_SHORT, parseNum, uid, dateForWeekday, clone } from '../util.js';
+import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHORT, parseNum, uid, clone } from '../util.js';
 import { fmtWeight, toKg, fromKg, fmtBodyWeight } from '../units.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
-import { setGoal } from '../game.js';
+import * as A from '../adapt.js';
 import { exerciseListEditor } from './edit.js';
+import { editPlan, setupWizard } from './setup.js';
+import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
 import {
   library, activities, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
-  dayLabel, zone2For, workoutForSession, icon, actIcon, bodyFig, sessionLevels, muscleText,
+  dayLabel, zone2For, workoutForSession, icon, actIcon, bodyFig, sessionLevels, muscleText, planCtx,
 } from './common.js';
 
 let viewWeek = null;
@@ -26,6 +28,7 @@ export function render(root, ctx) {
   if (p0 && /^\d{4}-\d{2}-\d{2}$/.test(p0)) viewWeek = weekStart(p0);
   if (!viewWeek) viewWeek = weekStart(today);
   const wk = viewWeek;
+  ensureWeek(wk);
   const plan = planFor(st, wk);
   ctx.setTitle('Plan');
   ctx.setActions(plan ? h('button.btn.small', { type: 'button', onclick: () => exportSheet(wk) }, 'Export') : null);
@@ -36,26 +39,26 @@ export function render(root, ctx) {
       h('div.small.muted', `${fmtDate(wk)} – ${fmtDate(addDays(wk, 6))}`)),
     h('button.btn.icon', { type: 'button', 'aria-label': 'Next week', onclick: () => { viewWeek = addDays(wk, 7); ctx.rerender(); } }, '›')));
 
-  const own = !!st.routine?.active;
   if (!plan) {
-    const prev = st.plans[addDays(wk, -7)];
-    root.append(h('div.card', empty('No plan for this week', own ? 'Your own plan is ready to use.' : 'Get a plan built for you, or make your own.',
-      h('div.stack', { style: { width: '100%' } },
-        own || prev ? h('button.btn.primary.block', { type: 'button', onclick: () => { rebuildWeek(wk); toast(own ? 'Week planned from your plan' : 'Plan built from last week\'s settings'); } }, own ? 'Use my plan' : 'Same as last week')
-          : h('button.btn.primary.block', { type: 'button', onclick: () => openBuilder(wk) }, 'Build it for me'),
-        h('button.btn.block', { type: 'button', onclick: () => openRoutine(wk) }, own ? 'Edit my plan' : 'Make my own plan'),
-        !own && prev ? h('button.btn.block', { type: 'button', onclick: () => openBuilder(wk) }, 'Change settings first') : null))));
+    root.append(h('div.card', st.routine?.active
+      ? empty('Nothing planned that week', 'Your plan starts from this week.')
+      : empty('No plan yet', 'Choose your days and what to train on each. The exercises are filled in for you.',
+        h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan'))));
     return;
   }
   const stack = h('div.stack');
   root.append(stack);
+  if (wk === weekStart(today)) { const c = catchUpCard(); if (c) stack.append(c); }
   stack.append(h('div.card',
-    h('div.row.between.nowrap', h('div', h('h3', own ? 'My plan' : 'Auto plan'), h('div.small.muted', own ? 'Repeats every week. Weights still progress.' : 'Built for you from your goals.')),
+    h('div.row.between.nowrap', h('div', h('h3', 'My plan'), h('div.small.muted', 'Repeats every week. Weights still progress.')),
       h('div.row.nowrap', h('span.badge.accent', goalLabel(plan.goal)), plan.deload ? h('span.badge.warn', 'Deload') : null)),
     plan.stepTarget ? h('div.small.muted', `Daily steps target: ${plan.stepTarget.toLocaleString('en-GB')}`) : null,
     h('div.row.nowrap',
-      h('button.btn.small.grow' + (own ? '.primary' : ''), { type: 'button', onclick: () => openRoutine(wk) }, icon('edit'), own ? 'Edit my plan' : 'Customise plan'),
-      h('button.btn.small.grow', { type: 'button', onclick: () => openBuilder(wk) }, own ? 'Goals and weeks' : 'Goals and days'))));
+      h('button.btn.small.grow.primary', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
+      h('button.btn.small.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, 'Goals'))));
+  if (plan.adapted && wk === weekStart(today)) stack.append(h('div.banner.info', h('span.small', 'Changed for this week only. Next week is back to your usual plan.'),
+    h('button.btn.small', { type: 'button', onclick: () => { store.commit((s) => { for (const x of s.plans[wk].sessions) if (x.date < today && !workoutForSession(s, x.id)) x.settled = true; s.plans[wk].adapted = false; }, { silent: true }); rebuildWeek(wk); toast('Back to your usual week'); } }, 'Undo changes')));
+  if (plan.first?.length) stack.append(h('p.small.muted', `${muscleText(plan.first)} ${plan.first.length > 1 ? 'come' : 'comes'} first this week, after missing out last week.`));
 
   const bc = blockCard(st, wk, today, ctx);
   if (bc) stack.append(bc);
@@ -82,12 +85,16 @@ function sessionCard(st, plan, s, today, ctx) {
     h('div.grow', h('div.small.muted', dayLabel(s.date, today) + (s.startTime ? ` · ${s.startTime}` : '')),
       h('h3', s.name, ' ', h('span.badge', profileOf(st, s.profileId).name))),
     h('div.small.muted.num', { title: 'Estimated / available minutes' }, s.kind === 'cardio' ? `${s.minutes} min` : `${est}/${s.minutes} min`));
+  const missed = !done && !s.skipped && s.date < today;
+  const covered = s.skipped && s.settled && plan.adapted;
   const actions = h('div.row',
+    missed ? h('span.badge.warn', 'Missed') : null,
+    covered ? h('span.small.muted', 'Covered on other days') : null,
     done ? h('span.badge.good', 'Done') : null,
-    !done ? h('button.btn.small', { type: 'button', onclick: () => openEditor(plan.weekStart, s.id) }, icon('edit'), 'Edit') : null,
-    !done ? h('button.btn.small', { type: 'button', onclick: () => openMove(plan.weekStart, s.id) }, 'Move') : null,
-    !done ? (s.skipped
-      ? h('button.btn.small', { type: 'button', onclick: () => updatePlan(plan.weekStart, (p) => E.unskipSession(p, s.id)) }, 'Unskip')
+    !done && !s.skipped ? h('button.btn.small', { type: 'button', onclick: () => openEditor(plan.weekStart, s.id) }, icon('edit'), 'Edit') : null,
+    !done && !s.skipped ? h('button.btn.small', { type: 'button', onclick: () => openMove(plan.weekStart, s.id) }, 'Move') : null,
+    !done && !covered && !missed ? (s.skipped
+      ? h('button.btn.small', { type: 'button', onclick: () => updatePlan(plan.weekStart, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === s.id ? { ...x, skipped: false, settled: false } : x)) })) }, 'Unskip')
       : h('button.btn.small', { type: 'button', onclick: () => doSkip(plan.weekStart, s.id) }, 'Skip')) : null,
     !done && !s.skipped && s.date <= today && ctx.startWorkout ? h('button.btn.small.primary', { type: 'button', onclick: () => ctx.startWorkout(s.id) }, 'Start') : null);
   const lines = open ? h('div.stack.tight.small', sessionLines(st, s),
@@ -97,7 +104,6 @@ function sessionCard(st, plan, s, today, ctx) {
 }
 
 function volumeCard(st, plan) {
-  const own = !!plan.own;
   const targets = E.weeklyTargets(plan.goal, plan.focus);
   const planned = E.plannedSetsByMuscle(plan);
   const rows = MUSCLES.map((m) => {
@@ -112,20 +118,7 @@ function volumeCard(st, plan) {
     const c = E.plannedCardioMinutes(plan);
     card.append(h('div.hr'), h('div.vol-row', h('span', 'Cardio'), bar(c, Math.max(c, plan.cardioTargetMin), { cls: '.cardio', label: 'Cardio minutes' }), h('span.num.small', `${c}/${plan.cardioTargetMin}`)));
   }
-  if (own) { card.append(h('p.tiny.muted', 'Targets are a guide for your goal. Your plan is yours.')); return card; }
-  const short = MUSCLES.filter((m) => planned[m] < targets[m].min);
-  if (short.length >= 2) {
-    const args = {
-      weekStart: plan.weekStart, goal: plan.goal, focus: plan.focus, profiles: st.profiles, library: library(st), activities: activities(st),
-      settings: st.settings, supersets: !!plan.supersets, prefs: st.exercisePrefs, weightGoal: st.weightGoal?.active ? st.weightGoal : null,
-      days: plan.days.map((d) => ({ weekday: weekday(d.date), profileId: d.profileId, minutes: d.minutes, startTime: d.startTime })),
-    };
-    const opts = plan.days.length >= 2 ? E.whatWouldHelp(args, plan) : [];
-    card.append(h('div.stack.tight',
-      h('p.small.muted', `${short.length} muscles are below target because the sessions are full.${opts.length ? ' What would help:' : ' Set some muscles to Minimal to make room.'}`),
-      opts.map((o) => h('div.row.between.small', h('span', o.label), h('span.badge.good', `+${o.gain} sets`))),
-      opts.length ? h('button.btn.small', { type: 'button', onclick: () => openBuilder(plan.weekStart) }, 'Change plan') : null));
-  }
+  card.append(h('p.tiny.muted', 'Targets are a guide for your goal. Muscles also get work from exercises aimed at others.'));
   return card;
 }
 
@@ -139,10 +132,10 @@ function updatePlan(wk, fn) {
   });
 }
 
-/** Keep sessions that already have a logged workout when a week is rebuilt. */
+/** Keep finished (and in-progress) sessions when a week is rebuilt. */
 export function keepFinished(oldPlan, newPlan, st) {
   if (!oldPlan) return newPlan;
-  const done = oldPlan.sessions.filter((s) => st.workouts.some((w) => w.sessionId === s.id));
+  const done = oldPlan.sessions.filter((s) => st.activeWorkout?.sessionId === s.id || st.workouts.some((w) => w.sessionId === s.id));
   if (!done.length) return newPlan;
   const sessions = newPlan.sessions.filter((s) => !done.some((d) => d.id === s.id || (d.date === s.date && d.kind === s.kind)));
   sessions.push(...done);
@@ -161,13 +154,15 @@ export function rebuildRisk(st, wk) {
 
 function doSkip(wk, id) {
   const st = store.get();
-  const { plan, moved, lost } = E.skipSession(st.plans[wk], id, todayFn());
-  store.commit((s) => { s.plans[wk] = { ...plan, edited: true }; });
-  const m = Object.values(moved).reduce((a, b) => a + b, 0);
-  const l = Object.entries(lost).filter(([, n]) => n > 0);
-  const lostN = l.reduce((a, [, n]) => a + n, 0);
-  const sets = (n) => `${n} set${n === 1 ? '' : 's'}`;
-  toast(['Skipped.', m ? `${sets(m)} moved to later sessions.` : '', lostN ? `${sets(lostN)} didn't fit this week.` : ''].filter(Boolean).join(' '));
+  if (st.plans[wk].sessions.find((x) => x.id === id).kind === 'cardio') {
+    const { plan, moved, lost } = E.skipSession(st.plans[wk], id, todayFn());
+    store.commit((s) => { s.plans[wk] = { ...plan, edited: true }; });
+    toast(['Skipped.', moved.cardio ? 'Its minutes moved to later cardio.' : '', lost.cardio ? `${lost.cardio} min didn't fit this week.` : ''].filter(Boolean).join(' '));
+    return;
+  }
+  updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? { ...x, skipped: true } : x)) }));
+  if (wk === weekStart(todayFn()) && hasCatchUp()) catchUpSheet();
+  else toast('Skipped');
 }
 
 function exportSheet(wk) {
@@ -177,7 +172,7 @@ function exportSheet(wk) {
     h('p.small.muted', `Adds sessions to Apple Calendar with an alert ${st.settings.alarmMinutes} min before. Exporting again updates the same events.`),
     h('button.btn.block', { type: 'button', onclick: () => { close(); exportIcs([wk]); } }, 'This week'),
     ahead.length > 1 ? h('button.btn.primary.block', { type: 'button', onclick: () => { close(); exportIcs(ahead); } }, `Next ${ahead.length} planned weeks`) : null,
-    ahead.length <= 1 ? h('p.tiny.muted', 'Plan more weeks ahead (Goals > Plan ahead) to export several at once.') : null));
+    ahead.length <= 1 ? h('p.tiny.muted', 'Look ahead to later weeks in Plan and you can export them together.') : null));
 }
 
 async function exportIcs(weeks) {
@@ -237,11 +232,10 @@ function openMove(wk, id) {
 
 /** After a move, offer to make the new day permanent. */
 function offerWeekdays(wk, s) {
-  if (s.kind === 'cardio') { toast('Session moved'); return; }
+  if (s.kind === 'cardio' || store.get().plans[wk].adapted) { toast('Session moved'); return; }
   toast('Moved for this week', { action: 'Every week', ms: 7000, onAction: () => {
     store.commit((st) => {
       st.routine = R.saveWeekdays(st.routine, st.plans[wk]);
-      st.plans[wk].own = true;
     }, { silent: true });
     replanFrom(addDays(wk, 7));
     toast('Your plan now uses these days every week');
@@ -249,7 +243,7 @@ function offerWeekdays(wk, s) {
 }
 
 /** Rebuild every already planned week from `from` onwards. */
-function replanFrom(from) {
+export function replanFrom(from) {
   for (const w of Object.keys(store.get().plans).filter((x) => x >= from).sort()) rebuildWeek(w);
 }
 
@@ -273,7 +267,7 @@ function openEditor(wk, id) {
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: c.minutes + 5 })); drawFin(); drawTime(); } }, '+'))));
     body.append(time, exerciseListEditor({
       get: () => find().exercises,
-      set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? { ...x, exercises: xs } : x)) })),
+      set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) })),
       profile: profileOf(st, s0.profileId), goal: st.plans[wk].goal, onDraw: drawTime,
     }), fin, h('div.sheet-foot', h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
     drawFin();
@@ -281,6 +275,7 @@ function openEditor(wk, id) {
   const close = sheet(s0.name, body, { onClose: () => {
     const s = find();
     if (!s || s.kind === 'cardio' || JSON.stringify(s.exercises) === JSON.stringify(JSON.parse(before).exercises)) return;
+    if (s.adapted) { toast('Saved for this week'); return; }
     if (store.get().plans[wk].deload) { toast('Saved for this week. Edit a normal week to change every week.'); return; }
     keepSheet(wk, id);
   } });
@@ -294,7 +289,6 @@ function keepSheet(wk, id) {
     h('button.btn.primary.block.big', { type: 'button', onclick: () => {
       store.commit((st) => {
         st.routine = R.saveSession(st.routine, st.plans[wk], id);
-        st.plans[wk].own = true;
         const day = st.routine.sessions.find((d) => d.id === R.dayIdOf(st.plans[wk].sessions.find((x) => x.id === id)));
         for (const w of Object.keys(st.plans)) {
           if (w <= wk) continue;
@@ -306,103 +300,6 @@ function keepSheet(wk, id) {
       toast('Saved. This is now your plan every week.');
     } }, 'Use every week'),
     h('button.btn.block', { type: 'button', onclick: () => close() }, 'Just this week')));
-}
-
-// ---------- My plan ----------
-
-const planGoal = (st, wk) => st.plans[wk]?.goal || st.builder.goal;
-
-/** Edit the weekly routine: days, order, exercises. Works on a draft; nothing changes until Save. */
-export function openRoutine(wk) {
-  const st0 = store.get();
-  if (st0.routine?.active) { routineEditor(wk, clone(st0.routine)); return; }
-  const plan = st0.plans[wk] || st0.plans[addDays(wk, -7)];
-  sheet('Make your own plan', (close) => {
-    const go = (r) => { close(); routineEditor(wk, r); };
-    const opt = (title, hint, r) => h('button.list-btn', { type: 'button', onclick: () => go(r()) }, h('span', h('div.ex-name', title), h('div.small.muted', hint)), h('span.muted', '›'));
-    return h('div',
-      st0.routine?.sessions.length ? opt('Use my saved plan', `${st0.routine.sessions.length} days, last used before the auto plan`, () => ({ ...clone(st0.routine), active: true })) : null,
-      plan && !plan.deload ? opt('Start from this plan', 'Keep what you have and change what you like', () => R.routineFromPlan(plan)) : null,
-      opt('Start from blank', 'Name your days and pick every exercise', () => ({ active: true, sessions: [R.newDay(1, { name: 'Day 1', profileId: st0.builder.days[0]?.profileId || st0.profiles[0].id })] })));
-  });
-}
-
-function routineEditor(wk, r) {
-  const start = JSON.stringify(r);
-  let openId = r.sessions.length === 1 ? r.sessions[0].id : null;
-  let saved = false;
-  const body = h('div.stack');
-  const errors = h('div.stack.tight', { role: 'alert' });
-  const goal = planGoal(store.get(), wk);
-  const est = (d) => Math.round(E.estimateSessionSec({ kind: 'lift', exercises: d.exercises }) / 60);
-
-  const draw = () => {
-    const st = store.get();
-    r.sessions.sort((a, b) => a.weekday - b.weekday);
-    const free = R.freeWeekdays(r);
-    const add = (src) => { const d = R.newDay(free[0], src ? { ...src, name: `${src.name} copy` } : { name: `Day ${r.sessions.length + 1}`, profileId: r.sessions[0]?.profileId || st.profiles[0].id, minutes: r.sessions[0]?.minutes || 60 }); r.sessions.push(d); openId = d.id; draw(); };
-    body.replaceChildren(
-      h('p.small.muted', 'This repeats every week. The app still suggests your weights and reps.'),
-      ...r.sessions.map((d) => dayEditor(d, st, free, add)),
-      free.length ? h('button.btn.block', { type: 'button', onclick: () => add(null) }, '+ Add a day') : null,
-      errors,
-      h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: save }, 'Save my plan')),
-      st.routine?.active ? h('button.link-btn', { type: 'button', onclick: toAuto }, 'Go back to the auto plan') : '');
-  };
-
-  function dayEditor(d, st, free, add) {
-    const open = d.id === openId;
-    const sub = h('div.small.muted');
-    const setSub = () => { sub.textContent = d.exercises.length ? `${WEEKDAY_SHORT[d.weekday - 1]} · ${d.exercises.length} exercise${d.exercises.length > 1 ? 's' : ''} · about ${est(d)} min` : `${WEEKDAY_SHORT[d.weekday - 1]} · no exercises yet`; };
-    const fig = h('span');
-    const setFig = () => fig.replaceChildren(bodyFig(sessionLevels(st, d), '.small-fig'));
-    const title = h('div.ex-name', d.name);
-    setSub(); setFig();
-    return h('section.card.flat', { 'aria-label': d.name },
-      h('button.edit-main', { type: 'button', 'aria-expanded': String(open), onclick: () => { openId = open ? null : d.id; draw(); } }, fig, h('span.grow', title, sub), h('span.muted', open ? '▴' : '▾')),
-      open ? h('div.stack',
-        field('Name', h('input', { type: 'text', value: d.name, maxlength: '40', oninput: (e) => { d.name = e.target.value.trim() || 'Workout'; title.textContent = d.name; } })),
-        h('div.field', h('label', 'Day'), dayChips([d.weekday], (w) => { d.weekday = w; draw(); }, [1, 2, 3, 4, 5, 6, 7].filter((w) => w !== d.weekday && !free.includes(w)))),
-        h('div.grid2',
-          field('Where', h('select', { onchange: (e) => { d.profileId = e.target.value; draw(); } }, st.profiles.map((p) => h('option', { value: p.id, selected: p.id === d.profileId }, p.name)))),
-          field('Start time', h('input', { type: 'time', value: d.startTime, onchange: (e) => { d.startTime = e.target.value || d.startTime; } }))),
-        h('div.field', h('label', 'Time available'), segmented({ small: true, label: 'Time available', value: d.minutes, options: MINUTES.map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => { d.minutes = v; } })),
-        h('div.field', h('label', 'Exercises'), exerciseListEditor({ get: () => d.exercises, set: (xs) => { d.exercises = xs; }, profile: profileOf(st, d.profileId), goal, onDraw: () => { setSub(); setFig(); } })),
-        h('div.row',
-          free.length && d.exercises.length ? h('button.btn.small', { type: 'button', onclick: () => add(d) }, 'Copy day') : null,
-          r.sessions.length > 1 ? h('button.btn.small.danger', { type: 'button', onclick: () => { r.sessions = r.sessions.filter((x) => x !== d); openId = null; draw(); toast(`${d.name} removed`, { action: 'Undo', onAction: () => { if (R.freeWeekdays(r).includes(d.weekday)) { r.sessions.push(d); draw(); } } }); } }, 'Remove day') : null)) : null);
-  }
-
-  function save() {
-    const errs = R.routineErrors(r);
-    errors.replaceChildren(...errs.map((m) => h('div.banner.warn', h('span.small', m))));
-    if (errs.length) { errors.scrollIntoView({ block: 'center' }); return; }
-    saved = true;
-    const thisWk = weekStart(todayFn());
-    store.commit((s) => {
-      s.routine = { active: true, sessions: r.sessions };
-      if (!s.game.custom) s.game.goals = setGoal(s.game.goals, thisWk, r.sessions.length);
-    }, { silent: true });
-    if (wk >= thisWk) rebuildWeek(wk);
-    replanFrom(thisWk);
-    close();
-    toast('Your plan is saved');
-  }
-
-  async function toAuto() {
-    if (!(await confirmSheet('Go back to the auto plan?', 'The app will build your weeks again. Your own plan is kept, so you can switch back any time.', { ok: 'Use auto plan' }))) return;
-    saved = true;
-    store.commit((s) => { s.routine.active = false; }, { silent: true });
-    replanFrom(weekStart(todayFn()));
-    close();
-    toast('Auto plan is on');
-  }
-
-  draw();
-  const close = sheet('My plan', body, { onClose: () => {
-    if (saved || JSON.stringify(r) === start) return;
-    toast('Plan changes not saved', { action: 'Keep editing', ms: 8000, onAction: () => routineEditor(wk, r) });
-  } });
 }
 
 function cardioEditor(st, wk, s, draw) {
@@ -424,38 +321,55 @@ function cardioEditor(st, wk, s, draw) {
 
 // ---------- Rebuild helpers ----------
 
-/** Rebuild a week from the saved builder settings, keeping choices from the existing plan. */
-export function rebuildWeek(wk, { deload } = {}) {
+/**
+ * Rebuild a week from the user's plan, keeping finished sessions and what's been skipped or settled.
+ * fresh: the plan itself just changed, so days already gone don't count as missed.
+ */
+export function rebuildWeek(wk, { fresh = false, silent = false } = {}) {
   const st = store.get();
+  const today = todayFn();
   const existing = st.plans[wk];
   const plan = E.buildWeek({
-    weekStart: wk, goal: st.builder.goal, focus: st.builder.focus, days: st.builder.days, profiles: st.profiles,
-    library: library(st), activities: activities(st), settings: st.settings, supersets: !!st.builder.supersets, prefs: st.exercisePrefs,
-    previousPlan: existing || st.plans[addDays(wk, -7)] || null, routine: st.routine,
-    deload: deload ?? (!!existing?.deload || st.lastDeloadWeek === wk),
-    weightGoal: st.weightGoal?.active ? st.weightGoal : null,
+    ...planCtx(st), weekStart: wk, activities: activities(st), routine: st.routine, previousPlan: existing || null,
+    deload: !!existing?.deload || st.lastDeloadWeek === wk, weightGoal: st.weightGoal?.active ? st.weightGoal : null,
   });
-  for (const s of plan.sessions) if (st.routine?.active && existing?.sessions.find((x) => x.id === s.id)?.skipped) s.skipped = true;
+  if (fresh) plan.sessions = plan.sessions.filter((s) => s.date >= today || existing?.sessions.some((x) => x.id === s.id));
+  for (const s of plan.sessions) {
+    const was = existing?.sessions.find((x) => x.id === s.id);
+    if (!was || (existing.adapted && was.settled)) continue;
+    if (was.skipped) s.skipped = true;
+    if (was.settled) s.settled = true;
+  }
+  if (existing?.counted) plan.counted = existing.adapted ? [] : existing.counted;
+  if (existing?.opened) plan.opened = true;
   const kept = keepFinished(existing, plan, st);
-  store.commit((s) => { s.plans[wk] = kept; });
+  store.commit((s) => { s.plans[wk] = kept; }, { silent });
   return kept;
+}
+
+/** Weeks plan themselves from the user's plan. At the start of a week, what last week missed goes first. */
+export function ensureWeek(wk) {
+  const st = store.get();
+  const thisWk = weekStart(todayFn());
+  if (!st.routine?.active || !st.routine.sessions.length || wk < thisWk) return;
+  if (!st.plans[wk]) rebuildWeek(wk, { silent: true });
+  if (wk !== thisWk || st.plans[wk].opened) return;
+  store.commit((s) => {
+    const started = s.workouts.some((w) => w.date >= wk) || s.activeWorkout;
+    const left = started || s.plans[wk].deload ? [] : A.untrained(s.plans[addDays(wk, -7)], s.workouts, (id) => exById(s, id)?.primary);
+    s.plans[wk] = { ...(left.length ? A.bringForward(s.plans[wk], left) : s.plans[wk]), opened: true };
+  }, { silent: true });
 }
 
 // ---------- Builder ----------
 
-const MINUTES = [30, 45, 60, 90];
-
 function draftFrom(st, wk) {
   const plan = planFor(st, wk);
   const b = clone(st.builder);
-  const own = !!st.routine?.active;
-  b.own = own;
   if (plan) {
     b.goal = plan.goal;
-    b.focus = { ...plan.focus };
     b.supersets = !!plan.supersets;
     b.weeks = 1;
-    if (!own && !plan.own) b.days = plan.days.map((d) => ({ weekday: weekday(d.date), profileId: d.profileId, minutes: d.minutes, startTime: d.startTime }));
   }
   const g = st.weightGoal;
   const avg = recentAverage(metricSeries(st.metrics, 'weightKg'), todayFn(), 7);
@@ -507,58 +421,40 @@ export function openBuilder(wk) {
       h('div.field', h('label', 'Goal'), segmented({ label: 'Goal', value: d.goal,
         options: [{ value: 'muscle', label: 'Muscle' }, { value: 'strength', label: 'Strength' }, { value: 'general', label: 'General' }],
         onChange: (v) => { d.goal = v; } })),
-      d.own ? h('div.banner.info', h('span.small', 'You\'re using your own plan, so its days and exercises stay as they are.')) : null,
-      d.own ? null : [h('div.section-title', 'Focus per muscle'),
-      h('button.btn.small', { type: 'button', 'aria-expanded': String(!!d.showFocus), onclick: () => { d.showFocus = !d.showFocus; drawAll(); } },
-        d.showFocus ? 'Hide muscles' : `Customise muscles (${focusSummary(d.focus)})`),
-      !d.showFocus ? null : h('div.stack.tight', MUSCLES.map((m) => h('div.row.between.nowrap', h('span', { style: { minWidth: '6.5em' } }, MUSCLE_LABEL[m]),
-        h('div.grow', segmented({ small: true, label: `${MUSCLE_LABEL[m]} focus`, value: d.focus[m] || 'maintain',
-          options: [{ value: 'priority', label: 'Priority' }, { value: 'maintain', label: 'Maintain' }, { value: 'minimal', label: 'Minimal' }],
-          onChange: (v) => { d.focus[m] = v; } }))))),
-      h('div.section-title', 'Training days'),
-      dayChips(d.days.map((x) => x.weekday), (wd) => {
-        const i = d.days.findIndex((x) => x.weekday === wd);
-        if (i >= 0) d.days.splice(i, 1);
-        else {
-          const last = d.days[d.days.length - 1] || { profileId: 'gym', minutes: 60, startTime: '18:00' };
-          d.days.push({ weekday: wd, profileId: last.profileId, minutes: last.minutes, startTime: last.startTime });
-          d.wl.cardioDays = d.wl.cardioDays.filter((c) => c.weekday !== wd);
-        }
-        d.days.sort((a, b) => a.weekday - b.weekday);
-        drawAll();
-      }),
-      h('div.small.muted', `${d.days.length} days selected (2–6).`),
-      d.days.map((day) => dayCard(day, true)),
+      h('div.field', h('label', 'Prioritise (optional)'),
+        h('div.row', { role: 'group', 'aria-label': 'Prioritise' }, MUSCLES.map((m) => h('button.chip', { type: 'button', 'aria-pressed': String(d.focus[m] === 'priority'),
+          onclick: (e) => { d.focus[m] = d.focus[m] === 'priority' ? 'maintain' : 'priority'; e.currentTarget.setAttribute('aria-pressed', String(d.focus[m] === 'priority')); } }, MUSCLE_LABEL[m]))),
+        h('small.hint', 'These go first when time is short or you miss a day.')),
       h('label.check', h('input', { type: 'checkbox', checked: !!d.supersets, onchange: (e) => { d.supersets = e.target.checked; } }),
-        h('span', 'Use supersets ', h('span.small.muted', '(pair opposing muscles back to back to fit more into short sessions)')))],
-      h('div.section-title', 'Plan ahead'),
-      segmented({ label: 'Weeks to plan', value: d.weeks || 1, options: [1, 4, 5, 6].map((n) => ({ value: n, label: n === 1 ? 'This week' : `${n} weeks` })),
+        h('span', 'Pair exercises ', h('span.small.muted', '(two back to back, to save time)'))),
+      h('div.section-title', 'Training block'),
+      segmented({ label: 'Weeks to plan', value: d.weeks || 1, options: [1, 4, 5, 6].map((n) => ({ value: n, label: n === 1 ? 'None' : `${n} weeks` })),
         onChange: (v) => { d.weeks = v; if (v > 1 && d.deloadLast === undefined) d.deloadLast = true; drawAll(); } }),
       (d.weeks || 1) > 1 ? h('label.check', h('input', { type: 'checkbox', checked: d.deloadLast !== false, onchange: (e) => { d.deloadLast = e.target.checked; } }),
-        h('span', 'Make the last week a deload ', h('span.small.muted', '(lighter week to recover)'))) : null,
+        h('span', 'Make the last week a deload ', h('span.small.muted', '(lighter week to recover)'))) : h('p.small.muted', 'Optional: train for 4 to 6 weeks, then finish with a lighter one to recover.'),
       h('div.section-title', 'Weight loss'),
       h('label.check', h('input', { type: 'checkbox', checked: d.wl.on, onchange: (e) => { d.wl.on = e.target.checked; drawAll(); } }), 'Weight-loss phase (exercise only)'),
       d.wl.on ? wlSection() : h('p.small.muted', 'Adds cardio, daily steps and a weight target with weekly check-ins. Exercise only: no food tracking.'),
       errorBox,
-      h('button.btn.primary.block', { type: 'button', onclick: generate }, 'Build plan'),
+      h('button.btn.primary.block', { type: 'button', onclick: generate }, 'Save'),
     ));
     updateFeas();
   };
 
-  function dayCard(day, lifting) {
+  function cardioDayCard(day) {
     const st = store.get();
     return h('div.card.flat',
-      h('div.row.between', h('strong', WEEKDAY_SHORT[day.weekday - 1] + (lifting ? '' : ' · cardio')),
-        h('input', { type: 'time', value: day.startTime || (lifting ? '18:00' : '07:00'), 'aria-label': `${WEEKDAY_SHORT[day.weekday - 1]} start time`, style: { width: '8em' },
+      h('div.row.between', h('strong', `${WEEKDAY_SHORT[day.weekday - 1]} · cardio`),
+        h('input', { type: 'time', value: day.startTime || '07:00', 'aria-label': `${WEEKDAY_SHORT[day.weekday - 1]} start time`, style: { width: '8em' },
           onchange: (e) => { day.startTime = e.target.value; } })),
-      segmented({ small: true, label: 'Minutes', value: day.minutes, options: (lifting ? MINUTES : [20, 30, 45, 60]).map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => { day.minutes = v; } }),
+      segmented({ small: true, label: 'Minutes', value: day.minutes, options: [20, 30, 45, 60].map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => { day.minutes = v; } }),
       h('select', { 'aria-label': 'Equipment profile', onchange: (e) => { day.profileId = e.target.value; } },
         st.profiles.map((p) => h('option', { value: p.id, selected: p.id === day.profileId }, p.name))));
   }
 
   function wlSection() {
     const wl = d.wl;
-    const lifting = d.own ? store.get().routine.sessions.map((x) => x.weekday) : d.days.map((x) => x.weekday);
+    const lifting = (store.get().routine?.sessions || []).map((x) => x.weekday);
     const inUnit = (kg) => (kg === null || kg === undefined ? '' : String(Math.round(fromKg(kg, units) * 10) / 10));
     return h('div.stack',
       wl.existing ? h('p.small.muted', `Phase started ${fmtDate(store.get().weightGoal.startDate, { year: true })} at ${fmtBodyWeight(store.get().weightGoal.startKg, units)}.`)
@@ -581,7 +477,7 @@ export function openBuilder(wk) {
           wl.cardioDays.sort((a, b) => a.weekday - b.weekday);
           drawAll();
         }, lifting)),
-      wl.cardioDays.map((c) => dayCard(c, false)),
+      wl.cardioDays.map((c) => cardioDayCard(c)),
       h('label.check', h('input', { type: 'checkbox', checked: wl.finishers, onchange: (e) => { wl.finishers = e.target.checked; } }), 'Add 10–15 min cardio finishers to lifting days'),
       wl.existing ? h('button.btn.small.danger', { type: 'button', onclick: async () => {
         if (await confirmSheet('End weight-loss phase?', 'Cardio and step targets stop being planned. Your history is kept.', { ok: 'End phase', danger: true })) {
@@ -599,7 +495,6 @@ export function openBuilder(wk) {
       if (!ok) return;
     }
     const err = (m) => { errorBox.append(h('div.banner.warn', h('span.small', m))); errorBox.scrollIntoView?.({ block: 'center' }); };
-    if (!d.own && (d.days.length < 2 || d.days.length > 6)) return err('Pick between 2 and 6 training days.');
     const st = store.get();
     const today = todayFn();
     let goal = st.weightGoal;
@@ -621,62 +516,41 @@ export function openBuilder(wk) {
     } else if (goal?.active) {
       goal = W.endGoal(goal, today);
     }
-    const existing = st.plans[wk];
-    const previous = existing || st.plans[addDays(wk, -7)] || null;
-    const plan = E.buildWeek({
-      weekStart: wk, goal: d.goal, focus: d.focus, days: d.days, profiles: st.profiles, library: library(st),
-      activities: activities(st), settings: st.settings, supersets: !!d.supersets, prefs: st.exercisePrefs, previousPlan: previous, deload: !!existing?.deload || st.lastDeloadWeek === wk,
-      weightGoal: goal?.active ? goal : null, routine: st.routine,
-    });
-    // Further weeks of a block, chained so exercise choices carry over; optional deload last.
+    // The plan follows the new goal. Days edited by hand keep their exercises.
+    const same = (a, b) => MUSCLES.every((m) => (a[m] === 'priority') === (b[m] === 'priority'));
+    const ctx = { ...planCtx(st, d.goal), focus: d.focus, supersets: !!d.supersets, finisher: !!(goal?.active && goal.finishers) };
+    let routine = R.retarget(st.routine, st.builder.goal, d.goal, st.settings);
+    if (!same(d.focus, st.builder.focus) || ctx.finisher !== planCtx(st).finisher) routine = R.refresh(routine, ctx);
+    if (!!d.supersets !== !!st.builder.supersets) routine = R.setSupersets(routine, !!d.supersets, d.goal);
     const weeks = d.weeks || 1;
-    const extra = [];
-    let prev = plan;
-    for (let i = 1; i < weeks; i++) {
-      const w = addDays(wk, 7 * i);
-      const p = E.buildWeek({
-        weekStart: w, goal: d.goal, focus: d.focus, days: d.days, profiles: st.profiles, library: library(st), activities: activities(st),
-        settings: st.settings, supersets: !!d.supersets, prefs: st.exercisePrefs, previousPlan: st.plans[w] || prev,
-        deload: !!d.deloadLast && i === weeks - 1, weightGoal: goal?.active ? goal : null, routine: st.routine,
-      });
-      extra.push([w, keepFinished(st.plans[w], p, st)]);
-      prev = p;
-    }
-    if (extra.some(([w]) => st.plans[w]?.edited)) {
-      const ok = await confirmSheet('Replace planned weeks?', 'Some of the following weeks already have plans with your edits. They will be rebuilt.', { ok: 'Replace' });
+    const block = Array.from({ length: weeks }, (_, i) => addDays(wk, 7 * i));
+    if (block.slice(1).some((w) => st.plans[w]?.edited)) {
+      const ok = await confirmSheet('Replace planned weeks?', 'Some of the following weeks have your edits. They will be rebuilt.', { ok: 'Replace' });
       if (!ok) return;
     }
     store.commit((s) => {
-      s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, days: clone(d.days), supersets: !!d.supersets, weeks, deloadLast: !!d.deloadLast };
-      if (!d.own && !s.game.custom) s.game.goals = setGoal(s.game.goals, wk, d.days.length);
+      s.routine = routine;
+      s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, supersets: !!d.supersets, weeks, deloadLast: !!d.deloadLast };
       s.weightGoal = goal || null;
       if (newMetric) s.metrics.push(newMetric);
-      s.plans[wk] = keepFinished(existing, plan, s);
-      for (const [w, p] of extra) s.plans[w] = p;
       s.block = weeks > 1 ? { startWeek: wk, weeks, deloadLast: !!d.deloadLast } : (s.block && wk >= s.block.startWeek && wk < addDays(s.block.startWeek, 7 * s.block.weeks) ? null : s.block);
-      if (weeks > 1 && d.deloadLast) s.lastDeloadWeek = addDays(wk, 7 * (weeks - 1));
-    });
+      if (weeks > 1 && d.deloadLast) s.lastDeloadWeek = block[weeks - 1];
+      for (const w of block.slice(1)) if (s.plans[w]) s.plans[w].deload = false;
+    }, { silent: true });
+    for (const w of new Set([...block, ...Object.keys(store.get().plans).filter((x) => x > wk)])) rebuildWeek(w, { silent: true, fresh: true });
+    store.commit(() => {});
     closeSheet();
-    toast(weeks > 1 ? `${weeks}-week block planned` : 'Plan built');
+    toast(weeks > 1 ? `${weeks} weeks planned` : 'Saved');
   }
 
   drawAll();
-  const closeSheet = sheet(d.own ? 'Goals and weeks' : `Build week of ${fmtDate(wk)}`, body);
+  const closeSheet = sheet('Goals', body);
 }
 
-function focusSummary(focus) {
-  const pri = MUSCLES.filter((m) => focus[m] === 'priority').map((m) => MUSCLE_LABEL[m]);
-  const min = MUSCLES.filter((m) => focus[m] === 'minimal').map((m) => MUSCLE_LABEL[m]);
-  if (!pri.length && !min.length) return 'all Maintain';
-  return [pri.length ? `Priority: ${pri.join(', ')}` : null, min.length ? `Minimal: ${min.join(', ')}` : null].filter(Boolean).join(' · ');
-}
-
-function dayChips(selected, onToggle, disabled = []) {
+export function dayChips(selected, onToggle, disabled = []) {
   return h('div.row', { role: 'group', 'aria-label': 'Days' }, WEEKDAY_SHORT.map((label, i) => {
     const wd = i + 1;
     return h('button.chip', { type: 'button', 'aria-pressed': String(selected.includes(wd)), disabled: disabled.includes(wd),
       style: disabled.includes(wd) ? { opacity: 0.35 } : undefined, onclick: () => onToggle(wd) }, label);
   }));
 }
-
-export { dateForWeekday };
