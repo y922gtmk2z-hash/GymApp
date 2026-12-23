@@ -52,7 +52,7 @@ node --test
 
 All paths are relative, so it works under the repository sub-path as is. The `.nojekyll` file stops GitHub from processing the files.
 
-**Updating:** push to `main`. The app checks for a new version on launch and shows **Update ready > Reload**. If you change any app file, bump `VERSION` in `sw.js` so phones pick up the change.
+**Updating:** push to `main`. The app checks for a new version on launch and when you come back to it, and shows **Update ready > Reload**. If you miss that, close and reopen the app, or tap **Update ready** in More. If you change any app file, bump `VERSION` in `sw.js` so phones pick up the change.
 
 ## Install on iPhone
 

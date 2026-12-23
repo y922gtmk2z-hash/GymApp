@@ -218,6 +218,7 @@ main {
 .nav-row:last-child { border-bottom: 0; }
 .nav-row b, .nav-row .grow > .small { display: block; }
 .nav-row .grow > .dot-list { display: flex; }
+.card.update { margin-bottom: 14px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .nav-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) var(--tint), transparent); }
 .nav-ic.accent { --c: var(--accent); } .nav-ic.good { --c: var(--good); } .nav-ic.xp { --c: var(--xp); } .nav-ic.cardio { --c: var(--cardio); } .nav-ic.streak { --c: var(--streak); } .nav-ic.muted { --c: var(--muted); }
 .date { display: flex; flex-direction: column; align-items: center; flex: none; width: 2.25rem; line-height: 1.15; font-size: .76rem; font-weight: 600; color: var(--muted); }
