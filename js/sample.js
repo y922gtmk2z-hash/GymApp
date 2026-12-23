@@ -2,7 +2,7 @@
 import { buildWeek } from './engine.js';
 import { fillAll, newDay, templates } from './routine.js';
 import { recomputeAllPRs } from './stats.js';
-import { LIBRARY } from './data.js';
+import { LIBRARY, isTimed } from './data.js';
 import { defaultFocus } from './schema.js';
 import { addDays, dateForWeekday, weekStart, daysBetween, uid } from './util.js';
 
@@ -45,7 +45,7 @@ export function withSampleData(base, today) {
         const base = 20 + (hash(e.exId) % 40);
         const kg = Math.round((base + 2.5 * Math.floor(i / 2)) * 2) / 2;
         const span = e.repMax - e.repMin + 1;
-        w.exercises.push({ exId: e.exId, note: '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax,
+        w.exercises.push({ exId: e.exId, ...(isTimed(e.exId) ? { timed: true } : {}), note: '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax,
           sets: Array.from({ length: e.sets }, (_, j) => ({ kg, reps: e.repMin + ((i + j) % span), done: true, warmup: false })) });
       }
       s.workouts.push(w);

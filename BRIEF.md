@@ -301,6 +301,7 @@ Training days vary each week, so workouts no longer have one.
 - Progress suggests goals from recent sets: up to three, one for each area of the body, with where you are now, the number and the date. Tap to check, change and start it, or say no to it for 8 weeks.
 - Changing the style leaves the reps of a goal lift alone.
 - Bodyweight and band exercises ask for reps only. Weight can be added for a belt or vest, and taken off again.
+- Plank and side plank ask for seconds: 30 to 60, going up 5 at a time. Ones logged as reps before stay as they were, and don't count towards the longest hold.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

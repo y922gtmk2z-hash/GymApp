@@ -71,6 +71,12 @@ export function guessPattern({ name = '', primary, type }) {
 
 const X = (id, name, primary, secondary, equip, type, pattern, alternatives = []) =>
   ({ id, name, primary, secondary, equip, type, pattern, alternatives });
+/** Held for time. Their `reps`, everywhere they're stored, are seconds. */
+const TIMED = ['plank', 'side_plank'];
+export const isTimed = (exId) => TIMED.includes(exId);
+/** Was this finished exercise logged in seconds? Holds used to be logged as reps, but nobody does 20 planks: that was seconds. */
+export const inSeconds = (e) => isTimed(e.exId) && (!!e.timed || (e.sets || []).some((s) => s.reps >= 20));
+
 const C = 'compound', I = 'isolation';
 const BW = [['bodyweight']];
 

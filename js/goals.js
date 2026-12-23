@@ -93,7 +93,7 @@ export function pace(series) {
 
 /** How realistic a goal is: {ok, level: 'fine'|'ambitious'|'fast', perWeek, pctWeek, suggest?} or {ok: false, reason}. */
 export function check({ kind, start, target, from, by, own = 0 }) {
-  if (!start || start <= 0) return { ok: false, reason: kind === 'reps' ? 'Enter the most reps you can do now.' : 'Enter your best now.' };
+  if (!start || start <= 0) return { ok: false, reason: kind === 'reps' ? 'Enter the most you can do now.' : 'Enter your best now.' };
   if (!target || target <= start) return { ok: false, reason: 'Pick a number above your best now.' };
   if (!by) return { ok: false, reason: 'Pick a date.' };
   const weeks = Math.round(daysBetween(weekStart(from), weekStart(by)) / 7);
@@ -127,12 +127,13 @@ const KIND_RANK = { barbell: 3, machine: 2, cable: 2, dumbbell: 1 };
 const PULL = ['back', 'biceps'];
 const areaOf = (m) => (LEGS.includes(m) ? 'legs' : PULL.includes(m) ? 'pull' : m === 'core' ? 'core' : 'push');
 
-const kindFor = (exId, workouts) => (isBodyweightOnly(exId, workouts) ? 'reps' : 'kg');
+/** weighted: whether it normally has a weight, for one that's never been done. */
+const kindFor = (exId, workouts, weighted) => (isBodyweightOnly(exId, workouts) || (!weighted && !workouts.some((w) => (w.exercises || []).some((e) => e.exId === exId && e.sets?.some(isWorking)))) ? 'reps' : 'kg');
 const series = (exId, kind, workouts) => (kind === 'reps' ? repsSeries : e1rmSeries)(exId, workouts);
 
 /** Where a lift is now: {kind, now, own, times}. now: best of the last six weeks, null without any. own: gain a week lately. */
-export function standing(exId, workouts, today) {
-  const kind = kindFor(exId, workouts);
+export function standing(exId, workouts, today, weighted = true) {
+  const kind = kindFor(exId, workouts, weighted);
   const all = series(exId, kind, workouts).filter((p) => p.x <= today);
   const recent = all.filter((p) => p.x > addDays(today, -RECENT_DAYS));
   return { kind, now: recent.length ? Math.max(...recent.map((p) => p.y)) : null, own: pace(all.filter((p) => p.x >= addDays(today, -56))), times: recent.length };

@@ -5,6 +5,7 @@ import * as Q from '../quick.js';
 import { estimateSessionSec } from '../engine.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, EQUIPMENT_LABEL } from '../data.js';
+import { rangeText } from '../units.js';
 import { today as todayFn, clone } from '../util.js';
 import { library, exById, exIcon, exName, bodyFig, sessionLevels, icon, supersetLabels, howBtn, prefsOf } from './common.js';
 import { swapPicker } from './edit.js';
@@ -59,7 +60,7 @@ export function quickSheet() {
       warnings.map((w) => h('div.small.warn', w)),
       h('div', session.exercises.map((e, i) => h('div.ex-line.tall',
         howBtn(s, e.exId),
-        h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(s, e.exId)), h('div.small.muted.num', `${e.sets} × ${e.repMin}–${e.repMax} · rest ${e.restSec}s`)),
+        h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(s, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`)),
         h('button.btn.icon.small', { type: 'button', 'aria-label': `Swap ${exName(s, e.exId)}`, onclick: () => swapPicker({ exId: e.exId, profile: { equipment: d.equipment }, used: session.exercises.map((x) => x.exId),
           onPick: (ex) => preview({ ...session, exercises: L.swap(session.exercises, i, ex, d.goal, s.settings).map((x, k) => (k === i ? { ...x, restSec: Math.min(x.restSec, e.restSec) } : x)) }, warnings) }) }, icon('swap'))))),
       h('div.sheet-foot',

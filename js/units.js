@@ -1,5 +1,7 @@
 // Weight units. Storage is always kg; lb is display only. Pure.
 
+import { isTimed } from './data.js';
+
 export const LB = 0.45359237;
 
 export const toKg = (v, units) => (v === null || v === undefined ? null : units === 'lb' ? Math.round((v * LB) * 1000) / 1000 : v);
@@ -45,15 +47,21 @@ export function usesWeight(ex, kit = null) {
   return !ways.length || ways.some((alt) => alt.some((t) => LOADS.includes(t)));
 }
 
+/** '12 reps', or '45 sec' for a hold. */
+export const countText = (n, timed = false) => (timed ? `${n} sec` : `${n} rep${n === 1 ? '' : 's'}`);
+
+/** '8–12', or '30–60 sec' for a hold (not one still in reps, from before holds were timed). */
+export const rangeText = (e) => `${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}${isTimed(e.exId) && (e.timed || e.repMax >= 20) ? ' sec' : ''}`;
+
 /** '71.5×12, 71.5×11', or '12, 11 reps' without any weight. */
-export function setsText(sets, units) {
+export function setsText(sets, units, timed = false) {
   const w = (s) => (s.warmup ? 'W ' : '');
-  if (!sets.some((s) => s.kg)) return `${sets.map((s) => `${w(s)}${s.reps}`).join(', ')} reps`;
-  return sets.map((s) => `${w(s)}${s.kg ? `${displayWeight(s.kg, units)}×${s.reps}` : `${s.reps} reps`}`).join(', ');
+  if (!sets.some((s) => s.kg)) return `${sets.map((s) => `${w(s)}${s.reps}`).join(', ')} ${timed ? 'sec' : 'reps'}`;
+  return sets.map((s) => `${w(s)}${s.kg ? `${displayWeight(s.kg, units)}×${s.reps}${timed ? ' sec' : ''}` : countText(s.reps, timed)}`).join(', ');
 }
 
 /** '71.5 kg × 12', or '12 reps' without any weight. */
-export const setText = (s, units) => (s.kg ? `${fmtWeight(s.kg, units)} × ${s.reps}` : `${s.reps} rep${s.reps === 1 ? '' : 's'}`);
+export const setText = (s, units, timed = false) => (s.kg ? `${fmtWeight(s.kg, units)} × ${timed ? countText(s.reps, true) : s.reps}` : countText(s.reps, timed));
 
 /** Weight increment in the DISPLAY unit, or 0 for reps-only kinds. */
 export function increment(kind, units) {

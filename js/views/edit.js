@@ -3,7 +3,8 @@ import { h, sheet, toast, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
-import { MUSCLES, MUSCLE_LABEL, LEGS } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed } from '../data.js';
+import { rangeText } from '../units.js';
 import { library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, dragGrip } from './common.js';
 
 /** Muscle filter chips with pictures. Single choice; '' = all. */
@@ -126,13 +127,13 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw, action = n
           howBtn(st, e.exId, '', { action: action?.(e.exId) }),
           h('button.edit-main', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? -1 : i; draw(); } },
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
-              h('div.small.muted.num', `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`} · rest ${e.restSec}s`)),
+              h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`)),
             icon(isOpen ? 'chev_u' : 'chev_d', '.go')),
           xs.length > 1 ? dragGrip(ex?.name || e.exId, i, xs.length, (d) => { reorder(i, i + d); el.querySelectorAll('.grip')[i + d]?.focus(); }) : null),
         isOpen ? h('div.edit-body',
           stepRow('Sets', String(e.sets), (d) => apply(L.patch(xs, i, { sets: e.sets + d }))),
-          stepRow('Reps from', String(e.repMin), (d) => apply(L.patch(xs, i, { repMin: e.repMin + d }))),
-          stepRow('Reps to', String(e.repMax), (d) => apply(L.patch(xs, i, { repMax: e.repMax + d }))),
+          stepRow(isTimed(e.exId) ? 'Seconds from' : 'Reps from', String(e.repMin), (d) => apply(L.patch(xs, i, { repMin: e.repMin + d })), E.repStep(e.exId)),
+          stepRow(isTimed(e.exId) ? 'Seconds to' : 'Reps to', String(e.repMax), (d) => apply(L.patch(xs, i, { repMax: e.repMax + d })), E.repStep(e.exId)),
           stepRow('Rest', `${e.restSec}s`, (d) => apply(L.patch(xs, i, { restSec: e.restSec + d })), 15),
           h('div.row',
             h('button.btn.small', { type: 'button', disabled: i === 0, onclick: () => reorder(i, i - 1) }, icon('arrow_u'), 'Up'),

@@ -4,8 +4,8 @@ import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
 import * as E from '../engine.js';
-import { MUSCLES, MUSCLE_LABEL } from '../data.js';
-import { fromKg, toKg, fmtWeight } from '../units.js';
+import { MUSCLES, MUSCLE_LABEL, isTimed } from '../data.js';
+import { countText, fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, icon, exIcon, volRow } from './common.js';
 import { goalProgressCard, goalSheet, goalTitle, newGoal } from './goals.js';
@@ -271,7 +271,7 @@ function renderLifts(stack, ctx) {
     goalLink(st, target)));
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
     prs.length ? h('div', prs.slice(0, ui.allPrs ? prs.length : 6).map((p) => h('div.line',
-      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${p.reps} reps${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
+      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. Your first session sets the baseline.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
 }
@@ -325,8 +325,8 @@ function renderRepsLift(stack, ctx, ids) {
   const best = Math.max(0, ...series.map((p) => p.y));
   stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
     liftButton(ctx, ids),
-    h('div.tiles', tile(String(best), 'Best reps in a set'), tile(String(series.length), 'Sessions')),
-    chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: 'Best reps chart', goal: goalLine(st, 'reps') })),
+    h('div.tiles', tile(isTimed(ui.lift) ? `${best} sec` : String(best), isTimed(ui.lift) ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions')),
+    chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: isTimed(ui.lift) ? 'Longest hold chart' : 'Best reps chart', goal: goalLine(st, 'reps') })),
     rangePicker(ctx),
     h('p.tiny.muted', 'Bodyweight exercise: progress is your best set each session.'),
     goalLink(st, target)));

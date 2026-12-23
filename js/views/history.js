@@ -2,6 +2,7 @@
 import { h, toast, confirmSheet, sheet, empty } from '../ui.js';
 import * as store from '../store.js';
 import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
+import { inSeconds } from '../data.js';
 import { fmtVolume, setsText } from '../units.js';
 import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
 import { exName, actName, exById, howBtn, actIcon, icon, bodyFig, sessionLevels } from './common.js';
@@ -53,7 +54,7 @@ export function workoutSheet(ctx, id) {
     h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
     w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
     w.exercises.map((e) => h('div.ex-line.tall', howBtn(st, e.exId), h('div.grow', h('div.ex-name', exName(st, e.exId)),
-      h('div.small.muted.num', setsText(e.sets, u)),
+      h('div.small.muted.num', setsText(e.sets, u, inSeconds(e))),
       e.note ? h('div.small', e.note) : null))),
     (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
       h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))))),

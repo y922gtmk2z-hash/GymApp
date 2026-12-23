@@ -1,5 +1,5 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
-import { MUSCLES, findExercise } from './data.js';
+import { MUSCLES, findExercise, inSeconds, isTimed } from './data.js';
 import { loadKind, addIncrement, roundDownToIncrement } from './units.js';
 import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
@@ -17,6 +17,11 @@ export const REP_REST = {
   strength: { compound: { repMin: 3, repMax: 6, restSec: 180 }, isolation: { repMin: 6, repMax: 10, restSec: 90 } },
   general: { compound: { repMin: 8, repMax: 12, restSec: 90 }, isolation: { repMin: 10, repMax: 15, restSec: 60 } },
 };
+
+/** Holds: seconds, whatever the style. */
+export const HOLD = { repMin: 30, repMax: 60 };
+/** One step up or down: a rep, or 5 seconds of a hold. */
+export const repStep = (exId) => (isTimed(exId) ? 5 : 1);
 
 export const GOALS = ['muscle', 'strength', 'general'];
 
@@ -46,7 +51,7 @@ export function weeklyTargets(goal, focus) {
 export function repRest(goal, type, exId, settings = {}) {
   const base = REP_REST[goal]?.[type] || REP_REST.general[type];
   const override = settings.restOverrides?.[exId] ?? settings.restDefaults?.[type] ?? null;
-  return { repMin: base.repMin, repMax: base.repMax, restSec: override ?? base.restSec };
+  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : {}), restSec: override ?? base.restSec };
 }
 
 /** True if the profile has any of the exercise's equipment alternatives. Bodyweight is always available. */
@@ -228,6 +233,7 @@ export function exerciseHistory(exId, workouts, { before = null, excludeId = nul
     if (before && w.date > before) continue;
     for (const e of w.exercises || []) {
       if (e.exId !== exId || e.test || e.eased) continue; // test days and lighter sessions say nothing about normal sets
+      if (isTimed(exId) && !inSeconds(e)) continue; // reps say nothing about seconds
       const sets = workingSets(e);
       if (sets.length) out.push({ date: w.date, endedAt: w.endedAt || 0, workoutId: w.id, sets, repMin: e.repMin, repMax: e.repMax, restSec: e.restSec, place: w.place ?? null });
     }
@@ -326,6 +332,7 @@ export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = f
   if (!fullHistory?.length) return null;
   const history = historyAt(fullHistory, place, loadKind(ex));
   const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates });
+  if (isTimed(ex.id)) s.timed = true;
   if (!maxKg || s.kg <= maxKg + 1e-9) return s;
   const lighter = ['deload', 'layoff', 'rusty'].includes(s.reason);
   return { ...s, kg: maxKg, ...(lighter ? {} : { reps: s.reps.map(() => planned.repMax), reason: 'max_weight' }) };
@@ -344,6 +351,7 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
     }
   }
   const { repMin, repMax } = planned;
+  const step = repStep(ex.id);
   const last = history[0];
   const kind = loadKind(ex);
   const main = (h) => mainWeight(h.sets, h.repMin ?? repMin);
@@ -358,7 +366,7 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
   const less = (by) => roundDownToIncrement(kg * (1 - by), kind, units);
 
   if (off) return { kg: less(off.cut), days: off.days, reason: off.reason,
-    reps: repsArr((r) => (kg ? Math.max(repMin, Math.min(repMax, r)) : Math.max(1, Math.round(Math.min(repMax, r) * (1 - off.cut))))) };
+    reps: repsArr((r) => (kg ? Math.max(repMin, Math.min(repMax, r)) : Math.max(step, Math.round((Math.min(repMax, r) * (1 - off.cut)) / step) * step))) };
   if (deload) return { kg: less(0.1), reps: repsArr((r) => Math.min(r, repMax)), reason: 'deload' };
   if (newRange) return { kg, reps: repsArr(() => repMin), reason: 'range' };
   if (kg && isStalled(history, repMin)) return { kg: less(0.1), reps: repsArr(() => repMin), reason: 'stall' };
@@ -380,15 +388,15 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
     let next = addIncrement(kg, kind, units);
     if (logged && Math.min(...rirs) >= 3) next = addIncrement(next, kind, units);
     if (maxKg && next > maxKg + 1e-9) {
-      if (kg >= maxKg - 1e-9) return { kg, reps: repsArr((r) => r + 1), reason: 'max_weight' };
+      if (kg >= maxKg - 1e-9) return { kg, reps: repsArr((r) => r + step), reason: 'max_weight' };
       next = maxKg;
     }
-    if (next === kg) return { kg, reps: repsArr((r) => r + 1), reason: 'reps_only' };
+    if (next === kg) return { kg, reps: repsArr((r) => r + step), reason: 'reps_only' };
     return { kg: next, reps: repsArr(() => repMin), reason: logged && Math.min(...rirs) >= 3 ? 'increase_easy' : 'increase' };
   }
-  if (allMin) return { kg, reps: repsArr((r) => Math.min(repMax, r + 1)), reason: 'reps' };
+  if (allMin) return { kg, reps: repsArr((r) => Math.min(repMax, r + step)), reason: 'reps' };
   // Sets that fell short aim for one more. The rest stay as they were.
-  return { kg, reps: repsArr((r) => (r < repMin ? r + 1 : r)), reason: restsCut(history) ? 'short_rest' : 'repeat' };
+  return { kg, reps: repsArr((r) => (r < repMin ? r + step : r)), reason: restsCut(history) ? 'short_rest' : 'repeat' };
 }
 
 export const REASON_TEXT = {
@@ -423,7 +431,16 @@ const REPS_TEXT = {
   rusty: 'A while since this one: fewer reps to start',
   short_rest: 'Shorter rests cost a few reps at first: repeat these',
 };
-export const reasonText = (sug) => (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
+/** And for holds. */
+const HOLD_TEXT = {
+  reps: 'A little longer than last time',
+  repeat: 'A little longer on the sets that fell short',
+  reps_only: 'Top of range: hold a little longer, or try a harder variation',
+  layoff: 'After a break: shorter holds, then build back up',
+  rusty: 'A while since this one: shorter holds to start',
+  short_rest: 'Shorter rests cost a few seconds at first: repeat these',
+};
+export const reasonText = (sug) => (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
 /** Exercises stalled with their latest session within the last 14 days. */
 export function stalledExercises(workouts, today) {

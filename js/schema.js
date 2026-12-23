@@ -1,9 +1,10 @@
 // State schema: defaults, migrations and validation. Pure, Node-testable.
-import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
+import { MUSCLES, defaultProfiles, dayName, findExercise, isTimed } from './data.js';
+import { HOLD } from './engine.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 9;
+export const VERSION = 10;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -171,6 +172,19 @@ MIGRATIONS[8] = (s) => {
   const { spare, ...routine } = s.routine;
   return { ...s, version: 9, builder, settings, routine: { ...routine,
     sessions: [...(routine.sessions || [])].sort((a, b) => a.weekday - b.weekday).map(({ weekday, startTime, ...d }) => d) } };
+};
+
+// Version 10: planks are held for seconds, not reps. The plan and anything still to come get a range in seconds, unless it
+// already looks like one. What's been logged stays as it was (see inSeconds() in data.js).
+MIGRATIONS[9] = (s) => {
+  const hold = (e) => (isTimed(e.exId) && !e.test && e.repMax < 20 ? { ...e, ...HOLD } : e);
+  const fix = (x) => ({ ...x, exercises: (x.exercises || []).map((e) => (e.was ? { ...hold(e), was: hold(e.was) } : hold(e))),
+    ...(x.usual?.exercises ? { usual: { ...x.usual, exercises: x.usual.exercises.map(hold) } } : {}) });
+  const done = new Set((s.workouts || []).map((w) => w.sessionId));
+  const last = Object.keys(s.plans || {}).sort().pop();
+  return { ...s, version: 10,
+    ...(s.routine?.sessions ? { routine: { ...s.routine, sessions: s.routine.sessions.map(fix) } } : {}),
+    ...(last ? { plans: { ...s.plans, [last]: { ...s.plans[last], sessions: s.plans[last].sessions.map((x) => (x.date || x.kind === 'cardio' || done.has(x.id) ? x : fix(x))) } } } : {}) };
 };
 
 export function migrate(input) {

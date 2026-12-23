@@ -4,14 +4,15 @@ import * as store from '../store.js';
 import * as G from '../goals.js';
 import { applyEdits, describe } from '../coach.js';
 import { epley } from '../stats.js';
-import { fmtWeight, fromKg, toKg } from '../units.js';
+import { isTimed } from '../data.js';
+import { countText, fmtWeight, fromKg, toKg, usesWeight } from '../units.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
 import { changePlan, coachArgs } from './coach.js';
 import { lastDone, upNext } from '../rotation.js';
 import { goalFor } from '../streak.js';
 
-const fmtGoal = (g, v, u) => (g.kind === 'reps' ? `${Math.round(v)} reps` : fmtWeight(v, u));
+const fmtGoal = (g, v, u) => (g.kind === 'reps' ? countText(Math.round(v), isTimed(g.exId)) : fmtWeight(v, u));
 export const goalTitle = (st, g) => `${exName(st, g.exId)}: ${fmtGoal(g, g.target, st.settings.units)}`;
 const args = (st, today) => ({ workouts: st.workouts, today, goals: G.activeGoals(st.liftGoals), away: st.away });
 export const goalStatus = (st, g, today) => G.status(g, args(st, today));
@@ -35,7 +36,7 @@ function thisWeek(st, g, s) {
   if (s.next.kind === 'test') return 'This is test week. Your first session with it is the day.';
   if (s.next.kind === 'light') return 'A lighter week. Recover, then push on.';
   if (s.next.kind === 'away') return 'You\'re away this week.';
-  if (g.kind === 'reps') return `This week: aim for ${s.next.value} reps in one set.`;
+  if (g.kind === 'reps') return `This week: aim for ${countText(s.next.value, isTimed(g.exId))} in one set.`;
   const set = G.asSet(s.next.value, exById(st, g.exId), u);
   return `This week: aim for about ${fmtWeight(set.kg, u)} × ${set.reps}.`;
 }
@@ -114,7 +115,7 @@ export function weeksSheet(id) {
     const best = Math.max(0, ...series.filter((p) => p.x >= m.wk && p.x <= addDays(m.wk, 6)).map((p) => p.y));
     const past = m.wk < wk;
     const set = g.kind === 'kg' ? G.asSet(m.value, ex, u) : null;
-    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (g.kind === 'reps' ? `${m.value} reps` : `${fmtWeight(set.kg, u)} × ${set.reps}`);
+    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`);
     return h('div.week-line', { 'aria-current': m.wk === wk ? 'true' : undefined },
       h('span.grow', h('span.block', { class: m.wk === wk ? 'accent-text' : '' }, m.wk === wk ? 'This week' : fmtDate(m.wk)), h('span.small.muted.block', what)),
       best && (past || m.wk === wk) ? h('span.small.num', { class: best >= m.value * 0.985 ? 'good' : 'muted' }, `did ${fmtGoal(g, best, u)}`) : past ? h('span.small.muted', 'not done') : h('span.small.muted.num', fmtGoal(g, m.value, u)));
@@ -149,7 +150,7 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
   const g = old ? { ...old } : { id: uid(), exId: exId || groups[0][1][0], from: today, by: addDays(weekStart(today), 7 * 12 + 6), plan: !!st.routine?.active, target };
   let known = null;
   const pickLift = () => {
-    const at = G.standing(g.exId, st.workouts, today);
+    const at = G.standing(g.exId, st.workouts, today, usesWeight(exById(st, g.exId)));
     g.kind = at.kind;
     known = at.now;
     g.start = known;
@@ -157,7 +158,7 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
     // The same number and date as it's suggested with, or else a round number a bit above.
     const idea = G.recommend(at, { today, units: u });
     if (idea) Object.assign(g, idea);
-    else g.target = g.kind === 'reps' ? Math.round(known) + 3 : toKg(Math.ceil((fromKg(known, u) * 1.06) / 5) * 5, u);
+    else g.target = isTimed(g.exId) ? Math.ceil((known * 1.2) / 5) * 5 : g.kind === 'reps' ? Math.round(known) + 3 : toKg(Math.ceil((fromKg(known, u) * 1.06) / 5) * 5, u);
   };
   if (!old) pickLift(); else known = old.start;
   let typed = { kg: null, reps: 5 };
@@ -173,7 +174,7 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
 
   const refresh = () => {
     const c = checked();
-    const per = c.ok ? (g.kind === 'reps' ? `About ${round(c.perWeek * 4, 1)} reps a month.` : `About ${round(fromKg(c.perWeek, u), 1)} ${u} a week.`) : '';
+    const per = c.ok ? (g.kind === 'reps' ? `About ${round(c.perWeek * 4, 1)} ${isTimed(g.exId) ? 'seconds' : 'reps'} a month.` : `About ${round(fromKg(c.perWeek, u), 1)} ${u} a week.`) : '';
     verdict.replaceChildren(...(!c.ok ? [h('p.small.muted', c.reason)] : [
       h('p.small', { class: c.level === 'fine' ? 'good' : 'warn' }, `${per} ${{ fine: 'A realistic pace.', ambitious: 'Ambitious, but worth trying.', fast: 'Faster than most people manage.' }[c.level]}`),
       c.level === 'fast' && !c.suggest ? h('p.small.muted', 'Try a smaller number first.') : null,
@@ -190,12 +191,14 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
 
   const draw = () => {
     const date = h('input', { type: 'date', value: g.by, min: addDays(today, 28), onchange: (e) => { g.by = e.target.value || g.by; draw(); } });
-    const unit = g.kind === 'reps' ? 'reps in one set' : `${u}, for one rep`;
+    const count = isTimed(g.exId) ? 'Seconds' : 'Reps';
+    const unit = g.kind === 'reps' ? `${count.toLowerCase()} in one set` : `${u}, for one rep`;
     body.replaceChildren(...[
       old ? null : field('Lift', h('select', { onchange: (e) => { g.exId = e.target.value; g.target = null; pickLift(); draw(); } },
         groups.map(([label, xs]) => h('optgroup', { label }, xs.map((x) => h('option', { value: x, selected: x === g.exId }, exName(st, x))))))),
       known ? h('p.small.muted', old ? `You started at ${fmtGoal(g, g.start, u)}.` : `Your best now is about ${fmtGoal(g, known, u)}${g.kind === 'reps' ? '' : ' for one rep, going by your recent sets'}.`)
-        : h('div.stack.tight', h('p.small.muted', 'Nothing logged for this lately. What can you do now?'), h('div.grid2',
+        : h('div.stack.tight', h('p.small.muted', 'Nothing logged for this lately. What can you do now?'), g.kind === 'reps'
+          ? field(`${count} in one set`, numInput({ value: g.start ?? '', decimal: false, label: `${count} now`, onInput: (v) => { g.start = parseNum(v) || null; refresh(); } })) : h('div.grid2',
           field(`Weight (${u})`, numInput({ value: typed.kg === null ? '' : round(fromKg(typed.kg, u), 1), label: 'Weight now', onInput: (v) => { typed.kg = toKg(parseNum(v), u); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })),
           field('Reps', numInput({ value: typed.reps, decimal: false, label: 'Reps now', onInput: (v) => { typed.reps = parseNum(v); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })))),
       field(`Goal (${unit})`, numInput({ value: g.target ? round(g.kind === 'reps' ? g.target : fromKg(g.target, u), 1) : '', decimal: g.kind !== 'reps', label: 'Goal', onInput: (v) => { const n = parseNum(v); g.target = n && (g.kind === 'reps' ? n : toKg(n, u)); refresh(); } })),

@@ -1,4 +1,5 @@
 // Training and body statistics. Pure, DOM-free.
+import { inSeconds, isTimed } from './data.js';
 import { addDays, daysBetween, weekStart as weekOf } from './util.js';
 
 export const E1RM_MAX_REPS = 12;
@@ -9,6 +10,9 @@ export function epley(kg, reps) {
   if (reps === 1) return kg;
   return kg * (1 + reps / 30);
 }
+
+/** Holds logged as reps, before they were timed, can't be compared with seconds. */
+const oldHold = (e) => isTimed(e.exId) && !inSeconds(e);
 
 export const isWorking = (s) => s.done && !s.warmup && Number.isFinite(s.reps) && s.reps > 0;
 
@@ -70,7 +74,7 @@ export function recentAverage(series, today, days = 7) {
 export function exerciseBests(exId, workouts) {
   const b = { e1rm: 0, kg: 0, repsAt: {}, sessions: 0 };
   for (const w of workouts) for (const e of w.exercises || []) {
-    if (e.exId !== exId) continue;
+    if (e.exId !== exId || oldHold(e)) continue;
     let any = false;
     for (const s of e.sets || []) {
       if (!isWorking(s)) continue;
@@ -100,7 +104,7 @@ export function detectPRs(workout, prior) {
   const prs = [];
   for (const e of workout.exercises || []) {
     const sets = (e.sets || []).filter(isWorking);
-    if (!sets.length) continue;
+    if (!sets.length || oldHold(e)) continue;
     const before = exerciseBests(e.exId, prior);
     if (!before.sessions) continue;
     let bestE = null;
@@ -235,7 +239,7 @@ export function isBodyweightOnly(exId, workouts) {
 export function repsSeries(exId, workouts) {
   const byDate = {};
   for (const w of workouts) for (const e of w.exercises || []) {
-    if (e.exId !== exId) continue;
+    if (e.exId !== exId || oldHold(e)) continue;
     for (const s of e.sets || []) if (isWorking(s)) byDate[w.date] = Math.max(byDate[w.date] || 0, s.reps);
   }
   return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));

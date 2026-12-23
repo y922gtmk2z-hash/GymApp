@@ -13,9 +13,9 @@ import { attempts, activeGoals } from '../goals.js';
 import * as D from '../day.js';
 import { goalTitle } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
-import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
-import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, setText, setsText, usesWeight } from '../units.js';
+import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
@@ -65,7 +65,9 @@ const bestNow = (st, exId) => Math.max(0, ...e1rmSeries(exId, st.workouts).filte
 function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false } = {}) {
   const history = E.exerciseHistory(ex.id, st.workouts);
   const goal = planned.goal || st.builder.goal;
-  const rr = planned.repMin ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
+  // A range in reps is no use for a hold.
+  const fits = planned.repMin && (planned.test || !isTimed(ex.id) || planned.repMax >= 20);
+  const rr = fits ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
   const nSets = planned.sets || 3;
   const tries = planned.test ? attempts(planned.test, bestNow(st, ex.id), ex, st.settings.units) : null;
   const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), place: profile?.id || null, today: todayFn(),
@@ -78,7 +80,7 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   return {
     exId: ex.id, muscle: ex.primary, repMin: rr.repMin, repMax: rr.repMax, group: planned.group || null,
     restSec: rr.restSec ?? st.settings.restOverrides?.[ex.id] ?? st.settings.restDefaults?.[ex.type] ?? DEFAULT_REST,
-    note: '', suggestion: sug, sets, ...(planned.test ? { test: planned.test } : {}), ...(deload ? { eased: true } : {}),
+    note: '', suggestion: sug, sets, ...(isTimed(ex.id) ? { timed: true } : {}), ...(planned.test ? { test: planned.test } : {}), ...(deload ? { eased: true } : {}),
     ...(planned.was ? { was: planned.was.exId } : {}),
   };
 }
@@ -387,9 +389,9 @@ function whySheet(i) {
     `It works your ${MUSCLE_LABEL[ex.primary].toLowerCase()}${priority ? ', one of your priorities' : ''}${ex.secondary?.length ? `, with help from ${ex.secondary.map((m) => MUSCLE_LABEL[m].toLowerCase()).join(' and ')}` : ''}.`,
     goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
   ].filter(Boolean);
-  sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? `${e.test.target} reps` : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
+  sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : e.timed ? 'this long' : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
     h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex))),
-    hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u))))) : null,
+    hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u, isTimed(e.exId)))))) : null,
     h('div.stack.tight', h('h3', `Why ${ex.name.toLowerCase()}?`), h('p.small.muted', reasons.join(' '))),
     h('button.btn.block', { type: 'button', onclick: () => { close(); swapSheet(i); } }, icon('swap'), 'Do something else')));
 }
@@ -437,15 +439,15 @@ function dockBody(st, w, next) {
       !weighted(st, w, e, ex) ? null : stepField({ label: `Weight in ${u}`, unit: !usesWeight(ex) ? `+${u}` : u, value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
         onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
         onStep: (d) => setKg(i, j, toKg(Math.max(0, Math.round((fromKg(aw().exercises[i].sets[j].kg ?? 0, u) + d * step) * 100) / 100), u)) }),
-      stepField({ label: 'Reps', unit: 'reps', value: reps, key: `${i}:${j}:reps`,
+      stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: e.timed ? 'sec' : 'reps', value: reps, key: `${i}:${j}:reps`,
         onInput: (v) => setReps(i, j, parseNum(v)),
-        onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d)) })),
+        onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d * (e.timed ? 5 : 1))) })),
     h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), doneText));
 }
 
 const targetReps = (e, j) => e.suggestion?.reps?.[j - e.sets.findIndex((s) => !s.warmup)] ?? e.repMin;
 /** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. */
-const doneLabel = (e, j, reps) => `${setLabel(e, j).split(' of ')[0]} done · ${reps ?? '–'} rep${reps === 1 ? '' : 's'}`;
+const doneLabel = (e, j, reps) => `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
 
 function stepField({ label, unit, value, key, decimal = false, onInput, onStep }) {
   const inp = numInput({ value, decimal, label, placeholder: '–', onInput: (v) => { onInput(v); syncInputs(); } });
@@ -531,7 +533,7 @@ function collapsedCard(st, w, e, i, label) {
     } },
     exIcon(ex),
     h('span.grow', h('div.ex-name', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
-      h('div.small.muted.num', `${work.length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}${kg ? ` · ${fmtWeight(kg, units())}` : ''}`)),
+      h('div.small.muted.num', `${work.length} × ${rangeText(e)}${kg ? ` · ${fmtWeight(kg, units())}` : ''}`)),
     complete ? h('span.tick-mark', icon('check')) : n ? h('span.small.muted.num', `${n}/${work.length}`) : null),
     w.exercises.length > 1 ? dragGrip(ex?.name || e.exId, i, w.exercises.length, (d) => { reorder(i, i + d); root().querySelectorAll('.sortable')[i + d]?.querySelector('.grip')?.focus(); }) : null);
 }
@@ -542,7 +544,7 @@ function reviewSheet(i) {
   const e = aw().exercises[i];
   let k = 0;
   sheet(exName(store.get(), e.exId), (close) => h('div.stack',
-    e.sets.map((s, j) => h('div.row.between.nowrap', h('span.num', `${s.warmup ? 'Warm-up' : `Set ${++k}`}: ${setText(s, units())}`),
+    e.sets.map((s, j) => h('div.row.between.nowrap', h('span.num', `${s.warmup ? 'Warm-up' : `Set ${++k}`}: ${setText(s, units(), inSeconds(e))}`),
       h('button.btn.small', { type: 'button', onclick: () => { close(); commitAW((a) => { a.exercises[i].sets[j].done = false; }); focusEx = i; scrollToNext = true; render(); } }, 'Redo'))),
     h('button.btn.primary', { type: 'button', onclick: () => { close(); addSet(i); focusEx = i; scrollToNext = true; render(); } }, '+ Another set')));
 }
@@ -555,7 +557,7 @@ function lastText(st, w, exId) {
   const hist = E.historyAt(E.exerciseHistory(exId, st.workouts, { excludeId: w.editingId }), w.profileId, loadKind(exById(st, exId)));
   if (!hist.length) return null;
   const last = hist[0];
-  return `Last ${fmtDate(last.date)}: ${setsText(last.sets, units())}`;
+  return `Last ${fmtDate(last.date)}: ${setsText(last.sets, units(), isTimed(exId))}`;
 }
 
 function plateLine(st, ex, e) {
@@ -590,21 +592,21 @@ function exerciseCard(st, w, e, i, next, label) {
   const kg = weighted(st, w, e, ex);
   let workIdx = 0;
   const rows = e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : String(++workIdx), next && next[0] === i && next[1] === j, effort, kg));
-  const target = `${e.sets.filter((s) => !s.warmup).length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`;
+  const target = `${e.sets.filter((s) => !s.warmup).length} × ${rangeText(e)}`;
   return h('div.card.sortable', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
     h('div.row.nowrap', { style: { gap: '12px' } },
       howBtn(st, e.exId, '.lg'),
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? `${e.test.target} reps` : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : 'First time: do as many good reps as you can.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     addedLine(st, w, e, i, ex),
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
     !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
-    h('div.set-row.head', { class: [effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') }, h('span.center', 'Set'), kg ? h('span.center', u) : null, h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
+    h('div.set-row.head', { class: [effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') }, h('span.center', 'Set'), kg ? h('span.center', u) : null, h('span.center', inSeconds(e) ? 'Sec' : 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
     h('div.acts.plain-acts',
       ex ? h('button.act', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, icon('help'), 'How to') : null,
@@ -614,13 +616,13 @@ function exerciseCard(st, w, e, i, next, label) {
 }
 
 /** '8 reps', or '6–8 reps' when sets differ. */
-const aimReps = (reps) => { const [a, b] = [Math.min(...reps), Math.max(...reps)]; return `${a === b ? a : `${a}–${b}`} rep${b === 1 ? '' : 's'}`; };
+const aimReps = (reps, timed) => { const [a, b] = [Math.min(...reps), Math.max(...reps)]; return a === b ? countText(a, timed) : `${a}–${b} ${timed ? 'sec' : 'reps'}`; };
 
 function setRow(e, i, s, j, label, isNext, effort, kg = true) {
   const u = units();
   const kgIn = kg && numInput({ value: displayWeight(s.kg, u), label: `Set ${label} weight in ${u}`, placeholder: '–', onInput: (v) => { setKg(i, j, toKg(parseNum(v), u)); syncInputs(); } });
   if (kgIn) kgIn.dataset.k = `${i}:${j}:kg`;
-  const repIn = numInput({ value: s.reps ?? '', decimal: false, label: `Set ${label} reps`, placeholder: String(targetReps(e, j)), onInput: (v) => { setReps(i, j, parseNum(v)); syncInputs(); } });
+  const repIn = numInput({ value: s.reps ?? '', decimal: false, label: `Set ${label} ${inSeconds(e) ? 'seconds' : 'reps'}`, placeholder: String(targetReps(e, j)), onInput: (v) => { setReps(i, j, parseNum(v)); syncInputs(); } });
   repIn.dataset.k = `${i}:${j}:reps`;
   const rir = effort ? h('select.rir', { 'aria-label': `Set ${label} reps in reserve`, onchange: (ev) => commitAW((a) => { const v = ev.target.value; a.exercises[i].sets[j].rir = v === '' ? null : Number(v); }) },
     h('option', { value: '' }, '–'), [0, 1, 2, 3, 4].map((r) => h('option', { value: r, selected: s.rir === r }, r === 4 ? '4+' : String(r)))) : null;
@@ -845,7 +847,7 @@ function swapTo(i, ex) {
     const old = a.exercises[i];
     const done = old.sets.filter((x) => x.done);
     const left = old.sets.filter((x) => !x.warmup && !x.done).length || 1;
-    const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, repMin: old.repMin, repMax: old.repMax, restSec: s.settings.restOverrides?.[ex.id] ?? old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
+    const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, ...(isTimed(ex.id) === isTimed(old.exId) ? { repMin: old.repMin, repMax: old.repMax } : {}), restSec: s.settings.restOverrides?.[ex.id] ?? old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
     a.exercises[i] = done.length ? fresh : { ...fresh, note: old.note };
     if (done.length) {
       // Keep what was already lifted as its own entry, ahead of the replacement (and of its superset partner).
@@ -989,7 +991,7 @@ function tick() {
     restEl.className = `rest ${state}`;
     const clearTimer = () => { store.commit((s) => { s.timer = null; }, { silent: true, flush: true }); tick(); };
     const logged = lastLogged && w?.exercises[lastLogged[0]]?.sets[lastLogged[1]];
-    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), `${setText(logged, units())} logged`, h('b', 'Undo')) : null;
+    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), `${setText(logged, units(), w.exercises[lastLogged[0]]?.timed)} logged`, h('b', 'Undo')) : null;
     if (state === 'idle') restEl.replaceChildren(...(undo ? [undo] : []));
     else if (state === 'run') {
       restEl.replaceChildren(
@@ -1043,7 +1045,7 @@ async function discard() {
 }
 
 function cleanEntry(e) {
-  return { exId: e.exId, note: e.note || '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}), ...(e.test ? { test: e.test } : {}), ...(e.eased ? { eased: true } : {}),
+  return { exId: e.exId, note: e.note || '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}), ...(e.test ? { test: e.test } : {}), ...(e.eased ? { eased: true } : {}), ...(e.timed ? { timed: true } : {}),
     sets: e.sets.filter((s) => s.done && Number.isFinite(s.reps) && s.reps > 0)
       .map((s) => ({ kg: s.kg ?? 0, reps: s.reps, done: true, warmup: !!s.warmup, ...(Number.isFinite(s.rir) ? { rir: s.rir } : {}) })) };
 }
@@ -1110,7 +1112,7 @@ async function finish() {
 }
 
 function prText(p, u) {
-  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps${p.kg ? ` at ${fmtWeight(p.kg, u)}` : ''}`}`;
+  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, u)}` : ''}`}`;
 }
 
 /** The week so far and what's next, after a workout. */

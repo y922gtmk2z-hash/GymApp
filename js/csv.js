@@ -10,12 +10,12 @@ export const toCsv = (rows) => rows.map((r) => r.map(cell).join(',')).join('\r\n
 
 /** One row per logged set. names: {exercise(id)} */
 export function setsCsv(workouts, names) {
-  const rows = [['date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'reps', 'reps_in_reserve', 'note']];
+  const rows = [['date', 'workout', 'exercise', 'set', 'type', 'weight_kg', 'reps', 'reps_in_reserve', 'note', 'seconds']];
   for (const w of [...workouts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))) {
     for (const e of w.exercises || []) {
       let n = 0;
       for (const s of e.sets || []) {
-        rows.push([w.date, w.name, names.exercise(e.exId), s.warmup ? 'W' : ++n, s.warmup ? 'warm-up' : 'working', s.kg ?? 0, s.reps, s.rir ?? '', e.note || '']);
+        rows.push([w.date, w.name, names.exercise(e.exId), s.warmup ? 'W' : ++n, s.warmup ? 'warm-up' : 'working', s.kg ?? 0, e.timed ? '' : s.reps, s.rir ?? '', e.note || '', e.timed ? s.reps : '']);
       }
     }
   }

@@ -105,3 +105,23 @@ test('version 7 drops planned cardio nobody did, keeps what was logged, and turn
   assert.equal(JSON.stringify(v6), before, 'the old document is left alone');
   assert.equal(migrate({ ...v6, targets: { 'metric:weightKg': 80 } }).targets['metric:weightKg'], 80, 'a target already set wins');
 });
+
+test('version 10 plans planks in seconds, and leaves what was logged alone', () => {
+  const s = defaults();
+  s.version = 9;
+  const plank = { exId: 'plank', muscle: 'core', type: 'isolation', sets: 3, repMin: 10, repMax: 15, restSec: 30 };
+  const crunch = { ...plank, exId: 'crunch' };
+  s.routine = { active: true, sessions: [{ id: 'a', name: 'Core', muscles: ['core'], minutes: 45, profileId: 'gym', exercises: [plank, crunch, { ...plank, exId: 'side_plank', repMin: 30, repMax: 45 }] }] };
+  const day = (id, date) => ({ id, dayId: 'a', name: 'Core', kind: 'lift', exercises: [plank], cardio: [], ...(date ? { date } : {}) });
+  s.plans = { '2026-11-09': { weekStart: '2026-11-09', sessions: [day('old', '2026-11-10')] }, '2026-11-16': { weekStart: '2026-11-16', sessions: [day('done'), day('open')] } };
+  s.workouts = [{ id: 'w', date: '2026-11-16', sessionId: 'done', exercises: [{ exId: 'plank', repMin: 10, repMax: 15, sets: [{ kg: 0, reps: 12, done: true }] }], cardio: [] }];
+  const before = JSON.stringify(s);
+  const out = migrate(s);
+  assert.deepEqual(validate(out), []);
+  assert.equal(JSON.stringify(s), before, 'the old document is left alone');
+  const range = (e) => [e.repMin, e.repMax];
+  assert.deepEqual(out.routine.sessions[0].exercises.map(range), [[30, 60], [10, 15], [30, 45]]);
+  assert.deepEqual(out.plans['2026-11-16'].sessions.map((x) => range(x.exercises[0])), [[10, 15], [30, 60]]);
+  assert.deepEqual(out.plans['2026-11-09'], s.plans['2026-11-09']);
+  assert.deepEqual(out.workouts, s.workouts);
+});

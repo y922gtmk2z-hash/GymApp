@@ -86,10 +86,19 @@ const WHY_REPS = {
   short_rest: 'Your rests got shorter recently, which costs a few reps at first. Aim for the same while you get used to it.',
 };
 
+/** And for holds. */
+const WHY_HOLD = {
+  reps: 'You\'re inside your range but not at the top yet, so aim for 5 seconds more on each set.',
+  repeat: 'Some sets fell short of your range last time, so aim for 5 seconds more on those.',
+  reps_only: 'You\'re at the top of your range, so aim for 5 seconds more. If that\'s easy, try a harder variation.',
+  short_rest: 'Your rests got shorter recently, which costs a few seconds at first. Aim for the same while you get used to it.',
+};
+
 export function whyWeight(sug, days = null, weighted = true) {
-  if (!sug && !weighted) return 'There\'s no history for this one yet. Do as many good reps as you can within the range. From next time the app works it out from what you did.';
+  if (!sug && !weighted) return 'There\'s no history for this one yet. Do as much as you can with good form. From next time the app works it out from what you did.';
+  if (sug?.timed && !sug.kg && WHY_HOLD[sug.reason]) return WHY_HOLD[sug.reason];
   if (sug && !sug.kg && WHY_REPS[sug.reason]) return WHY_REPS[sug.reason];
-  if (sug && !sug.kg && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one, so it starts with fewer reps. They come back quickly.`;
+  if (sug && !sug.kg && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one, so it starts with ${sug.timed ? 'shorter holds' : 'fewer reps'}. It comes back quickly.`;
   if (!sug) return 'There\'s no history for this one yet. Pick a weight you can control for every rep. From next time the app works it out from what you did.';
   if (sug.reason === 'layoff') return `It's been ${sug.days || days || 14} days since you last did this, so it starts lighter. If it goes well you'll be back to your old weight within a few sessions.`;
   if (sug.reason === 'rusty') return `You've kept training, but it's been ${sug.days || days} days since this one, so it starts a little lighter.`;

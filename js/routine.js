@@ -5,7 +5,7 @@
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.
 import { clone, weekday, uid } from './util.js';
 import { cleanGroups, repRest, applyDeload, maxExercises, orderSession, pairSupersets, estimateSessionSec, REP_REST } from './engine.js';
-import { MUSCLES, LEGS, dayName, muscleGroups } from './data.js';
+import { MUSCLES, LEGS, dayName, muscleGroups, isTimed } from './data.js';
 import { fillSession } from './fill.js';
 
 /** Which workout in the plan a session is: stays the same every time it comes round. Very old ones only have a splitKey. */
@@ -223,8 +223,9 @@ export const list = {
     if (k !== i) return e;
     const n = { ...e, ...p };
     n.sets = Math.max(1, Math.min(10, n.sets));
-    n.repMin = Math.max(1, Math.min(50, n.repMin));
-    n.repMax = Math.max(1, Math.min(50, n.repMax));
+    const [least, most] = isTimed(n.exId) ? [5, 600] : [1, 50];
+    n.repMin = Math.max(least, Math.min(most, n.repMin));
+    n.repMax = Math.max(least, Math.min(most, n.repMax));
     if (n.repMin > n.repMax) { if ('repMin' in p) n.repMax = n.repMin; else n.repMin = n.repMax; }
     n.restSec = Math.max(15, Math.min(600, n.restSec));
     return n;
