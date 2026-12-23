@@ -12,7 +12,7 @@ import { withSampleData } from '../sample.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
-import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, STRENGTH_EQUIPMENT, CARDIO_EQUIPMENT, PATTERNS, LIBRARY, ACTIVITIES } from '../data.js';
+import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, STRENGTH_EQUIPMENT, CARDIO_EQUIPMENT, guessPattern, LIBRARY, ACTIVITIES } from '../data.js';
 
 const PLAIN = { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' };
 const lib = { tab: 'exercises', q: '', muscle: '', equip: '' };
@@ -295,7 +295,7 @@ function uniqueId(base, taken) {
 }
 
 function editCustomExercise(ctx, existing) {
-  const d = existing ? JSON.parse(JSON.stringify(existing)) : { name: '', primary: 'chest', secondary: [], type: 'compound', pattern: 'h_push', equip: [['dumbbell']], alternatives: [] };
+  const d = existing ? JSON.parse(JSON.stringify(existing)) : { name: '', primary: 'chest', secondary: [], type: 'compound', equip: [['dumbbell']], alternatives: [] };
   sheet(existing ? 'Edit exercise' : 'Custom exercise', (close) => {
     const tags = new Set(d.equip[0] || []);
     const chips = h('div.row', STRENGTH_EQUIPMENT.map((t) => {
@@ -312,12 +312,12 @@ function editCustomExercise(ctx, existing) {
     }));
     return h('div.stack',
       field('Name', h('input', { type: 'text', value: d.name, oninput: (e) => { d.name = e.target.value; } })),
-      field('Primary muscle', h('select', { onchange: (e) => { d.primary = e.target.value; } }, MUSCLES.map((m) => h('option', { value: m, selected: d.primary === m }, MUSCLE_LABEL[m])))),
-      h('div.field', h('label', 'Type'), segmented({ label: 'Type', value: d.type, options: [{ value: 'compound', label: 'Big lift' }, { value: 'isolation', label: 'Small lift' }], onChange: (v) => { d.type = v; } })),
-      field('Movement pattern', h('select', { onchange: (e) => { d.pattern = e.target.value; } }, PATTERNS.map((p) => h('option', { value: p, selected: d.pattern === p }, p.replace('_', ' '))))),
-      h('div.field', h('label', 'Equipment needed (all of)'), chips),
-      h('div.field', h('label', 'Secondary muscles'), sec),
-      h('div.row.end',
+      field('Main muscle', h('select', { onchange: (e) => { d.primary = e.target.value; } }, MUSCLES.map((m) => h('option', { value: m, selected: d.primary === m }, MUSCLE_LABEL[m])))),
+      h('div.field', h('label', 'Type'), segmented({ label: 'Type', value: d.type, options: [{ value: 'compound', label: 'Big lift' }, { value: 'isolation', label: 'Small lift' }], onChange: (v) => { d.type = v; } }),
+        h('span.hint', 'Big lifts bend more than one joint, like a squat or a row. They get longer rests.')),
+      h('div.field', h('label', 'Equipment needed'), chips),
+      h('div.field', h('label', 'Also works (optional)'), sec),
+      h('div.sheet-foot', h('div.row.nowrap',
         existing ? h('button.btn.danger', { type: 'button', onclick: () => {
           ctx.commit((s) => { const x = s.customExercises.find((e) => e.id === existing.id); x.deleted = true; });
           close(); toast('Exercise removed (kept in history)');
@@ -326,12 +326,14 @@ function editCustomExercise(ctx, existing) {
           if (!d.name.trim()) { toast('Give it a name'); return; }
           d.equip = [[...tags].length ? [...tags] : ['bodyweight']];
           d.name = d.name.trim();
+          d.secondary = d.secondary.filter((m) => m !== d.primary);
+          if (!existing || d.primary !== existing.primary || d.type !== existing.type) d.pattern = guessPattern(d);
           ctx.commit((s) => {
             if (existing) Object.assign(s.customExercises.find((e) => e.id === existing.id), d);
             else s.customExercises.push({ ...d, id: uniqueId(d.name, new Set([...LIBRARY, ...s.customExercises].map((e) => e.id))) });
           });
           close(); toast('Saved');
-        } }, 'Save')));
+        } }, 'Save'))));
   });
 }
 

@@ -71,6 +71,9 @@ export function uid() {
 
 export const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
+/** How much to scale text for the iPhone's text size, from its body size in px (17 is standard). Capped so rows still fit, sooner on narrow phones. */
+export const textScale = (px, width = 390) => (px > 0 ? round(clamp(px / 17, 0.88, width < 350 ? 1.2 : 1.5), 3) : 1);
+
 export function round(x, dp = 0) {
   const f = 10 ** dp;
   return Math.round(x * f) / f;

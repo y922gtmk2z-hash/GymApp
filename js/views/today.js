@@ -1,9 +1,8 @@
-// Home: the week, today's session, quick workout, then the weekly goal, level and quests, lifts and badges.
+// Home: the week, today's session, quick workout, then the weekly goal, level and quests. Trends and badges are in Progress.
 import { h, bar, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, weekStart, addDays, fmtDate, daysBetween, clone, weekday, WEEKDAY_SHORT, fmtDuration } from '../util.js';
 import { MUSCLES, muscleGroups } from '../data.js';
-import { XP, setGoal, liftGains } from '../game.js';
-import { milestones, nextMilestones } from '../milestones.js';
+import { XP, setGoal } from '../game.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { ensureWeek } from './plan.js';
@@ -12,12 +11,11 @@ import { catchUpCard } from './catchup.js';
 import { muscleStatus, otherWorkouts, doToday } from '../adapt.js';
 import * as store from '../store.js';
 import * as S from '../stats.js';
-import * as W from '../weight.js';
-import { fromKg, fmtBodyWeight, fmtVolume } from '../units.js';
+import { fmtVolume } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { checkInSheet } from './progress.js';
-import { planFor, weekStrip, sessionLines, profileOf, sessionMinutes, workoutForSession, dayLabel, game, icon, exIcon, actIcon, bodyFig, sessionLevels, muscleText, exName, exById, actName } from './common.js';
+import { planFor, weekStrip, sessionLines, profileOf, sessionMinutes, workoutForSession, dayLabel, game, icon, actIcon, bodyFig, sessionLevels, muscleText, exById, actName } from './common.js';
 
 /** Extra cards other modules add (summary, banners). Each: (ctx, {today, wk}) => Node|null */
 export const extras = { top: [], bottom: [] };
@@ -75,9 +73,6 @@ export function render(root, ctx) {
   }
 
   stack.append(weekCard(ctx, plan, g, today, wk), levelCard(g));
-  const pc = progressCard(st, today);
-  if (pc) stack.append(pc);
-  stack.append(badgeCard(st));
 }
 
 // ---------- Home cards ----------
@@ -180,41 +175,6 @@ function weekCard(ctx, plan, g, today, wk) {
       h('span.num.small', `${steps ? Math.round(steps.stepsAvg / 100) / 10 + 'k' : '–'}/${stepT / 1000}k`)));
   }
   return h('section.card', { 'aria-label': 'This week' }, kids);
-}
-
-function spark(series) {
-  const ys = series.map((p) => p.y);
-  const lo = Math.min(...ys), hi = Math.max(...ys);
-  const pts = ys.map((y, i) => `${(2 + (i / (ys.length - 1)) * 76).toFixed(1)},${(22 - ((y - lo) / (hi - lo || 1)) * 18).toFixed(1)}`);
-  return h('span.spark', { html: `<svg viewBox="0 0 80 26" aria-hidden="true"><polyline points="${pts.join(' ')}"/></svg>` });
-}
-
-/** What's improving: lifts and the weight goal. */
-function progressCard(st, today) {
-  const u = st.settings.units;
-  const gains = liftGains(st.workouts, today);
-  const wg = st.weightGoal?.active ? st.weightGoal : null;
-  if (!gains.length && !wg) return null;
-  const avg7 = wg ? S.recentAverage(S.metricSeries(st.metrics, 'weightKg'), today, 7) : null;
-  const pct = wg ? W.progressPct(wg, avg7) : 0;
-  return h('section.card', { 'aria-label': 'Getting stronger' },
-    h('div.card-head', h('h2', gains.length ? 'Getting stronger' : 'Weight goal'), h('a.link-btn.small', { href: '#/progress' }, 'All progress')),
-    gains.length ? h('p.small.muted.sub', 'Your most improved lifts in the last 8 weeks') : null,
-    gains.map((g) => h('div.ex-line.tall', exIcon(exById(st, g.exId)), h('span.grow', h('div.ex-name', exName(st, g.exId)), h('div.small.muted.num', `${Math.round(fromKg(g.from, u))} → ${Math.round(fromKg(g.to, u))} ${u} est. max`)), spark(g.series), h('strong.good.num', `+${Math.round(g.pct)}%`))),
-    
-    wg ? h('div.stack.tight', h('div.row.between', h('span.small', `Weight: ${avg7 !== null ? fmtBodyWeight(avg7, u) : '–'} → ${fmtBodyWeight(wg.targetKg, u)}`), h('strong.small.num', `${Math.round(pct)}%`)), bar(pct, 100, { cls: '.good', label: 'Progress to weight target' })) : null);
-}
-
-function badgeCard(st) {
-  const ic = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
-  const got = milestones({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal }).reverse();
-  const next = nextMilestones(st);
-  const badge = (b, sub, cls = '') => h('div.badge-tile' + cls, h('span.badge-ic', { class: b.kind }, icon(ic[b.kind])), h('b', b.title), sub);
-  return h('section.card', { 'aria-label': 'Badges' },
-    h('div.card-head', h('h2', 'Badges'), h('span.small.muted', `${got.length} earned`)),
-    h('div.badge-shelf', { tabindex: '0', role: 'group', 'aria-label': 'Badges, next ones first' },
-      next.map((b) => badge(b, h('div.stack.tight', bar(b.value, b.target, { cls: '.xp', label: b.title }), h('small', b.target - b.value < 1000 && b.id !== 'volume' ? `${b.target - b.value} to go` : `${b.pct}%`)), '.locked')),
-      got.slice(0, 8).map((b) => badge(b, h('small', fmtDate(b.date))))));
 }
 
 /** Not enough time today: cut the session down, keep the most important work. */

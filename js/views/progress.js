@@ -10,7 +10,7 @@ import { fromKg, toKg, fmtWeight, fmtBodyWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, planFor, icon, exIcon, volRow } from './common.js';
 import { liftGains } from '../game.js';
-import { milestones, activityByDay } from '../milestones.js';
+import { milestones, nextMilestones, activityByDay } from '../milestones.js';
 
 export const METRICS = [
   { key: 'weightKg', label: 'Weight', unit: 'kg', weight: true, dp: 1, core: true },
@@ -28,7 +28,7 @@ export const METRICS = [
 ];
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'body', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allMilestones: false };
+const ui = { tab: 'body', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allBadges: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -304,6 +304,8 @@ function renderLifts(stack, ctx) {
     return;
   }
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
+  const gains = gainsCard(ctx, today);
+  if (gains) stack.append(gains);
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
   const series = S.e1rmSeries(ui.lift, st.workouts);
   const from = C.rangeStart(ui.range, today, series[0]?.x);
@@ -327,6 +329,25 @@ function renderLifts(stack, ctx) {
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
 }
 
+function spark(series) {
+  const ys = series.map((p) => p.y);
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  const pts = ys.map((y, i) => `${(2 + (i / (ys.length - 1)) * 76).toFixed(1)},${(22 - ((y - lo) / (hi - lo || 1)) * 18).toFixed(1)}`);
+  return h('span.spark', { html: `<svg viewBox="0 0 80 26" aria-hidden="true"><polyline points="${pts.join(' ')}"/></svg>` });
+}
+
+/** The most improved lifts. Tap one to see its chart. */
+function gainsCard(ctx, today) {
+  const st = ctx.state;
+  const u = st.settings.units;
+  const gains = liftGains(st.workouts, today);
+  if (!gains.length) return null;
+  return h('section.card', { 'aria-label': 'Getting stronger' },
+    h('div', h('h2', 'Getting stronger'), h('p.small.muted.sub', 'Most improved in the last 8 weeks. Tap one for its chart.')),
+    h('div.vol.pick', gains.map((g) => h('button.gain-row', { type: 'button', 'aria-pressed': String(g.exId === ui.lift), 'aria-label': `${exName(st, g.exId)}, up ${Math.round(g.pct)}%. Show chart`, onclick: () => { ui.lift = g.exId; ctx.rerender(); } },
+      exIcon(exById(st, g.exId)), h('span.grow', h('span.ex-name.block', exName(st, g.exId)), h('span.small.muted.num.block', `${Math.round(fromKg(g.from, u))} → ${Math.round(fromKg(g.to, u))} ${u} est. max`)), spark(g.series), h('strong.good.num', `+${Math.round(g.pct)}%`)))));
+}
+
 function renderRepsLift(stack, ctx, ids) {
   const st = ctx.state;
   const today = todayFn();
@@ -345,7 +366,7 @@ function renderRepsLift(stack, ctx, ids) {
     targetBlock(ctx, key, { start: series[0]?.y ?? null, current: series[series.length - 1]?.y ?? null, def: { unit: 'reps' }, label: 'Reps', fmt: (v) => `${v} reps` })));
 }
 
-// ---------- Consistency and milestones ----------
+// ---------- Consistency and badges ----------
 
 function consistencyCard(st, today) {
   const weeks = 16;
@@ -364,15 +385,18 @@ function consistencyCard(st, today) {
       h('div.heatmap', { role: 'img', 'aria-label': `Trained on ${active} days in the last ${weeks} weeks` }, cells)));
 }
 
-function milestonesCard(st, ctx) {
-  const all = milestones({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal });
+function badgesCard(st, ctx) {
   const ic = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
-  return h('section.card', { 'aria-label': 'Milestones' },
-    h('div.card-head', h('h2', 'Milestones'), h('span.small.muted', `${all.length} reached`)),
-    all.length ? h('div', [...all].reverse().slice(0, ui.allMilestones ? all.length : 4).map((m) => h('div.line',
-      icon(ic[m.kind] || 'medal', '.gold'), h('span.grow', m.title), h('span.small.muted', fmtDate(m.date, { year: true })))))
-      : h('p.small.muted', 'Your first workout is your first milestone.'),
-    all.length > 4 ? moreButton(ctx, 'allMilestones', `Show all ${all.length}`) : null);
+  const got = milestones({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal }).reverse();
+  const badge = (b, sub, cls = '') => h('div.badge-tile' + cls, h('span.badge-ic', { class: b.kind }, icon(ic[b.kind] || 'medal')), h('b', b.title), sub);
+  const toGo = (b) => (b.target - b.value < 1000 && b.id !== 'volume' ? `${b.target - b.value} to go` : `${b.pct}%`);
+  return h('section.card', { 'aria-label': 'Badges' },
+    h('div.card-head', h('h2', 'Badges'), h('span.small.muted', `${got.length} earned`)),
+    h('div.badge-shelf', { tabindex: '0', role: 'group', 'aria-label': 'Badges, next ones first' },
+      nextMilestones(st).map((b) => badge(b, h('div.stack.tight', bar(b.value, b.target, { cls: '.xp', label: b.title }), h('small', toGo(b))), '.locked')),
+      got.slice(0, 8).map((b) => badge(b, h('small', fmtDate(b.date))))),
+    ui.allBadges ? h('div', got.map((m) => h('div.line', icon(ic[m.kind] || 'medal', '.gold'), h('span.grow', m.title), h('span.small.muted', fmtDate(m.date, { year: true }))))) : null,
+    got.length > 8 ? moreButton(ctx, 'allBadges', `Show all ${got.length}`) : null);
 }
 
 // ---------- Training volume ----------
@@ -388,7 +412,7 @@ function summaryCard(st, plan, today, wk) {
   const delta = (d, f) => (d === null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${f(Math.abs(d))}`);
   const tiles = [
     h('div.tile', h('div.v', plan ? `${done}/${planned.length}` : String(done)), h('div.l', 'Sessions')),
-    h('div.tile', h('div.v', String(prs)), h('div.l', 'Lifts with a PR')),
+    h('div.tile', h('div.v', String(prs)), h('div.l', 'Lifts with a record')),
     h('div.tile', h('div.v', delta(wt.delta, (v) => `${round(fromKg(v, units), 1)} ${units}`)), h('div.l', 'Weight vs last week')),
     h('div.tile', h('div.v', delta(rhr.delta, (v) => `${Math.round(v)}`)), h('div.l', 'Resting HR vs last week')),
   ];
@@ -449,5 +473,5 @@ function renderVolume(stack, ctx) {
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
   const curPlan = planFor(st, wk) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
-  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), milestonesCard(st, ctx));
+  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), badgesCard(st, ctx));
 }

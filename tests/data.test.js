@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIBRARY, ACTIVITIES, MUSCLES, EQUIPMENT, PATTERNS, defaultProfiles } from '../js/data.js';
+import { LIBRARY, ACTIVITIES, MUSCLES, EQUIPMENT, PATTERNS, defaultProfiles, guessPattern } from '../js/data.js';
+import { textScale } from '../js/util.js';
 import { availableExercises, isAvailable } from '../js/engine.js';
 
 const [gym, home] = defaultProfiles();
@@ -55,4 +56,21 @@ test('activities are valid and home has steady and interval options', () => {
   // Low impact first
   const firstHigh = ACTIVITIES.findIndex((a) => a.impact === 'high');
   assert.ok(ACTIVITIES.slice(firstHigh).every((a) => a.impact === 'high'));
+});
+
+test('a person\'s own exercise gets a sensible movement without being asked', () => {
+  for (const m of MUSCLES) for (const type of ['compound', 'isolation']) assert.ok(PATTERNS.includes(guessPattern({ name: 'My move', primary: m, type })), `${m} ${type}`);
+  assert.equal(guessPattern({ name: 'Neutral-grip pulldown', primary: 'back', type: 'compound' }), 'v_pull');
+  assert.equal(guessPattern({ name: 'Reverse fly', primary: 'shoulders', type: 'isolation' }), 'rear_delt');
+  const wrong = LIBRARY.filter((e) => guessPattern(e) !== e.pattern).map((e) => e.id);
+  assert.ok(wrong.length <= LIBRARY.length * 0.06, `library misses: ${wrong.join(', ')}`);
+});
+
+test('text scale follows the iPhone size within limits', () => {
+  assert.equal(textScale(17), 1);
+  assert.equal(textScale(23), 1.353);
+  assert.equal(textScale(53), 1.5);
+  assert.equal(textScale(53, 320), 1.2);
+  assert.equal(textScale(10), 0.88);
+  assert.equal(textScale(NaN), 1);
 });

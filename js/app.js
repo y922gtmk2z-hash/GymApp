@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { requestPersist } from './db.js';
 import { h, clear, toast, icon, syncLayers } from './ui.js';
-import { fmtDuration, isoDate } from './util.js';
+import { fmtDuration, isoDate, textScale } from './util.js';
 import * as today from './views/today.js';
 import * as plan from './views/plan.js';
 import * as progress from './views/progress.js';
@@ -93,6 +93,18 @@ export function applyTheme(theme) {
   try { localStorage.setItem('gym-theme', JSON.stringify(theme)); } catch { /* ignore */ }
 }
 
+/** Follow the text size set in iPhone Settings. Elsewhere the browser's own font size applies. */
+function applyTextSize() {
+  if (!CSS.supports('-webkit-touch-callout', 'none')) return;
+  const probe = h('span#text-probe', { style: { font: '-apple-system-body', position: 'absolute', visibility: 'hidden' } });
+  document.body.append(probe);
+  const scale = textScale(parseFloat(getComputedStyle(probe).fontSize), innerWidth);
+  probe.remove();
+  document.documentElement.style.fontSize = `${scale * 100}%`;
+  document.documentElement.style.setProperty('--ts', scale);
+  document.documentElement.classList.toggle('big-text', scale >= 1.2);
+}
+
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol === 'file:') return;
@@ -125,6 +137,8 @@ export function onBoot(f) { hooks.push(f); }
 async function boot() {
   const state = await store.init();
   applyTheme(state.settings.theme);
+  applyTextSize();
+  addEventListener('focus', applyTextSize);
   store.subscribe((s) => {
     applyTheme(s.settings.theme);
     render({ keepScroll: true });
