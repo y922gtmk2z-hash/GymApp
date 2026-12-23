@@ -58,6 +58,7 @@ function render({ keepScroll = false } = {}) {
     startWorkout: workout.startWorkout,
     quickCardio: workout.quickCardio,
     editWorkout: workout.editWorkout,
+    applyUpdate,
   };
   VIEWS[r.name].render(viewEl, ctx);
   renderResume();
@@ -105,19 +106,34 @@ function applyTextSize() {
   document.documentElement.classList.toggle('big-text', scale >= 1.2);
 }
 
+let applyUpdate = null; // set when a new version is downloaded and waiting
+
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol === 'file:') return;
   navigator.serviceWorker.register('sw.js').then((reg) => {
-    const promptUpdate = (w) => {
-      toast('Update ready', { action: 'Reload', ms: 15000, onAction: () => w.postMessage('skipWaiting') });
+    const offer = () => {
+      if (!reg.waiting || !navigator.serviceWorker.controller) return;
+      // Stays in More until used, so missing the message never leaves anyone on an old version.
+      applyUpdate = () => reg.waiting?.postMessage('skipWaiting');
+      if (route().name === 'more') render({ keepScroll: true });
+      if (!store.get().activeWorkout) toast('Update ready', { action: 'Reload', ms: 15000, onAction: applyUpdate });
     };
-    if (reg.waiting && navigator.serviceWorker.controller) promptUpdate(reg.waiting);
+    // Downloaded last time but not used: switch now, before anything has been started.
+    if (reg.waiting && navigator.serviceWorker.controller && !store.get().activeWorkout) reg.waiting.postMessage('skipWaiting');
+    else offer();
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
-      w?.addEventListener('statechange', () => {
-        if (w.state === 'installed' && navigator.serviceWorker.controller) promptUpdate(w);
-      });
+      w?.addEventListener('statechange', () => { if (w.state === 'installed') offer(); });
+    });
+    // iPhone keeps the app open in the background for days, so check on return too, at most hourly.
+    let checked = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      offer();
+      if (Date.now() - checked < 3600e3) return;
+      checked = Date.now();
+      reg.update().catch(() => { /* offline */ });
     });
   }).catch((e) => console.warn('SW registration failed', e));
   let reloading = false;

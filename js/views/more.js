@@ -105,6 +105,8 @@ export function render(root, ctx) {
 function renderMenu(root, ctx) {
   const st = ctx.state;
   ctx.setTitle('More');
+  if (ctx.applyUpdate) root.append(h('div.card.rows.update', h('button.nav-row', { type: 'button', onclick: ctx.applyUpdate },
+    h('span.nav-ic.accent', icon('arrow_d')), h('span.grow', h('b', 'Update ready'), h('span.small.muted', 'Tap to get the new version. Your data stays.')), icon('chev_r', '.go'))));
   root.append(h('div.stack', [...new Set(SECTIONS.map((s) => s.group))].map((g) => h('section.stack.tight', { 'aria-label': g },
     h('h2.group', g),
     h('div.card.rows', SECTIONS.filter((s) => s.group === g).map((s) =>
