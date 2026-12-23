@@ -1,6 +1,6 @@
 // Home: progress and streak, today's session, quick workout, quests, week, badges.
-import { h, bar, sheet, segmented } from '../ui.js';
-import { today as todayFn, weekStart, addDays, fmtDate, daysBetween } from '../util.js';
+import { h, bar, sheet, segmented, toast } from '../ui.js';
+import { today as todayFn, weekStart, addDays, fmtDate, daysBetween, clone, weekday, WEEKDAY_SHORT } from '../util.js';
 import { MUSCLES } from '../data.js';
 import { XP, setGoal, liftGains } from '../game.js';
 import { milestones, nextMilestones } from '../milestones.js';
@@ -9,7 +9,8 @@ import { quickSheet } from './quick.js';
 import { ensureWeek } from './plan.js';
 import { setupWizard } from './setup.js';
 import { catchUpCard } from './catchup.js';
-import { muscleStatus } from '../adapt.js';
+import { muscleStatus, otherWorkouts, doToday } from '../adapt.js';
+import * as store from '../store.js';
 import * as S from '../stats.js';
 import * as W from '../weight.js';
 import { fromKg, fmtBodyWeight } from '../units.js';
@@ -51,7 +52,8 @@ export function render(root, ctx) {
     stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose your days and what to train on each. It takes about a minute.'),
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
   } else if (!todays.length) stack.append(restCard(ctx, plan, today));
-  for (const s of todays) stack.append(sessionCard(ctx, s));
+  const main = todays.find((s) => s.kind === 'lift' && !workoutForSession(st, s.id)) || todays[0];
+  for (const s of todays) stack.append(sessionCard(ctx, s, s === main ? switchButton(ctx, plan, today) : null));
   stack.append(quickButtons(ctx), questCard(g));
 
   // One suggestion at a time; the rest are a tap away.
@@ -126,7 +128,8 @@ function restCard(ctx, plan, today) {
   const next = plan.sessions.find((s) => s.date > today && !s.skipped);
   return h('div.card.hero',
     h('div.row.between.nowrap', h('div', h('div.eyebrow', 'Today'), h('h2', 'Rest day'), h('p.muted', next ? `Next: ${next.name}, ${dayLabel(next.date, today).toLowerCase() === 'tomorrow' ? 'tomorrow' : fmtDate(next.date, { weekday: true })}.` : 'No more sessions this week. Nice work.')),
-      next?.kind === 'lift' ? bodyFig(sessionLevels(st, next), '.small-fig') : null));
+      next?.kind === 'lift' ? bodyFig(sessionLevels(st, next), '.small-fig') : null),
+    switchButton(ctx, plan, today, 'Train today instead'));
 }
 
 function questCard(g) {
@@ -212,7 +215,54 @@ function shortSheet(ctx, s) {
     h('div.chip-grid', [15, 20, 30, 45].filter((m) => m < full).map((m) => h('button.btn', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
 }
 
-function sessionCard(ctx, s) {
+/** Pick any other workout from this week's plan. Null when there is nothing to pick. */
+function switchButton(ctx, plan, today, label = null) {
+  const st = ctx.state;
+  if (st.activeWorkout || !otherWorkouts(plan, st.workouts, today).length) return null;
+  const doneToday = plan.sessions.some((s) => s.date === today && workoutForSession(st, s.id));
+  return h('button.btn.block', { type: 'button', onclick: () => switchSheet(ctx, plan, today) }, icon('swap'), label || (doneToday ? 'Do another workout' : 'Do a different workout'));
+}
+
+function switchSheet(ctx, plan, today) {
+  const st = ctx.state;
+  const list = otherWorkouts(plan, st.workouts, today);
+  const planned = plan.sessions.some((s) => s.date === today && s.kind === 'lift' && !s.skipped && !workoutForSession(st, s.id));
+  const wk = plan.weekStart;
+  const day = (d) => (d === today ? 'today' : d === addDays(today, 1) ? 'tomorrow' : WEEKDAY_SHORT[weekday(d) - 1]);
+  sheet('Pick a workout', (close) => {
+    const row = ({ session: s, done }) => {
+      const cardio = s.kind === 'cardio';
+      const when = done ? `Done ${day(s.date)}` : s.skipped ? 'Skipped' : s.date < today ? `Missed ${day(s.date)}` : `Planned ${day(s.date)}`;
+      return h('button.swap-row', { type: 'button', onclick: () => {
+        close();
+        if (done) { ctx.startWorkout(null, { quick: { ...clone(s), id: null } }); return; }
+        const before = clone(store.get().plans[wk]);
+        const r = doToday(before, s.id, today, store.get().workouts);
+        store.commit((x) => { x.plans[wk] = r.plan; });
+        window.scrollTo({ top: 0 });
+        toast(r.displaced ? r.displaced.date === today ? 'Both are on today' : `${r.displaced.name} moved to ${day(r.displaced.date)}` : `${s.name} is on today`,
+          { action: 'Undo', ms: 7000, onAction: () => store.commit((x) => { x.plans[wk] = before; }) });
+      } }, cardio ? actIcon(s.cardio[0].activityId) : bodyFig(sessionLevels(st, s), '.small-fig'),
+      h('span.grow', h('span.small.muted', when), h('b', s.name), h('span.small.muted', cardio ? `${s.minutes} min` : `${sessionMinutes(s)} min · ${s.exercises.length} exercises`)),
+      h('span.small', { style: { color: 'var(--accent)', fontWeight: 600 } }, done ? 'Repeat' : 'Do today'));
+    };
+    const todo = list.filter((x) => !x.done).sort((a, b) => (a.session.kind === 'cardio') - (b.session.kind === 'cardio'));
+    const did = list.filter((x) => x.done);
+    return h('div.stack',
+      todo.length ? h('p.small.muted', planned ? 'It swaps places with today\'s workout, this week only.' : 'It moves to today, this week only.') : null,
+      todo.length ? h('div.stack.tight', todo.map(row)) : null,
+      did.length ? h('div.stack.tight', h('h3', 'Already done this week'), did.map(row)) : null);
+  });
+}
+
+/** What's in today's workout. Tap an exercise for its how-to, and start with it if you like. */
+function exercisesSheet(ctx, s, done) {
+  const close = sheet(s.name, h('div.stack',
+    h('p.small.muted', done ? 'Tap an exercise to see how to do it.' : 'Tap an exercise to see how to do it, or to start with it.'),
+    h('div.stack.tight', sessionLines(ctx.state, s, { action: done ? null : (exId) => ({ label: 'Start with this exercise', run: () => { close(); ctx.startWorkout(s.id, { first: exId }); } }) }))));
+}
+
+function sessionCard(ctx, s, switcher = null) {
   const st = ctx.state;
   const done = workoutForSession(st, s.id);
   const resume = st.activeWorkout?.sessionId === s.id;
@@ -227,8 +277,9 @@ function sessionCard(ctx, s) {
         cardio ? null : h('div.small', muscleText(muscles))),
       cardio ? actIcon(s.cardio[0].activityId, '.xl') : bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     done ? h('div.row', h('span.tick-mark', icon('check')), h('strong', 'Session complete')) : h('button.btn.primary.block.big', { type: 'button', onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : cardio ? 'Start cardio' : 'Start workout'),
+    switcher,
     cardio ? null : h('div.hero-links',
-      h('button.link-btn', { type: 'button', onclick: () => sheet(s.name, h('div.stack.tight', sessionLines(st, s))) }, 'See exercises'),
+      h('button.link-btn', { type: 'button', onclick: () => exercisesSheet(ctx, s, done) }, 'See exercises'),
       !done && !resume && mins > 20 ? h('button.link-btn', { type: 'button', onclick: () => shortSheet(ctx, s) }, 'Short on time?') : null));
 }
 

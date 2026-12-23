@@ -608,3 +608,47 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 .card .chip-scroll { margin: 0 -16px; padding: 2px 16px; }
 .segmented.small button { min-height: 44px; }
 .chip-scroll .chip { white-space: nowrap; }
+
+/* ---------- How to ---------- */
+.pose { --pose-bg: var(--bg-2); --body: #56627a; --muscle: #79869e; }
+:root[data-theme="light"] .pose { --body: #bcc6d6; --muscle: #94a2b8; }
+@media (prefers-color-scheme: light) { :root[data-theme="auto"] .pose { --body: #bcc6d6; --muscle: #94a2b8; } }
+.bm-far { fill: color-mix(in srgb, var(--body) 58%, var(--pose-bg, var(--bg))); }
+.pose .bm-b { stroke: var(--pose-bg, var(--bg)); stroke-width: .9; paint-order: stroke; }
+.eq, .eq-t, .eq-plate, .eq-side, .eq-bar { --eq: color-mix(in srgb, var(--text) 62%, var(--pose-bg, var(--bg))); }
+.eq { fill: var(--eq); }
+.eq-hole { fill: var(--pose-bg, var(--bg)); }
+.eq-t { stroke: var(--eq); stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.eq-bar { stroke: var(--eq); stroke-width: 2.6; stroke-linecap: round; }
+.eq-side { stroke: var(--eq); stroke-width: 5; stroke-linecap: round; }
+.eq-plate { fill: color-mix(in srgb, var(--eq) 30%, transparent); stroke: var(--eq); stroke-width: 1.8; }
+.eq-c { stroke: color-mix(in srgb, var(--text) 50%, var(--pose-bg, var(--bg))); stroke-width: 1; }
+.eq-band { stroke: var(--warn, #f5b041); stroke-width: 1.8; stroke-linecap: round; }
+.eq-pad { stroke: color-mix(in srgb, var(--text) 34%, var(--pose-bg, var(--bg))); stroke-width: 5; stroke-linecap: round; }
+.eq-box { fill: color-mix(in srgb, var(--text) 26%, var(--pose-bg, var(--bg))); }
+.eq-roll { fill: color-mix(in srgb, var(--text) 45%, var(--pose-bg, var(--bg))); }
+.eq-floor { stroke: var(--line); stroke-width: 1.4; stroke-linecap: round; }
+.pose { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--bg-2); border-radius: 20px; padding: 12px 8px; }
+.pose.one { grid-template-columns: minmax(0, 260px); justify-content: center; }
+.pose.act { justify-items: center; }
+.pose figure { margin: 0; min-width: 0; }
+.pose svg { display: block; width: 100%; height: auto; }
+.pose.act svg { width: 64%; }
+.pose figcaption { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; font-size: .9rem; font-weight: 600; }
+.pose figcaption b { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .78rem; background: var(--accent); color: var(--accent-ink); }
+.steps-list { list-style: none; counter-reset: s; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.steps-list li { counter-increment: s; display: flex; gap: 12px; }
+.steps-list li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .85rem; font-weight: 700; background: var(--card-2); }
+.avoid { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--warn) 13%, var(--card)); }
+.avoid strong { color: var(--warn); }
+.avoid.mine { background: var(--bg-2); }
+.avoid.mine strong { color: var(--accent); }
+.works { display: flex; align-items: center; gap: 14px; }
+.plain, .ex-line.tap { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.ex-line.tap { width: 100%; min-height: 44px; }
+.how { position: relative; }
+.how::after { content: "?"; position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; font-weight: 800; background: var(--accent); color: var(--accent-ink); }
+.pick-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
+.pick-row:last-child { border-bottom: 0; }
+.pick-row .list-btn { border-bottom: 0; flex: 1; min-width: 0; }
+.swap-row .ex-ic { width: 62px; height: 62px; background: var(--card); }

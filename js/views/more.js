@@ -6,13 +6,14 @@ import { isPersisted, backend } from '../db.js';
 import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { fmtWeight, displayWeight } from '../units.js';
 import { fmtDuration } from '../util.js';
-import { exName, actName, exById, exIcon, actIcon, icon, exerciseInfo, bodyFig, sessionLevels } from './common.js';
+import { exName, actName, exById, exIcon, actIcon, icon, howBtn, exerciseInfo, activityInfo, bodyFig, sessionLevels } from './common.js';
 import { withSampleData } from '../sample.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug } from '../util.js';
 import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, STRENGTH_EQUIPMENT, CARDIO_EQUIPMENT, PATTERNS, LIBRARY, ACTIVITIES } from '../data.js';
 
+const PLAIN = { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' };
 const lib = { tab: 'exercises', q: '', muscle: '', equip: '' };
 
 export function equipText(equip) {
@@ -43,15 +44,16 @@ function renderLibrary(root, ctx) {
           p[other] = p[other].filter((x) => x !== e.id);
         }, { silent: true });
         list.append(h('div.exercise-item', { style: never ? { opacity: 0.6 } : undefined },
-          h('button.icon-btn', { type: 'button', 'aria-label': `What ${e.name} works`, onclick: () => exerciseInfo(store.get(), e.id) }, exIcon(e)),
-          e.id.startsWith('c_') ? h('button.grow', { type: 'button', style: { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' }, onclick: () => editCustomExercise(ctx, e) }, info) : info,
+          howBtn(store.get(), e.id),
+          e.id.startsWith('c_') ? h('button.grow', { type: 'button', style: PLAIN, onclick: () => editCustomExercise(ctx, e) }, info)
+            : h('button.grow', { type: 'button', 'aria-label': `How to do ${e.name}`, style: PLAIN, onclick: () => exerciseInfo(store.get(), e.id) }, info),
           h('button.btn.icon.small.ghost', { type: 'button', 'aria-pressed': String(fav), 'aria-label': `${fav ? 'Remove' : 'Add'} ${e.name} ${fav ? 'from' : 'to'} favourites`, style: { color: fav ? 'var(--warn)' : 'var(--muted)' }, onclick: () => { toggle('favourite', 'exclude'); draw(); } }, fav ? '★' : '☆'),
           h('button.btn.icon.small.ghost', { type: 'button', 'aria-pressed': String(never), 'aria-label': `${never ? 'Allow' : 'Never use'} ${e.name}`, style: { color: never ? 'var(--bad)' : 'var(--muted)' }, onclick: () => { toggle('exclude', 'favourite'); draw(); } }, '⊘')));
       }
     } else {
       const items = allActivities(ctx.state.customActivities).filter((a) => (!q || a.name.toLowerCase().includes(q)) && (!lib.equip || a.equip.some((alt) => alt.includes(lib.equip))));
       if (!items.length) list.append(h('p.muted', 'No activities match.'));
-      for (const a of items) list.append(h(a.id.startsWith('c_') ? 'button.exercise-item.list-btn' : 'div.exercise-item', { type: 'button', onclick: a.id.startsWith('c_') ? () => editCustomActivity(ctx, a) : undefined },
+      for (const a of items) list.append(h('button.exercise-item.list-btn', { type: 'button', style: { justifyContent: 'flex-start' }, onclick: () => (a.id.startsWith('c_') ? editCustomActivity(ctx, a) : activityInfo(store.get(), a.id)) },
         actIcon(a.id), h('div.grow', h('div.ex-name', a.name), h('div.small.muted', `${a.impact === 'low' ? 'Low impact' : 'High impact'} · ${a.intensities.join(', ')}`),
           h('div.tiny.muted', equipText(a.equip)))));
     }

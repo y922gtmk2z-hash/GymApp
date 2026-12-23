@@ -334,3 +334,31 @@ export function bringForward(plan, muscles) {
   if (moved.length) p.first = moved;
   return p;
 }
+
+/** Every other workout in this week's plan that could be done today. `done` ones can be repeated. */
+export function otherWorkouts(plan, workouts, today) {
+  const done = (s) => workouts.some((w) => w.sessionId === s.id);
+  return plan.sessions.filter((s) => (done(s) ? true : s.date !== today && !(s.skipped && s.settled))).map((session) => ({ session, done: done(session) }));
+}
+
+/**
+ * Do a planned session today instead. Whatever was planned today takes its place: the other day if that is still
+ * to come, else the next free day, else it stays today too. Returns {plan, displaced: {name, date}|null}.
+ */
+export function doToday(plan, id, today, workouts) {
+  const p = clone(plan);
+  const end = addDays(p.weekStart, 6);
+  const s = p.sessions.find((x) => x.id === id);
+  const from = s.date;
+  const done = (x) => workouts.some((w) => w.sessionId === x.id);
+  const out = p.sessions.find((x) => x !== s && x.date === today && x.kind === s.kind && !x.skipped && !done(x));
+  Object.assign(s, { date: today, skipped: false, settled: false });
+  if (out) {
+    const free = (d) => !p.sessions.some((x) => x.date === d && x.kind === s.kind && !x.skipped);
+    if (from > today) out.date = from;
+    else for (let d = addDays(today, 1); d <= end; d = addDays(d, 1)) if (free(d)) { out.date = d; break; }
+  }
+  p.sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === 'lift' ? -1 : 1));
+  p.edited = true;
+  return { plan: p, displaced: out ? { name: out.name, date: out.date } : null };
+}

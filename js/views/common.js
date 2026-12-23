@@ -1,7 +1,10 @@
 // Helpers shared by views.
 import { h, sheet } from '../ui.js';
 import { iconSvg } from '../icons.js';
-import { exerciseSvg, bodySvg, combinedLevels } from '../bodymap.js';
+import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap.js';
+import { poseSvg, cropFor } from '../figure.js';
+import { howTo, cardioHowTo } from '../howto.js';
+import * as store from '../store.js';
 import { gameState } from '../game.js';
 import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
 import { estimateSessionSec } from '../engine.js';
@@ -42,17 +45,41 @@ export function muscleText(muscles, max = 4) {
 
 const equipText = (equip) => (equip?.length ? equip.map((alt) => alt.map((t) => EQUIPMENT_LABEL[t]).join(' + ')).join(' or ') : 'No equipment');
 
-/** What an exercise works, front and back. */
-export function exerciseInfo(st, exId) {
+/** How to do an exercise: start and finish pictures, steps, and what it works. `action`: optional {label, run}. */
+export function exerciseInfo(st, exId, { action = null } = {}) {
   const ex = exById(st, exId);
   if (!ex) return;
-  sheet(ex.name, h('div.stack',
-    bodyFig(combinedLevels([ex]), '.large', `Works ${muscleText([ex.primary])}`),
-    h('div.row.between', h('span', h('i.swatch.l3'), 'Main muscle'), h('strong', MUSCLE_LABEL[ex.primary])),
-    ex.secondary?.length ? h('div.row.between', h('span', h('i.swatch.l1'), 'Also works'), h('strong', ex.secondary.map((m) => MUSCLE_LABEL[m]).join(', '))) : null,
-    h('div.row.between', h('span', 'Equipment'), h('strong', { style: { textAlign: 'right' } }, equipText(ex.equip))),
-    st.exerciseNotes?.[exId] ? h('div.row.between', h('span', 'Setup'), h('strong', st.exerciseNotes[exId])) : null));
+  const how = howTo(exId);
+  const note = st.exerciseNotes?.[exId];
+  sheet(ex.name, (close) => h('div.stack',
+    how ? h('div.pose', { class: how.frames.length > 1 ? '' : 'one', role: 'img', 'aria-label': `${ex.name}: ${how.frames.map(([l]) => l.toLowerCase()).join(', then ')}` }, poseFrames(ex, how)) : null,
+    how?.note ? h('p.tiny.muted.center', how.note) : null,
+    how ? h('ol.steps-list', how.steps.map((t) => h('li', h('span', t)))) : h('p.muted', 'This is your own exercise, so there are no instructions. You can keep setup notes for it during a workout.'),
+    how ? h('div.avoid', h('strong', 'Avoid'), h('span', how.avoid)) : null,
+    note ? h('div.avoid.mine', h('strong', 'Your setup'), h('span', note)) : null,
+    h('div.works', bodyFig(combinedLevels([ex]), how ? '.small-fig' : '.mid', `Works ${muscleText([ex.primary])}`),
+      h('div.stack.tight.grow',
+        h('div.small', h('i.swatch.l3'), h('b', 'Main muscle'), ' ', h('span.muted', MUSCLE_LABEL[ex.primary])),
+        ex.secondary?.length ? h('div.small', h('i.swatch.l1'), h('b', 'Also works'), ' ', h('span.muted', ex.secondary.map((m) => MUSCLE_LABEL[m]).join(', '))) : null,
+        h('div.small', h('b', 'Equipment'), ' ', h('span.muted', equipText(ex.equip))))),
+    action ? h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); action.run(); } }, action.label)) : null));
 }
+
+function poseFrames(ex, how) {
+  const box = cropFor(how.frames.map(([, p]) => p), how.gear);
+  return how.frames.map(([label, p], i) => h('figure', { 'aria-hidden': 'true' }, h('div', { html: poseSvg(p, how.gear, exerciseLevels(ex), box) }),
+    h('figcaption', how.frames.length > 1 ? h('b', String(i + 1)) : null, label)));
+}
+
+/** How to do a cardio activity. */
+export function activityInfo(st, id) {
+  const steps = cardioHowTo(id);
+  if (!steps) return;
+  sheet(actName(st, id), h('div.stack', h('div.pose.one.act', actIcon(id, '.xl')), h('ol.steps-list', steps.map((t) => h('li', h('span', t))))));
+}
+
+/** An exercise's picture as a button that opens its how-to. */
+export const howBtn = (st, exId, cls = '', opts) => h('button.icon-btn.how', { type: 'button', 'aria-label': `How to do ${exName(st, exId)}`, onclick: () => exerciseInfo(store.get(), exId, opts) }, exIcon(exById(st, exId), cls));
 
 /** Inputs for the points, streak and quest rules. */
 export const gameInput = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal, goals: st.game.goals, exMuscle: (id) => exById(st, id)?.primary || null, today });
@@ -100,18 +127,18 @@ export function weekStrip(st, wk, today, { onDay } = {}) {
     }));
 }
 
-export function sessionLines(st, s) {
+/** What's in a session. Every line opens its how-to; `action(exId)` can add a button there. */
+export function sessionLines(st, s, { action = null } = {}) {
+  const cardioLine = (c, label, detail) => h(cardioHowTo(c.activityId) ? 'button.ex-line.tap' : 'div.ex-line', { type: 'button', onclick: () => activityInfo(st, c.activityId) }, actIcon(c.activityId, '.sm'), label, h('span.muted.num', detail));
   if (s.kind === 'cardio') {
     const c = s.cardio[0];
-    return [h('div.ex-line', actIcon(c.activityId, '.sm'), h('span.grow', actName(st, c.activityId)), h('span.muted.num', `${c.minutes} min · ${c.intensity === 'intervals' ? 'intervals' : 'steady'}`))];
+    return [cardioLine(c, h('span.grow', actName(st, c.activityId)), `${c.minutes} min · ${c.intensity === 'intervals' ? 'intervals' : 'steady'}`)];
   }
   const labels = supersetLabels(s.exercises);
-  const rows = s.exercises.map((e, i) => h('div.ex-line', exIcon(exById(st, e.exId), '.sm'),
+  const rows = s.exercises.map((e, i) => h('button.ex-line.tap', { type: 'button', 'aria-label': `${exName(st, e.exId)}, ${e.sets} sets of ${e.repMin} to ${e.repMax}. How to do it`, onclick: () => exerciseInfo(st, e.exId, { action: action?.(e.exId) }) }, exIcon(exById(st, e.exId), '.sm'),
     h('span.grow', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' }, title: 'Superset' }, labels[i]) : null, exName(st, e.exId)),
     h('span.muted.num', `${e.sets} × ${e.repMin}–${e.repMax}`)));
-  for (const c of (s.cardio || []).filter((x) => x.finisher)) {
-    rows.push(h('div.ex-line', actIcon(c.activityId, '.sm'), h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), h('span.muted.num', `${c.minutes} min`)));
-  }
+  for (const c of (s.cardio || []).filter((x) => x.finisher)) rows.push(cardioLine(c, h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), `${c.minutes} min`));
   return rows;
 }
 

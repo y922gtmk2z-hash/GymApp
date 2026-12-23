@@ -234,6 +234,11 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - What doesn't fit is named, and goes first next week. The usual plan returns the following Monday.
 - The muscle map on Home shows done, started, to come and missing.
 
+## 7c. [R5] Pick another workout, and how-tos (2026-12-23)
+- **Pick another workout:** Home can swap today's workout for any other in this week's plan, or train on a rest day. The two swap days, for this week only, with undo. Finished workouts can be repeated as an extra. From today's exercise list you can also start with any exercise.
+- **How-tos:** every built-in exercise has start and finish diagrams in the flat muscle-map style with worked muscles lit, four short steps and one thing to avoid. Cardio activities have steps and their icon. Custom exercises show muscles and the user's setup notes.
+- A how-to is one tap from wherever an exercise appears, including mid-workout and when choosing or swapping. It works offline.
+
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.
 

@@ -412,3 +412,38 @@ test('migrates version 3: the last plan carries over with plain names, exercises
   assert.deepEqual(s.workouts.map((w) => w.name), ['Chest & back', 'Garage session']);
   assert.equal(s.plans[WK].sessions[0].id, old.sessions[0].id);
 });
+
+// ---------- Picking another workout for today ----------
+
+test('doing a later workout today swaps the two days', () => {
+  const p = three();
+  const [mon, , fri] = p.sessions;
+  const r = A.doToday(p, fri.id, WK, []);
+  const at = (id) => r.plan.sessions.find((x) => x.id === id).date;
+  assert.equal(at(fri.id), WK);
+  assert.equal(at(mon.id), addDays(WK, 4));
+  assert.deepEqual(r.displaced, { name: mon.name, date: addDays(WK, 4) });
+  assert.equal(p.sessions[0].date, WK, 'the original is untouched');
+  assert.equal(propose(r.plan, [], WK), null, 'nothing counts as missed');
+});
+
+test('picking a missed workout moves today\'s to the next free day; a rest day just takes it', () => {
+  const p = three();
+  const [mon, wed] = p.sessions;
+  const r = A.doToday(p, mon.id, addDays(WK, 2), []);
+  assert.deepEqual(r.displaced, { name: wed.name, date: addDays(WK, 3) });
+  const rest = A.doToday(p, wed.id, addDays(WK, 1), []);
+  assert.equal(rest.displaced, null);
+  assert.equal(rest.plan.sessions.find((x) => x.id === wed.id).date, addDays(WK, 1));
+  // Sunday, nowhere left to go: both stay today.
+  const sun = { ...p, sessions: p.sessions.map((s, i) => (i === 2 ? { ...s, date: addDays(WK, 6) } : s)) };
+  assert.equal(A.doToday(sun, mon.id, addDays(WK, 6), []).displaced.date, addDays(WK, 6));
+});
+
+test('the picker lists what is left and what can be repeated, never today\'s own or covered sessions', () => {
+  const p = three();
+  p.sessions[2].skipped = true; p.sessions[2].settled = true;
+  const list = A.otherWorkouts(p, [did(p.sessions[0])], addDays(WK, 2));
+  assert.deepEqual(list.map((x) => [x.session.id, x.done]), [[p.sessions[0].id, true]]);
+  assert.equal(A.otherWorkouts(three(), [], WK).length, 2);
+});

@@ -10,7 +10,7 @@ import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
 import { rewardFor } from '../game.js';
 import { displayWeight, toKg, fromKg, fmtWeight, loadKind, increment } from '../units.js';
 import { today as todayFn, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
-import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, gameInput } from './common.js';
+import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, gameInput } from './common.js';
 import { exercisePicker, swapPicker } from './edit.js';
 import { doExport } from './more.js';
 
@@ -69,12 +69,18 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   };
 }
 
-/** Start a planned session (optionally shortened to `minutes`) or an empty workout. `quick` is a stand-alone session. */
-export async function startWorkout(sessionId, { minutes = null, quick = null, equipment = null } = {}) {
+/** Work on this exercise first. */
+function focusOn(exId) {
+  const i = exId ? aw().exercises.findIndex((e) => e.exId === exId) : -1;
+  if (i >= 0) { focusEx = i; scrollToNext = true; }
+}
+
+/** Start a planned session (optionally shortened to `minutes`, or with the `first` exercise up front) or an empty workout. `quick` is a stand-alone session. */
+export async function startWorkout(sessionId, { minutes = null, quick = null, equipment = null, first = null } = {}) {
   const st = store.get();
   const cur = st.activeWorkout;
   if (cur) {
-    if (!quick && (sessionId ? cur.sessionId === sessionId : !cur.sessionId)) { openOverlay(); return; }
+    if (!quick && (sessionId ? cur.sessionId === sessionId : !cur.sessionId)) { focusOn(first); openOverlay(); return; }
     const ok = await confirmSheet('Workout in progress', `You have “${cur.name}” in progress. Discard it and start a new one?`, { ok: 'Discard and start', danger: true });
     if (!ok) { openOverlay(); return; }
   }
@@ -102,6 +108,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   }
   store.commit((s) => { s.activeWorkout = w; s.timer = null; }, { silent: true, flush: true });
   focusEx = null; lastLogged = null; openCards = new Set();
+  focusOn(first);
   scrollToNext = true;
   openOverlay();
 }
@@ -299,8 +306,8 @@ function dockBody(st, w, next) {
   const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
   return h('div.dock-main',
     h('div.dock-head',
-      h('button.icon-btn', { type: 'button', 'aria-label': `What ${ex?.name || e.exId} works`, onclick: () => exerciseInfo(st, e.exId) }, exIcon(ex)),
-      h('div.grow', h('div.ex-name.clip', ex?.name || e.exId),
+      howBtn(st, e.exId),
+      h('button.grow.plain', { type: 'button', 'aria-label': `${ex?.name || e.exId}. How to do it`, onclick: () => exerciseInfo(st, e.exId) }, h('div.ex-name.clip', ex?.name || e.exId),
         h('div.row.nowrap', { style: { gap: '8px' } }, h('span.small.muted', { style: { whiteSpace: 'nowrap' } }, label), h('span.pips', { 'aria-hidden': 'true' }, e.sets.map((x, k) => h('i', { class: [x.done ? 'on' : '', k === j ? 'cur' : '', x.warmup ? 'wu' : ''].join(' ') }))))),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap')),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'Start rest timer', onclick: timerSheet }, icon('timer'))),
@@ -461,7 +468,7 @@ function exerciseCard(st, w, e, i, next, label) {
   const target = `${e.sets.filter((s) => !s.warmup).length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`;
   return h('div.card', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
     h('div.row.nowrap', { style: { gap: '12px' } },
-      h('button.icon-btn', { type: 'button', 'aria-label': `What ${ex?.name || e.exId} works`, onclick: () => exerciseInfo(st, e.exId) }, exIcon(ex, '.lg')),
+      howBtn(st, e.exId, '.lg'),
       h('div.grow', h('h3', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, '⋯')),

@@ -6,7 +6,7 @@ import { estimateSessionSec } from '../engine.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, EQUIPMENT_LABEL } from '../data.js';
 import { today as todayFn, clone } from '../util.js';
-import { library, exById, exIcon, exName, bodyFig, sessionLevels, icon, supersetLabels, exerciseInfo } from './common.js';
+import { library, exById, exIcon, exName, bodyFig, sessionLevels, icon, supersetLabels, howBtn } from './common.js';
 import { swapPicker } from './edit.js';
 import { startWorkout } from './workout.js';
 
@@ -57,7 +57,7 @@ export function quickSheet() {
         h('div', h('h2', session.name), h('div.muted', `About ${Math.max(1, Math.round(estimateSessionSec(session) / 60))} min`), h('div.muted', `${session.exercises.length} exercise${session.exercises.length > 1 ? 's' : ''} · ${session.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
       warnings.map((w) => h('div.small.warn', w)),
       h('div', session.exercises.map((e, i) => h('div.ex-line.tall',
-        h('button.icon-btn', { type: 'button', 'aria-label': `What ${exName(s, e.exId)} works`, onclick: () => exerciseInfo(s, e.exId) }, exIcon(exById(s, e.exId))),
+        howBtn(s, e.exId),
         h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(s, e.exId)), h('div.small.muted.num', `${e.sets} × ${e.repMin}–${e.repMax} · rest ${e.restSec}s`)),
         h('button.btn.icon.small', { type: 'button', 'aria-label': `Swap ${exName(s, e.exId)}`, onclick: () => swapPicker({ exId: e.exId, profile: { equipment: d.equipment }, used: session.exercises.map((x) => x.exId),
           onPick: (ex) => preview({ ...session, exercises: L.swap(session.exercises, i, ex, d.goal, s.settings).map((x, k) => (k === i ? { ...x, restSec: Math.min(x.restSec, e.restSec) } : x)) }, warnings) }) }, icon('swap'))))),

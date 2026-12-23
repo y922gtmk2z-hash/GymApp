@@ -1,7 +1,7 @@
 // Flat body figure with worked muscles highlighted. Pure: returns SVG markup strings.
 // Every shape is drawn for one half of the body and mirrored.
 
-const HALF = {
+export const HALF = {
   base: [
     'M50 30C46.5 32 43 34.5 36 37C31.500 39 31 45 32 52C33 61 36.500 69 36.500 78C36.500 86 33.500 92 33 101L50 106Z', // torso
     'M34 38C26.500 38 22.500 44 21.800 52C21.200 62 19.800 69 19 77L25.800 78.500C28.500 70 31 62 32 51Z', // upper arm
