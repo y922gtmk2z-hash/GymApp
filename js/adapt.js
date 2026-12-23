@@ -8,6 +8,7 @@ import { MUSCLE_PRIORITY, estimateSessionSec, orderSession, cleanGroups, isAvail
 import { musclesIn, splitKeyFor, dayCap } from './routine.js';
 import { fillSession } from './fill.js';
 import { isWorking } from './stats.js';
+import { isAway } from './away.js';
 import { addDays, clone } from './util.js';
 
 /** Smaller gaps than this aren't worth interrupting anyone for. */
@@ -361,4 +362,39 @@ export function doToday(plan, id, today, workouts) {
   p.sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === 'lift' ? -1 : 1));
   p.edited = true;
   return { plan: p, displaced: out ? { name: out.name, date: out.date } : null };
+}
+
+// ---------- Moving a session to another day ----------
+
+/** Why nothing can be moved onto a day: 'past', 'away' or 'done'. Null when it's open. ctx: {today, workouts, away, activeId} */
+export function dayLock(plan, date, { today, workouts, away = [], activeId = null }) {
+  if (date < today) return 'past';
+  if (isAway(away, date)) return 'away';
+  return plan.sessions.some((s) => s.date === date && (s.id === activeId || workouts.some((w) => w.sessionId === s.id))) ? 'done' : null;
+}
+
+export const canMove = (s, { workouts, activeId = null }) => !s.skipped && s.id !== activeId && !workouts.some((w) => w.sessionId === s.id);
+
+/**
+ * Move a session to another day of its week. If something is already there, the two swap; start times stay with the day.
+ * Returns {ok, plan, swapped: name|null} or {ok: false, reason, other?}. 'late': a missed session can't push another into the past.
+ */
+export function moveTo(plan, id, date, ctx) {
+  const p = clone(plan);
+  const s = p.sessions.find((x) => x.id === id);
+  if (!s || !canMove(s, ctx) || s.date === date) return { ok: false, reason: 'same' };
+  const lock = dayLock(plan, date, ctx);
+  if (lock) return { ok: false, reason: lock };
+  const there = p.sessions.filter((x) => x.date === date && canMove(x, ctx));
+  const stays = p.sessions.filter((x) => x !== s && x.date === s.date && !x.skipped);
+  let other = there.find((x) => x.kind === s.kind);
+  if (other && s.date < ctx.today) return { ok: false, reason: 'late', other: other.name };
+  // Lifting and cardio swap too, unless that would leave two of a kind on one day or put one in the past.
+  if (!other && there.length === 1 && s.date >= ctx.today && !stays.some((x) => x.kind === there[0].kind)) other = there[0];
+  if (other) { other.date = s.date; [s.startTime, other.startTime] = [other.startTime, s.startTime]; }
+  s.date = date;
+  s.settled = false;
+  p.sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind === 'lift' ? -1 : 1));
+  p.edited = true;
+  return { ok: true, plan: p, swapped: other?.name || null };
 }

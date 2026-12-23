@@ -64,15 +64,33 @@ export function saveSession(routine, plan, sessionId) {
   return base;
 }
 
-/** Copy the weekdays of a plan's lifting sessions into the routine. */
-export function saveWeekdays(routine, plan) {
-  const base = routine?.active ? clone(routine) : routineFromPlan(plan);
-  for (const s of plan.sessions) {
-    const d = s.kind === 'lift' && base.sessions.find((x) => x.id === dayIdOf(s));
-    if (d) d.weekday = weekday(s.date);
+/** Move a day to another weekday. If that one is taken the two swap. Start times stay with the weekday in a swap. */
+export function moveDay(routine, id, wd) {
+  const r = clone(routine);
+  const d = r.sessions.find((x) => x.id === id);
+  const other = d && r.sessions.find((x) => x !== d && x.weekday === wd);
+  if (!d || d.weekday === wd) return r;
+  if (other) { other.weekday = d.weekday; [d.startTime, other.startTime] = [other.startTime, d.startTime]; }
+  d.weekday = wd;
+  r.sessions.sort((a, b) => a.weekday - b.weekday);
+  return r;
+}
+
+/** Sessions that are on a different day than before. */
+export const movedSessions = (before, after) => after.sessions.filter((s) => before.sessions.some((b) => b.id === s.id && b.date !== s.date));
+
+/** Make a week's moves permanent: {routine, cardioDays}. */
+export function keepDays(routine, cardioDays, before, after) {
+  let r = routine;
+  const cd = clone(cardioDays || []);
+  const cardio = [];
+  for (const s of movedSessions(before, after)) {
+    if (s.kind === 'lift') { r = moveDay(r, dayIdOf(s), weekday(s.date)); continue; }
+    const c = cd.find((x) => x.weekday === weekday(before.sessions.find((b) => b.id === s.id).date));
+    if (c) cardio.push([c, weekday(s.date)]);
   }
-  base.sessions.sort((a, b) => a.weekday - b.weekday);
-  return base;
+  for (const [c, wd] of cardio) c.weekday = wd;
+  return { routine: r, cardioDays: cd.filter((c, i) => cd.findIndex((x) => x.weekday === c.weekday) === i).sort((a, b) => a.weekday - b.weekday) };
 }
 
 /** Problems that stop a routine being used. */
@@ -224,6 +242,11 @@ export function balance(days) {
     const g = muscleGroups(missing).map((x) => x.toLowerCase());
     notes.push(`Not in your week: ${g.length > 1 ? `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}` : g[0]}.`);
   }
+  return [...notes, ...inARow(days)];
+}
+
+/** The same muscle two days running. */
+export function inARow(days) {
   const by = Object.fromEntries(days.map((d) => [d.weekday, d]));
   const runs = {};
   for (let w = 1; w < 7; w++) {
@@ -232,8 +255,7 @@ export function balance(days) {
     if (both.length) (runs[dayName(both)] ||= []).push(`${WD[w - 1].slice(0, 3)} and ${WD[w].slice(0, 3)}`);
   }
   const [what] = Object.keys(runs);
-  if (what) notes.push(`${what} two days in a row (${runs[what][0]}). A rest day between helps them grow.`);
-  return notes;
+  return what ? [`${what} two days in a row (${runs[what][0]}). A rest day between helps them grow.`] : [];
 }
 
 // ---------- Exercise list edits (each returns a new list) ----------

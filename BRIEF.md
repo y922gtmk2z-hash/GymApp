@@ -250,6 +250,12 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **On the day:** a rough day makes the session lighter without setting back the next one. A set far off the plan offers a new weight. "Why?" explains any weight.
 - **Your record:** monthly review, year in review, this time last year, lifetime totals. In Progress, with a dismissible nudge on Home.
 
+## 7e. [R7] Move workouts between days (2026-12-23)
+- The week is seven fixed days, rest days included. Dropping a workout on a free day moves it; dropping it on another workout swaps the two. Start times stay with the day in a swap.
+- **Home:** a "Next" line under today's workout. It and the row of days open "This week", where moves are for this week only, with Undo and "Every week". Past, away and finished days are locked.
+- **My plan:** the same layout, for every week. Rest days have a button to add a workout.
+- Dragging is never the only way: tap a workout to pick a day, or use the arrow keys.
+
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.
 

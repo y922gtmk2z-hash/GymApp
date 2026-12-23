@@ -73,7 +73,7 @@ test('moving a day once does not move it every week unless asked', () => {
   const moved = E.moveSession(plan, plan.sessions[0].id, addDays(WK, 1)).plan;
   const r0 = R.routineFromPlan(plan);
   assert.equal(R.saveSession(r0, moved, moved.sessions[0].id).sessions[0].weekday, 1);
-  assert.equal(R.saveWeekdays(r0, moved).sessions[0].weekday, 2);
+  assert.equal(R.keepDays(r0, [], plan, moved).routine.sessions[0].weekday, 2);
 });
 
 test('applyDay updates a planned week and respects deload', () => {

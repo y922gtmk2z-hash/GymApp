@@ -5,6 +5,7 @@ import { MUSCLES, muscleGroups } from '../data.js';
 import { XP, setGoal } from '../game.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
+import { weekSheet, DAY } from './week.js';
 import { ensureWeek } from './plan.js';
 import { setupWizard } from './setup.js';
 import { awayCard, wasAwayBanner } from './away.js';
@@ -43,7 +44,7 @@ export function render(root, ctx) {
   const g = game(st, today);
 
   ctx.setActions(streakPill(g));
-  stack.append(weekStrip(st, wk, today, { onDay: () => ctx.navigate('plan') }));
+  stack.append(weekStrip(st, wk, today, { onDay: () => (plan ? weekSheet(ctx) : ctx.navigate('plan')) }));
 
   const away = awayCard(today);
   const gone = away ? null : wasAwayBanner(ctx, { today });
@@ -60,6 +61,7 @@ export function render(root, ctx) {
   else if (!todays.length) stack.append(restCard(ctx, plan, today));
   const main = todays.find((s) => s.kind === 'lift' && !workoutForSession(st, s.id)) || todays[0];
   for (const s of todays) stack.append(sessionCard(ctx, s, s === main && canSwitch(ctx, plan, today) ? () => switchSheet(ctx, plan, today) : null));
+  if (!away && todays.length) { const n = nextRow(ctx, plan, today); if (n) stack.append(n); }
   stack.append(quickButtons(ctx));
 
   // One suggestion at a time; the rest are a tap away.
@@ -81,6 +83,14 @@ export function render(root, ctx) {
 }
 
 // ---------- Home cards ----------
+
+const nextDay = (d, today) => (d === addDays(today, 1) ? 'tomorrow' : DAY[weekday(d) - 1]);
+
+/** What's coming after today. Opens the week. */
+function nextRow(ctx, plan, today) {
+  const next = plan.sessions.find((s) => s.date > today && !s.skipped && !workoutForSession(ctx.state, s.id));
+  return next ? h('button.next-row', { type: 'button', onclick: () => weekSheet(ctx) }, icon('plan'), h('span.grow', h('span.muted', 'Next: '), `${next.name}, ${nextDay(next.date, today)}`), icon('chev_r', '.go')) : null;
+}
 
 /** Ring of training days this week. */
 function dayRing(days, goal) {

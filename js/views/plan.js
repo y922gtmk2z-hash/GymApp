@@ -13,6 +13,7 @@ import * as R from '../routine.js';
 import * as A from '../adapt.js';
 import { exerciseListEditor } from './edit.js';
 import { editPlan, setupWizard } from './setup.js';
+import { openMove } from './week.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
 import { applyAway, applyResting, awayDays } from '../away.js';
@@ -97,7 +98,7 @@ function sessionCard(st, plan, s, today, ctx) {
   const act = (ic, label, run) => h('button.act', { type: 'button', onclick: run }, icon(ic), label);
   const acts = done || (covered && !open) ? [] : s.skipped
     ? (covered ? [] : [act('undo', 'Unskip', () => updatePlan(plan.weekStart, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === s.id ? { ...x, skipped: false, settled: false } : x)) })))])
-    : [act('edit', 'Edit', () => openEditor(plan.weekStart, s.id)), act('move', 'Move', () => openMove(plan.weekStart, s.id)),
+    : [act('edit', 'Edit', () => openEditor(plan.weekStart, s.id)), addDays(plan.weekStart, 6) < today ? null : act('move', 'Move', () => openMove(plan.weekStart, s.id)),
       missed ? null : act('skip', 'Skip', () => doSkip(plan.weekStart, s.id))].filter(Boolean);
   const start = !done && !s.skipped && s.date <= today && ctx.startWorkout && (isToday || open);
   const toggle = () => { if (open) expanded.delete(s.id); else expanded.add(s.id); ctx.rerender(); };
@@ -212,42 +213,7 @@ function blockCard(st, wk, today, ctx) {
     }));
 }
 
-// ---------- Move ----------
-
-function openMove(wk, id) {
-  const close = sheet('Move session', (close) => {
-    const st = store.get();
-    const plan = st.plans[wk];
-    const s = plan.sessions.find((x) => x.id === id);
-    return h('div.stack',
-      h('p.small.muted', `Move ${s.name} to another day this week.`),
-      Array.from({ length: 7 }, (_, i) => {
-        const date = addDays(wk, i);
-        const other = plan.sessions.find((x) => x.date === date && x.id !== id && x.kind === s.kind && !x.skipped);
-        return h('button.list-btn', { type: 'button', disabled: date === s.date, onclick: async () => {
-          const r = E.moveSession(plan, id, date);
-          if (r.ok) { store.commit((x) => { x.plans[wk] = { ...r.plan, edited: true }; }); close(); offerWeekdays(wk, s); return; }
-          const ok = await confirmSheet('Swap days?', `${other.name} is already on ${fmtDate(date, { weekday: true })}. Swap the two sessions?`, { ok: 'Swap' });
-          if (ok) { store.commit((x) => { x.plans[wk] = { ...E.swapSessionDates(plan, id, r.conflictId), edited: true }; }); close(); offerWeekdays(wk, s); }
-        } }, h('span', fmtDate(date, { weekday: true })), h('span.small.muted', date === s.date ? 'current' : other ? other.name : ''));
-      }));
-  });
-  void close;
-}
-
 // ---------- Session editor ----------
-
-/** After a move, offer to make the new day permanent. */
-function offerWeekdays(wk, s) {
-  if (s.kind === 'cardio' || store.get().plans[wk].adapted) { toast('Session moved'); return; }
-  toast('Moved for this week', { action: 'Every week', ms: 7000, onAction: () => {
-    store.commit((st) => {
-      st.routine = R.saveWeekdays(st.routine, st.plans[wk]);
-    }, { silent: true });
-    replanFrom(addDays(wk, 7));
-    toast('Your plan now uses these days every week');
-  } });
-}
 
 /** Rebuild every already planned week from `from` onwards. */
 export function replanFrom(from) {
