@@ -12,7 +12,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - **No Apple Health integration.** Field names and units mirror Health for manual copying.
 
 ## Module rules
-- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/game.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js`, `js/away.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/figure.js`, `js/howto.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
+- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/game.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js`, `js/away.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/record.js`, `js/figure.js`, `js/howto.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
 - Views (`js/views/*`) render with `h()` from `js/ui.js`, read `ctx.state`, and change state only via `ctx.commit(fn)`. Use `{ silent: true }` for keystroke-level edits so the view does not re-render under the cursor.
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 

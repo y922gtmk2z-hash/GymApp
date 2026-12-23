@@ -19,6 +19,7 @@ More things you can do:
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Supersets and blocks:** in Plan > Goals, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week. Export several weeks to Calendar at once.
 - **Rest:** 30 seconds after every set to start with. Tap the countdown to change it, for every exercise or just that one. Your plan follows.
+- **Your record:** Progress > Training has lifetime totals, a one-page review of each month (what improved, what stalled, one thing to change), your year, and this time last year.
 - **Strength goals:** Plan > **Set a goal**, e.g. bench 100 kg by June. The app checks the pace is realistic, adds the lift to your plan twice a week, plans lighter weeks and a test day, and tells you if you're on track.
 - **On the day:** say how you feel before the first set, and a rough day gets a lighter session. If a set goes much better or worse than planned, you're offered a new weight for the rest. Tap **Why?** beside any weight to see how it was worked out.
 - **Plan suggestions:** after a month or so the app notices habits: a day you keep missing, workouts that run long, an exercise you always swap. It shows what it saw and what would change, at most once a week. Nothing changes unless you say yes. After about two months it also spots stuck lifts and signs you need rest. You can try a change for a few weeks, then see if it worked before keeping it.

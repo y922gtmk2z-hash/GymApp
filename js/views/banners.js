@@ -11,6 +11,7 @@ import { backupState } from '../stats.js';
 import { coachBanner, trialBanner } from './coach.js';
 import { goalBanner } from './goals.js';
 import { lightWeeks } from '../goals.js';
+import { recordBanner } from './record.js';
 import { restingBanner } from './away.js';
 
 function reviewBanner(ctx, { today, wk }) {
@@ -82,4 +83,4 @@ function backupBanner(ctx, { today }) {
 }
 
 extras.top.push(goalBanner, trialBanner, restingBanner, reviewBanner, deloadBanner, coachBanner);
-extras.bottom.push(backupBanner);
+extras.bottom.push(backupBanner, recordBanner);

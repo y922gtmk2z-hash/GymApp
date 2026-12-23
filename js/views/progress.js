@@ -10,6 +10,7 @@ import { fromKg, toKg, fmtWeight, fmtBodyWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, planFor, icon, exIcon, volRow } from './common.js';
 import { goalProgressCard, goalSheet, goalTitle } from './goals.js';
+import { recordCard } from './record.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { liftGains } from '../game.js';
 import { milestones, nextMilestones, activityByDay } from '../milestones.js';
@@ -491,5 +492,5 @@ function renderVolume(stack, ctx) {
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
   const curPlan = planFor(st, wk) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
-  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), badgesCard(st, ctx));
+  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), recordCard(st, today), badgesCard(st, ctx));
 }
