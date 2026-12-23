@@ -8,7 +8,9 @@ import * as R from '../routine.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
-import { attempts } from '../goals.js';
+import { attempts, activeGoals } from '../goals.js';
+import * as D from '../day.js';
+import { goalTitle } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
 import { rewardFor } from '../game.js';
@@ -75,7 +77,8 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   return {
     exId: ex.id, muscle: ex.primary, repMin: rr.repMin, repMax: rr.repMax, group: planned.group || null,
     restSec: rr.restSec ?? st.settings.restOverrides?.[ex.id] ?? st.settings.restDefaults?.[ex.type] ?? DEFAULT_REST,
-    note: '', suggestion: sug, sets, ...(planned.test ? { test: planned.test } : {}),
+    note: '', suggestion: sug, sets, ...(planned.test ? { test: planned.test } : {}), ...(deload ? { eased: true } : {}),
+    ...(planned.was ? { was: planned.was.exId } : {}),
   };
 }
 
@@ -258,6 +261,8 @@ function render() {
     list.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
   });
   dragToReorder(list, reorder);
+  const feel = feelCard(st, w);
+  if (feel) body.append(feel);
   if (w.exercises.length) body.append(list);
   w.cardio.forEach((c, i) => body.append(cardioCard(st, c, i)));
   if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', 'What are you doing first?'), h('p.muted', 'Add an exercise or cardio to start logging.')));
@@ -272,6 +277,8 @@ function render() {
   dockEl = w.editingId ? null : h('div.dock', { role: 'region', 'aria-label': 'Log your set' }, restEl, dockBody(st, w, next));
   el.replaceChildren(head, body, ...(dockEl ? [dockEl] : []));
   el.scrollTop = scroll;
+  // The question at the top comes before the first set.
+  if (scrollToNext && feel) { scrollToNext = false; el.scrollTop = 0; }
   if (scrollToNext) {
     scrollToNext = false;
     requestAnimationFrame(() => {
@@ -286,6 +293,68 @@ function render() {
     });
   }
   tick();
+}
+
+// ---------- How today feels ----------
+
+/** Before the first set: one tap for how you feel. Rough makes the session lighter, and can be undone until you start. */
+function feelCard(st, w) {
+  if (w.editingId || w.deload || w.feelAsked || w.exercises.some((e) => e.sets.some((s) => s.done)) || !w.exercises.some((e) => e.suggestion)) return null;
+  if (w.feel === 'rough') {
+    return h('div.banner.info.feel', { role: 'status' }, h('strong', 'Lighter today'), h('span.small', 'About 10% less weight and one set fewer each. It won\'t slow your progress next time.'),
+      h('div.row', h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises = a.before; delete a.before; delete a.feel; }, { rerender: true }) }, 'Undo')));
+  }
+  if (w.feel) return null;
+  const slept = D.shortSleep(st.metrics, w.date);
+  return h('section.card.feel', { 'aria-label': 'How do you feel today?' },
+    h('h3', 'How do you feel today?'), slept ? h('p.small.muted', `You logged ${slept} hours' sleep. If you feel it, tap Rough for a lighter session.`) : null,
+    h('div.chip-grid', D.FEELS.map((f) => h('button.chip', { type: 'button', onclick: () => {
+      commitAW((a, s) => {
+        a.feel = f.id;
+        if (f.id !== 'rough') return;
+        a.before = clone(a.exercises);
+        a.exercises = D.ease(a.exercises, (id) => exById(s, id), s.settings.units);
+      }, { rerender: true });
+      if (f.id === 'great') toast('Good. If a set feels easy, you\'ll be offered more weight.');
+    } }, f.label))));
+}
+
+/** A set went far better or worse than planned: offer a new weight for the ones left. */
+function surpriseCard(st, w, e, i, ex) {
+  if (!lastLogged || lastLogged[0] !== i) return null;
+  const j = lastLogged[1];
+  const profile = w.profileId ? profileOf(st, w.profileId) : null;
+  const r = D.surprise(e, j, ex, units(), maxKgFor(profile, ex));
+  if (!r) return null;
+  const now = fmtWeight(e.sets[j].kg, units());
+  const to = fmtWeight(r.kg, units());
+  return h('div.banner.info', { role: 'status' }, h('strong', r.dir === 'up' ? 'That looked easy' : 'Tougher than planned'),
+    h('span.small', `${e.sets[j].reps} reps at ${now}, and you were aiming for ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}. ${r.dir === 'up' ? 'Go heavier' : 'Go lighter'} for the sets left?`),
+    h('div.row', h('button.btn.small.primary', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i] = D.retune(a.exercises[i], j, r); }, { rerender: true }) }, `Use ${to}`),
+      h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].asked = true; }, { rerender: true }) }, `Stay at ${now}`)));
+}
+
+/** Why this weight, and why this exercise. */
+function whySheet(i) {
+  const st = store.get();
+  const w = aw();
+  const e = w.exercises[i];
+  const ex = exById(st, e.exId);
+  const u = units();
+  const hist = E.exerciseHistory(e.exId, st.workouts).slice(0, 3);
+  const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId);
+  const planned = st.routine?.sessions.some((d) => d.exercises.some((x) => x.exId === e.exId));
+  const priority = st.builder.focus[ex.primary] === 'priority';
+  const reasons = [
+    e.was ? `It's standing in for ${exName(st, e.was).toLowerCase()} while you rest that one.` : planned ? 'It\'s in your weekly plan.' : null,
+    `It works your ${MUSCLE_LABEL[ex.primary].toLowerCase()}${priority ? ', one of your priorities' : ''}${ex.secondary?.length ? `, with help from ${ex.secondary.map((m) => MUSCLE_LABEL[m].toLowerCase()).join(' and ')}` : ''}.`,
+    goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
+  ].filter(Boolean);
+  sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? `${e.test.target} reps` : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
+    h('p', D.whyWeight(e.suggestion)),
+    hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', x.sets.map((s) => `${displayWeight(s.kg, u)}×${s.reps}`).join(', '))))) : null,
+    h('div.stack.tight', h('h3', `Why ${ex.name.toLowerCase()}?`), h('p.small.muted', reasons.join(' '))),
+    h('button.btn.block', { type: 'button', onclick: () => { close(); swapSheet(i); } }, icon('swap'), 'Do something else')));
 }
 
 // ---------- The Done button ----------
@@ -489,12 +558,12 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? `${e.test.target} reps` : fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('div.muted', 'First time: enter a weight you can control for every rep.'),
-      last ? h('div.muted', last) : null)) : last ? h('div.small.muted', last) : null,
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? `${e.test.target} reps` : fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('div.muted', 'First time: enter a weight you can control for every rep.'),
+      last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why ${ex?.name || 'this exercise'} at this weight?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
-    !w.editingId && next?.[0] === i ? restTip(st, e, ex) : null,
+    !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
     h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
     h('div.acts.plain-acts',
@@ -873,7 +942,7 @@ async function discard() {
 }
 
 function cleanEntry(e) {
-  return { exId: e.exId, note: e.note || '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}), ...(e.test ? { test: e.test } : {}),
+  return { exId: e.exId, note: e.note || '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax, ...(e.group ? { group: e.group } : {}), ...(e.test ? { test: e.test } : {}), ...(e.eased ? { eased: true } : {}),
     sets: e.sets.filter((s) => s.done && Number.isFinite(s.reps) && s.reps > 0)
       .map((s) => ({ kg: s.kg ?? 0, reps: s.reps, done: true, warmup: !!s.warmup, ...(Number.isFinite(s.rir) ? { rir: s.rir } : {}) })) };
 }
@@ -932,7 +1001,7 @@ async function finish() {
     return;
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
-    sessionId: w.sessionId, name, note: w.note || '', exercises, cardio, prs: [] };
+    sessionId: w.sessionId, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}) };
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));
   store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true });
   closeOverlay();

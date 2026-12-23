@@ -636,7 +636,7 @@ export function exerciseHistory(exId, workouts, { before = null, excludeId = nul
     if (excludeId && w.id === excludeId) continue;
     if (before && w.date > before) continue;
     for (const e of w.exercises || []) {
-      if (e.exId !== exId || e.test) continue; // heavy singles on a test day say nothing about normal sets
+      if (e.exId !== exId || e.test || e.eased) continue; // test days and lighter sessions say nothing about normal sets
       const sets = workingSets(e);
       if (sets.length) out.push({ date: w.date, endedAt: w.endedAt || 0, workoutId: w.id, sets, repMin: e.repMin, repMax: e.repMax, restSec: e.restSec });
     }
@@ -756,6 +756,7 @@ export const REASON_TEXT = {
   short_rest: 'Shorter rests cost a few reps at first: repeat this weight',
   test: 'Test day: build up in singles, resting a few minutes. Use safety bars or a spotter',
   test_reps: 'Test day: one all-out set. Stop when your form goes',
+  rough: 'Lighter today, because you feel rough',
   max_weight: 'Heaviest weight you have: add reps instead',
 };
 
