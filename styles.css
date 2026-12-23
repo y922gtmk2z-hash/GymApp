@@ -598,6 +598,8 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .badge-tile.locked .badge-ic { background: none; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
 .catchup { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .catchup > .row > .ic { color: var(--accent); }
+/* What a suggestion would change, line by line. */
+.changes { list-style: none; margin: 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--fill); border-radius: var(--r-md); font-size: .92rem; }
 .points { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .points li { display: flex; align-items: center; gap: 12px; }
 .points b, .points .small { display: block; }

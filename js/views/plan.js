@@ -13,6 +13,7 @@ import * as R from '../routine.js';
 import * as A from '../adapt.js';
 import { exerciseListEditor } from './edit.js';
 import { editPlan, setupWizard } from './setup.js';
+import { coachCard } from './coach.js';
 import { awayRow } from './away.js';
 import { applyAway, applyResting, awayDays } from '../away.js';
 import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
@@ -53,7 +54,7 @@ export function render(root, ctx) {
   }
   const stack = h('div.stack');
   root.append(stack);
-  if (wk === weekStart(today)) { const c = catchUpCard(); if (c) stack.append(c); }
+  if (wk === weekStart(today)) { const c = catchUpCard(); const k = c ? null : coachCard(ctx, { today }); if (c || k) stack.append(c || k); }
   if (plan.adapted && wk === weekStart(today)) stack.append(h('div.banner.info', h('span.small', 'Changed for this week only. Next week is back to your usual plan.'),
     h('button.btn.small', { type: 'button', onclick: () => { store.commit((s) => { for (const x of s.plans[wk].sessions) if (x.date < today && !workoutForSession(s, x.id)) x.settled = true; s.plans[wk].adapted = false; }, { silent: true }); rebuildWeek(wk); toast('Back to your usual week'); } }, 'Undo changes')));
   if (plan.first?.length) stack.append(h('p.small.muted', `${muscleText(plan.first)} ${plan.first.length > 1 ? 'come' : 'comes'} first this week, after missing out last week.`));
