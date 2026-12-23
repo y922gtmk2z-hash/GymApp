@@ -13,6 +13,8 @@ import * as R from '../routine.js';
 import * as A from '../adapt.js';
 import { exerciseListEditor } from './edit.js';
 import { editPlan, setupWizard } from './setup.js';
+import { awayRow } from './away.js';
+import { applyAway, applyResting, awayDays } from '../away.js';
 import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
 import {
   library, activities, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
@@ -66,7 +68,8 @@ export function render(root, ctx) {
     h('div', h('h2', 'My plan'), h('p.small.muted.sub', ['Repeats every week', `${goalLabel(plan.goal)} goal`, plan.stepTarget ? `${plan.stepTarget.toLocaleString('en-GB')} steps a day` : null].filter(Boolean).join(' · '))),
     h('div.row.nowrap.even',
       h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
-      h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals'))));
+      h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals')),
+    st.routine?.active ? awayRow(today) : null));
   stack.append(volumeCard(st, plan));
 }
 
@@ -83,9 +86,9 @@ function sessionCard(st, plan, s, today, ctx) {
   const isToday = s.date === today;
   const finisher = (s.cardio || []).find((c) => c.finisher);
   const missed = !done && !s.skipped && s.date < today;
-  const covered = s.skipped && s.settled && plan.adapted;
+  const covered = s.skipped && s.settled && (plan.adapted || s.away);
   const over = !cardio && est > s.minutes;
-  const status = done ? h('span.good', 'Done') : missed ? h('span.warn', 'Missed') : covered ? 'Covered on other days' : s.skipped ? 'Skipped' : s.startTime || null;
+  const status = done ? h('span.good', 'Done') : missed ? h('span.warn', 'Missed') : s.away ? 'Away' : covered ? 'Covered on other days' : s.skipped ? 'Skipped' : s.startTime || null;
   const facts = [status, `${est} min`, cardio ? actName(st, s.cardio[0].activityId) : `${s.exercises.length} exercise${s.exercises.length === 1 ? '' : 's'}`];
   const act = (ic, label, run) => h('button.act', { type: 'button', onclick: run }, icon(ic), label);
   const acts = done || (covered && !open) ? [] : s.skipped
@@ -336,13 +339,14 @@ export function rebuildWeek(wk, { fresh = false, silent = false } = {}) {
   if (fresh) plan.sessions = plan.sessions.filter((s) => s.date >= today || existing?.sessions.some((x) => x.id === s.id));
   for (const s of plan.sessions) {
     const was = existing?.sessions.find((x) => x.id === s.id);
-    if (!was || (existing.adapted && was.settled)) continue;
+    if (!was || was.away || (existing.adapted && was.settled)) continue;
     if (was.skipped) s.skipped = true;
     if (was.settled) s.settled = true;
   }
   if (existing?.counted) plan.counted = existing.adapted ? [] : existing.counted;
   if (existing?.opened) plan.opened = true;
-  const kept = keepFinished(existing, plan, st);
+  const ready = applyAway(applyResting(plan, st.resting, { ...planCtx(st), today }), st.away, (id) => st.workouts.some((w) => w.sessionId === id));
+  const kept = keepFinished(existing, ready, st);
   store.commit((s) => { s.plans[wk] = kept; }, { silent });
   return kept;
 }
@@ -356,7 +360,7 @@ export function ensureWeek(wk) {
   if (wk !== thisWk || st.plans[wk].opened) return;
   store.commit((s) => {
     const started = s.workouts.some((w) => w.date >= wk) || s.activeWorkout;
-    const left = started || s.plans[wk].deload ? [] : A.untrained(s.plans[addDays(wk, -7)], s.workouts, (id) => exById(s, id)?.primary);
+    const left = started || s.plans[wk].deload || awayDays(s.away, addDays(wk, -7)) ? [] : A.untrained(s.plans[addDays(wk, -7)], s.workouts, (id) => exById(s, id)?.primary);
     s.plans[wk] = { ...(left.length ? A.bringForward(s.plans[wk], left) : s.plans[wk]), opened: true };
   }, { silent: true });
 }

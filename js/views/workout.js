@@ -1,18 +1,19 @@
 // Full-screen workout logger with the rest timer pinned at the bottom.
-import { h, sheet, toast, confirmSheet, field, numInput, segmented } from '../ui.js';
+import { h, sheet, toast, confirmSheet, field, numInput, segmented, dragToReorder } from '../ui.js';
 import * as store from '../store.js';
 import * as E from '../engine.js';
 import * as T from '../timer.js';
 import * as L from '../loading.js';
 import * as R from '../routine.js';
 import { DEFAULT_REST } from '../schema.js';
+import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
 import { detectPRs, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
 import { rewardFor } from '../game.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
 import { today as todayFn, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
-import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, gameInput } from './common.js';
+import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, gameInput, dragGrip } from './common.js';
 import { exercisePicker, swapPicker } from './edit.js';
 import { doExport } from './more.js';
 
@@ -59,7 +60,9 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   const goal = planned.goal || st.builder.goal;
   const rr = planned.repMin ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
   const nSets = planned.sets || 3;
-  const sug = E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex) });
+  const sug = E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), today: todayFn(),
+    // Just back from resting this exercise: go by its own gap, even if everything else carried on.
+    dates: st.resting.some((r) => r.exId === ex.id) ? [] : E.liftDates(st.workouts) });
   const sets = Array.from({ length: nSets }, (_, i) => ({ kg: sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
   if (warmups && sug) {
     sets.unshift(...L.warmupSets(sug.kg, loadKind(ex), st.settings.units, st.settings.barKg).map((w) => ({ ...w, done: false, warmup: true })));
@@ -244,10 +247,13 @@ function render() {
   const next = w.editingId ? null : nextSet(w);
   const labels = supersetLabels(w.exercises);
   const partner = next ? partnerIndex(w, next[0]) : -1;
+  const list = h('div.ex-list');
   w.exercises.forEach((e, i) => {
     const open = w.editingId ? openCards.has(i) || w.exercises.length <= 2 : next ? i === next[0] || i === partner : openCards.has(i);
-    body.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
+    list.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
   });
+  dragToReorder(list, reorder);
+  if (w.exercises.length) body.append(list);
   w.cardio.forEach((c, i) => body.append(cardioCard(st, c, i)));
   if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', 'What are you doing first?'), h('p.muted', 'Add an exercise or cardio to start logging.')));
   body.append(
@@ -406,7 +412,7 @@ function collapsedCard(st, w, e, i, label) {
   const n = work.filter((s) => s.done).length;
   const complete = n > 0 && e.sets.every((s) => s.done);
   const kg = work.find((s) => s.kg)?.kg;
-  return h('button.ex-row', { type: 'button', class: complete ? 'complete' : '', 'data-ex': String(i), 'aria-label': `${ex?.name || e.exId}, ${n} of ${work.length} sets done. Open`,
+  return h('div.ex-row.sortable', { class: complete ? 'complete' : '', 'data-ex': String(i) }, h('button.ex-tap', { type: 'button', 'aria-label': `${ex?.name || e.exId}, ${n} of ${work.length} sets done. Open`,
     onclick: () => {
       if (w.editingId || complete || !nextSet(w)) openCards.add(i);
       if (complete && !w.editingId) { reviewSheet(i); return; }
@@ -415,7 +421,8 @@ function collapsedCard(st, w, e, i, label) {
     exIcon(ex),
     h('span.grow', h('div.ex-name', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
       h('div.small.muted.num', `${work.length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}${kg ? ` · ${fmtWeight(kg, units())}` : ''}`)),
-    complete ? h('span.tick-mark', icon('check')) : n ? h('span.small.muted.num', `${n}/${work.length}`) : icon('chev_r', '.go'));
+    complete ? h('span.tick-mark', icon('check')) : n ? h('span.small.muted.num', `${n}/${work.length}`) : null),
+    w.exercises.length > 1 ? dragGrip(ex?.name || e.exId, i, w.exercises.length, (d) => { reorder(i, i + d); root().querySelectorAll('.sortable')[i + d]?.querySelector('.grip')?.focus(); }) : null);
 }
 
 /** Fix a finished exercise, or add another set to it. */
@@ -471,7 +478,7 @@ function exerciseCard(st, w, e, i, next, label) {
   let workIdx = 0;
   const rows = e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : String(++workIdx), next && next[0] === i && next[1] === j, effort));
   const target = `${e.sets.filter((s) => !s.warmup).length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`;
-  return h('div.card', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
+  return h('div.card.sortable', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
     h('div.row.nowrap', { style: { gap: '12px' } },
       howBtn(st, e.exId, '.lg'),
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
@@ -561,8 +568,25 @@ function renameSheet() {
     h('button.btn.primary', { type: 'button', onclick: () => { commitAW((a) => { a.name = name.trim() || a.name; a.named = true; }, { rerender: true }); close(); } }, 'Save')));
 }
 
+/** Move an exercise. One that's under way stays on screen; otherwise the order decides what's next. */
+function reorder(from, to) {
+  const w = aw();
+  if (to < 0 || to >= w.exercises.length || to === from) return;
+  const cur = w.editingId ? null : nextSet(w)?.[0] ?? null;
+  const under = cur !== null && w.exercises[cur].sets.some((s) => s.done) ? w.exercises[cur] : null;
+  const last = lastLogged && w.exercises[lastLogged[0]];
+  const order = R.list.moveTo(w.exercises.map((_, k) => k), from, to);
+  const at = (e) => order.indexOf(w.exercises.indexOf(e));
+  const [f, l] = [under ? at(under) : null, last ? at(last) : null];
+  openCards = new Set([...openCards].map((k) => order.indexOf(k)));
+  commitAW((a) => { a.exercises = R.list.moveTo(a.exercises, from, to); });
+  focusEx = f;
+  lastLogged = last ? [l, lastLogged[1]] : null;
+  render();
+}
+
 function exerciseMenu(i) {
-  const moveBy = (d) => commitAW((a) => { [a.exercises[i + d], a.exercises[i]] = [a.exercises[i], a.exercises[i + d]]; a.exercises = E.cleanGroups(a.exercises); lastLogged = null; focusEx = i + d; }, { rerender: true });
+  const moveBy = (d) => reorder(i, i + d);
   const w = aw();
   const pair = partnerIndex(w, i);
   const canPair = pair < 0 && w.exercises[i + 1] && !w.exercises[i + 1].group && !w.exercises[i].group;
@@ -570,6 +594,7 @@ function exerciseMenu(i) {
     const row = (ic, label, run, cls = '') => h('button.list-btn.menu' + cls, { type: 'button', onclick: () => { close(); run(); } }, icon(ic), h('span.grow', label));
     return h('div',
       row('swap', 'Swap exercise', () => swapSheet(i)),
+      w.editingId ? null : row('ban', 'This hurts', () => hurtsSheet(w.exercises[i].exId, { profile: profileForSwap(store.get(), w), onSwap: (ex) => swapTo(i, ex) })),
       row('bolt', 'Add warm-up sets', () => addWarmups(i)),
       row('timer', 'Change rest time', () => restSheet(i)),
       w.editingId ? null : row('play', 'Start rest timer now', timerSheet),
@@ -684,26 +709,29 @@ function profileForSwap(st, w) {
 function swapSheet(i) {
   const st = store.get();
   const w = aw();
-  swapPicker({ exId: w.exercises[i].exId, profile: profileForSwap(st, w), used: w.exercises.map((e) => e.exId), onPick: (ex) => {
-    commitAW((a, s) => {
-      const old = a.exercises[i];
-      const done = old.sets.filter((x) => x.done);
-      const left = old.sets.filter((x) => !x.warmup && !x.done).length || 1;
-      const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, repMin: old.repMin, repMax: old.repMax, restSec: s.settings.restOverrides?.[ex.id] ?? old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
-      a.exercises[i] = done.length ? fresh : { ...fresh, note: old.note };
-      if (done.length) {
-        // Keep what was already lifted as its own entry, ahead of the replacement (and of its superset partner).
-        const { group, ...kept } = old;
-        const at = group && a.exercises[i - 1]?.group === group ? i - 1 : i;
-        a.exercises.splice(at, 0, { ...kept, sets: done });
-        focusEx = i + 1;
-      } else focusEx = i;
-      s.timer = done.length ? s.timer : null;
-      lastLogged = null;
-    });
-    scrollToNext = true;
-    render();
-  } });
+  swapPicker({ exId: w.exercises[i].exId, profile: profileForSwap(st, w), used: w.exercises.map((e) => e.exId), onPick: (ex) => swapTo(i, ex) });
+}
+
+/** Change one exercise for another, keeping any sets already lifted. */
+function swapTo(i, ex) {
+  commitAW((a, s) => {
+    const old = a.exercises[i];
+    const done = old.sets.filter((x) => x.done);
+    const left = old.sets.filter((x) => !x.warmup && !x.done).length || 1;
+    const fresh = makeEntry(s, ex, { sets: left, goal: a.goal, repMin: old.repMin, repMax: old.repMax, restSec: s.settings.restOverrides?.[ex.id] ?? old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null });
+    a.exercises[i] = done.length ? fresh : { ...fresh, note: old.note };
+    if (done.length) {
+      // Keep what was already lifted as its own entry, ahead of the replacement (and of its superset partner).
+      const { group, ...kept } = old;
+      const at = group && a.exercises[i - 1]?.group === group ? i - 1 : i;
+      a.exercises.splice(at, 0, { ...kept, sets: done });
+      focusEx = i + 1;
+    } else focusEx = i;
+    s.timer = done.length ? s.timer : null;
+    lastLogged = null;
+  });
+  scrollToNext = true;
+  render();
 }
 
 function addExerciseSheet() {

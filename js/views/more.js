@@ -3,7 +3,7 @@ import { makeBackup, parseBackup, summarize } from '../schema.js';
 import { saveFile, pickFile } from '../share.js';
 import * as store from '../store.js';
 import { isPersisted, backend } from '../db.js';
-import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
+import { backupState, workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { fmtVolume, displayWeight } from '../units.js';
 import { fmtDuration } from '../util.js';
 import { exName, actName, exById, exIcon, actIcon, icon, howBtn, exerciseInfo, activityInfo, bodyFig, sessionLevels } from './common.js';
@@ -89,9 +89,12 @@ const SECTIONS = [
 ];
 
 const backupAge = (st) => (st.lastExportAt ? daysBetween(isoDate(new Date(st.lastExportAt)), today()) : null);
-const backupDue = (st) => (st.workouts.length > 0 || st.metrics.length > 0) && (backupAge(st) === null || backupAge(st) >= 30);
+const backupNow = (st) => backupState(st, st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null, today());
+const backupDue = (st) => backupNow(st).due;
 function backupHint(st) {
   const d = backupAge(st);
+  const n = backupNow(st).workouts;
+  if (n && (d === null || d > 0)) return `${n} workout${n > 1 ? 's' : ''} not backed up`;
   return d === null ? 'Not backed up yet' : d === 0 ? 'Backed up today' : `Backed up ${d} day${d > 1 ? 's' : ''} ago`;
 }
 
@@ -183,7 +186,7 @@ function renderBackup(root, ctx) {
     h('div.card',
       h('h2', 'Export'),
       h('p.muted.small', 'Saves everything (plans, workouts, check-ins, settings) as a JSON file. Keep a copy in Files or iCloud Drive.'),
-      h('p.small', last ? `Last export: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Never exported.'),
+      h('p.small', last ? `Last export: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Never exported.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
       h('button.btn.primary.block', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup')),
     h('div.card',
       h('h2', 'Spreadsheet export'),
@@ -408,13 +411,22 @@ function workoutSheet(ctx, id) {
     (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
       h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))))),
     w.note ? h('p.small', w.note) : null,
-    h('div.sheet-foot', h('div.row.nowrap',
+    h('div.sheet-foot',
+      w.exercises.length ? h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); repeatWorkout(ctx, w); } }, icon('play'), 'Do this again') : null,
+      h('div.row.nowrap.even',
       h('button.btn.danger.big', { type: 'button', onclick: async () => {
         if (!(await confirmSheet('Delete workout?', 'This can\'t be undone.', { ok: 'Delete', danger: true }))) return;
         ctx.commit((s) => { s.workouts = recomputeAllPRs(s.workouts.filter((x) => x.id !== id)); });
         close(); toast('Workout deleted');
       } }, 'Delete'),
-      h('button.btn.primary.big.grow', { type: 'button', onclick: () => { close(); ctx.editWorkout(id); } }, icon('edit'), 'Edit workout')))));
+      h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.editWorkout(id); } }, icon('edit'), 'Edit workout')))));
+}
+
+/** Start a past workout again. Weights come from the latest history, not from that day. */
+function repeatWorkout(ctx, w) {
+  const st = store.get();
+  const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
+  ctx.startWorkout(null, { quick: { kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
 }
 
 

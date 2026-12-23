@@ -7,6 +7,7 @@ import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { ensureWeek } from './plan.js';
 import { setupWizard } from './setup.js';
+import { awayCard, wasAwayBanner } from './away.js';
 import { catchUpCard } from './catchup.js';
 import { muscleStatus, otherWorkouts, doToday } from '../adapt.js';
 import * as store from '../store.js';
@@ -44,7 +45,10 @@ export function render(root, ctx) {
   ctx.setActions(streakPill(g));
   stack.append(weekStrip(st, wk, today, { onDay: () => ctx.navigate('plan') }));
 
-  const catchUp = catchUpCard();
+  const away = awayCard(today);
+  const gone = away ? null : wasAwayBanner(ctx, { today });
+  if (gone) stack.append(gone);
+  const catchUp = away || gone ? null : catchUpCard();
   if (catchUp) stack.append(catchUp);
 
   // Today's session.
@@ -52,7 +56,8 @@ export function render(root, ctx) {
   if (!plan) {
     stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose your days and what to train on each. It takes about a minute.'),
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
-  } else if (!todays.length) stack.append(restCard(ctx, plan, today));
+  } else if (away) stack.append(away);
+  else if (!todays.length) stack.append(restCard(ctx, plan, today));
   const main = todays.find((s) => s.kind === 'lift' && !workoutForSession(st, s.id)) || todays[0];
   for (const s of todays) stack.append(sessionCard(ctx, s, s === main && canSwitch(ctx, plan, today) ? () => switchSheet(ctx, plan, today) : null));
   stack.append(quickButtons(ctx));
@@ -91,7 +96,7 @@ const streakPill = (g) => h('button.streak', { type: 'button', class: g.streak ?
 /** Training days against the weekly goal, and what that does for the streak. */
 function goalRow(ctx, g) {
   const left = Math.max(0, g.week.goal - g.week.days);
-  const [title, msg] = g.week.hit ? ['Weekly goal met', 'Anything more is a bonus.']
+  const [title, msg] = g.week.hit ? ['Weekly goal met', 'Anything more is a bonus.'] : g.week.away ? ['Week paused', 'Your streak is safe while you\'re away.']
     : [`${left} more day${left > 1 ? 's' : ''} to go`, g.streak ? `Makes it ${g.streak + 1} weeks in a row.` : 'Hit your goal to start a streak.'];
   return h('button.goal-row', { type: 'button', 'aria-label': `${g.week.days} of ${g.week.goal} training days this week. Change weekly goal`, onclick: () => goalSheet(ctx, g) },
     dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg)), icon('chev_r', '.go'));
@@ -109,7 +114,7 @@ function rulesSheet(g) {
   const row = (label, v) => h('div.row.between', h('span', label), h('strong.num', v));
   sheet('Streak and XP', h('div.stack',
     h('p', h('strong', `${g.streak}-week streak. `), g.best > g.streak ? `Your best is ${g.best}. ` : '', 'A week counts when you hit your weekly goal, so rest days never break it.'),
-    h('p', 'Every 4 good weeks earns a shield, up to 2. A shield covers one missed week, for holidays or illness.'),
+    h('p', 'Every 4 good weeks earns a shield, up to 2. A shield covers one missed week. Going away or ill? Pause your plan from the Plan page and the week doesn\'t count at all.'),
     h('div.card.flat', row('Training day', `${XP.trainingDay} XP`), row('Each working set', `${XP.set} XP`), row('Each cardio minute', `${XP.cardioMin} XP`), row('Personal record', `${XP.pr} XP`), row('Planned session done', `${XP.planned} XP`), row('Weekly goal met', `${XP.weekGoal} XP`), row('Other quests', `${XP.quest} XP each`)),
     h('p.small.muted', `Sets count up to ${XP.setCap} per workout and cardio up to ${XP.cardioCap} minutes a day, so doing far too much earns nothing extra.`)));
 }
@@ -157,7 +162,7 @@ function muscleWeek(st, plan, g, today) {
   const levels = {};
   for (const [k, l] of [['done', 'd'], ['started', 's'], ['coming', 2], ['risk', 'r']]) for (const m of s[k]) levels[m] = l;
   const line = (cls, label, ms) => (ms.length ? h('div.small', h('i.swatch.' + cls), h('b', label), ' ', h('span.muted', muscleText(ms, 10))) : null);
-  const all = !s.coming.length && !s.risk.length && !s.started.length;
+  const all = !plan.sessions.some((x) => x.away) && !s.coming.length && !s.risk.length && !s.started.length;
   return h('div.muscle-week', bodyFig(levels, '.mid', ['done', 'started', 'coming', 'risk'].filter((k) => s[k].length).map((k) => `${{ done: 'Done', started: 'Started', coming: 'To come', risk: 'Missing' }[k]}: ${muscleText(s[k], 10)}`).join('. ')),
     h('div.stack.tight', all && s.done.length ? h('strong.good', 'Every muscle done') : null, line('ld', 'Done', s.done), line('ls', 'Started', s.started), line('l2', 'To come', s.coming), line('lr', 'Missing', s.risk)));
 }

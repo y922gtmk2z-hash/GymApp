@@ -177,6 +177,14 @@ export function workoutVolume(w) {
   return { volume: v, sets };
 }
 
+/** What a lost phone would cost: {workouts, days, due}. last: date of the last backup, or null. */
+export function backupState({ workouts = [], metrics = [], lastExportAt = null }, last, today) {
+  const n = workouts.filter((w) => !lastExportAt || (w.endedAt || 0) > lastExportAt || (!w.endedAt && w.date > last)).length;
+  const days = last ? daysBetween(last, today) : null;
+  const any = workouts.length > 0 || metrics.length > 0;
+  return { workouts: n, days, due: any && (days === null ? n >= 3 || metrics.length > 0 && !workouts.length : n >= 8 || days >= 30) };
+}
+
 // ---------- Weekly aggregates ----------
 
 /** Direct working sets per muscle per week: {weekStart: {muscle: sets}}. exMuscle(id) -> muscle. */

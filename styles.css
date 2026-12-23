@@ -667,6 +667,12 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .tick { display: grid; place-items: center; width: 100%; height: var(--tap); border-radius: var(--r-md); border: 0; background: var(--fill); cursor: pointer; color: var(--muted); }
 .tick.on { background: var(--good); color: var(--good-ink); }
 .ex-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); cursor: pointer; min-height: 64px; transition: transform .12s ease; }
+.big-text .dates { grid-template-columns: 1fr; }
+/* The row is one button plus a drag handle. */
+.ex-list { display: flex; flex-direction: column; gap: 10px; }
+.ex-tap { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.ex-row .grip { margin: 0 -8px 0 -6px; }
+.sorting > .card.sortable > :not(:first-child) { display: none; }
 .ex-row.complete { background: transparent; box-shadow: none; }
 .ex-row.complete .ex-name { color: var(--muted); }
 .setup { display: flex; align-items: center; gap: 6px; color: var(--accent); }

@@ -7,6 +7,8 @@ import { addDays, daysBetween, today as todayFn, isoDate, weekStart } from '../u
 import { extras } from './today.js';
 import { rebuildWeek } from './plan.js';
 import { doExport } from './more.js';
+import { backupState } from '../stats.js';
+import { restingBanner } from './away.js';
 
 function reviewBanner(ctx, { today, wk }) {
   const st = ctx.state;
@@ -63,17 +65,16 @@ function deloadBanner(ctx, { today, wk }) {
 
 function backupBanner(ctx, { today }) {
   const st = ctx.state;
-  if (!st.workouts.length && !st.metrics.length) return null;
-  const last = st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null;
-  if (last && daysBetween(last, today) < 30) return null;
+  const b = backupState(st, st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null, today);
+  if (!b.due) return null;
   if (st.dismissed?.backupReminder && daysBetween(st.dismissed.backupReminder, today) < 7) return null;
   return h('div.banner.info', { role: 'region', 'aria-label': 'Backup reminder' },
-    h('strong', 'Back up your data'),
-    h('span.small', last ? `Your last backup was ${daysBetween(last, today)} days ago.` : 'You haven\'t backed up yet.', ' Everything lives on this phone, and iOS can delete it if Safari data is cleared.'),
+    h('strong', b.workouts > 1 ? `${b.workouts} workouts aren't backed up` : 'Back up your data'),
+    h('span.small', b.days === null ? 'You haven\'t backed up yet.' : `Your last backup was ${b.days} days ago.`, ' They\'re only on this phone, and iOS can delete them if Safari data is cleared.'),
     h('div.row',
       h('button.btn.small.primary', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup'),
       h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.backupReminder = today; }) }, 'Later')));
 }
 
-extras.top.push(reviewBanner, deloadBanner);
+extras.top.push(restingBanner, reviewBanner, deloadBanner);
 extras.bottom.push(backupBanner);
