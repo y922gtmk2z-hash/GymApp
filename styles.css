@@ -257,6 +257,7 @@ main {
 .link-btn.bad { color: var(--bad); }
 .icon-btn { background: none; border: 0; padding: 0; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 14px; flex: none; }
 .plain, .ex-line.tap { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+button.grow.plain { min-height: 44px; }
 /* A row of equal secondary actions: icon over label. */
 .acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 4px; border: 0; border-radius: var(--r-md); background: var(--fill); font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: transform .12s ease; }

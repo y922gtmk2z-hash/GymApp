@@ -240,6 +240,16 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **How-tos:** every built-in exercise has start and finish diagrams in the flat muscle-map style with worked muscles lit, four short steps and one thing to avoid. Cardio activities have steps and their icon. Custom exercises show muscles and the user's setup notes.
 - A how-to is one tap from wherever an exercise appears, including mid-workout and when choosing or swapping. It works offline.
 
+## 7d. [R6] A plan that learns (2026-12-23)
+- **Rest timers:** 30 seconds unless changed. Change this rest, this exercise or every exercise from the countdown.
+- **Time off:** book it or say so afterwards. Nothing there is missed, streaks hold, and weights ease back in after two weeks or more.
+- **This hurts:** rests an exercise and swaps in another for as long as needed.
+- **Plan suggestions:** missed days, workouts running long, repeated swaps, stuck muscles, stuck lifts, slipping lifts and goals falling behind. Each shows its evidence and exactly what would change. At most one a week, quiet for 8 weeks after a no, and nothing changes without a yes.
+- **Trials:** try a change for 4 to 6 weeks, see whether it worked, then keep it or go back.
+- **Strength goals:** up to three, each with milestones, lighter weeks and a test day.
+- **On the day:** a rough day makes the session lighter without setting back the next one. A set far off the plan offers a new weight. "Why?" explains any weight.
+- **Your record:** monthly review, year in review, this time last year, lifetime totals. In Progress, with a dismissible nudge on Home.
+
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.
 
