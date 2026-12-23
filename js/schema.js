@@ -23,7 +23,6 @@ export function defaults() {
       theme: 'dark',
       restDefaults: { compound: DEFAULT_REST, isolation: DEFAULT_REST },
       restOverrides: {},
-      weekStartsOn: 1,
       logEffort: false,
       autoWarmups: true,
       barKg: 20,
@@ -36,12 +35,11 @@ export function defaults() {
     exerciseNotes: {},
     routine: null, // the user's own plan, see routine.js and rotation.js
     quick: { minutes: 30, muscles: ['chest', 'back', 'quads'], equipment: null, goal: 'general', supersets: false },
-    game: { goals: [], custom: false }, // weekly training-day goals, see streak.js
+    game: { goals: [] }, // weekly training-day goals, see streak.js
     block: null,
     onboarded: false,
     builder: {
       supersets: false,
-      weeks: 1,
       goal: 'muscle',
       focus: defaultFocus(),
     },

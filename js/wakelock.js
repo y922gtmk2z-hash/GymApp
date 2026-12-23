@@ -25,5 +25,3 @@ export async function allowSleep() {
   try { await sentinel?.release(); } catch { /* ignore */ }
   sentinel = null;
 }
-
-export const isAwake = () => !!sentinel;

@@ -113,9 +113,3 @@ export function sum(arr, f = (x) => x) {
   for (const x of arr) t += f(x);
   return t;
 }
-
-export function groupBy(arr, f) {
-  const m = {};
-  for (const x of arr) (m[f(x)] ||= []).push(x);
-  return m;
-}

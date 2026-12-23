@@ -29,7 +29,6 @@
   --statusbar: transparent;
   --radius: 22px;
   --r-md: 14px;
-  --r-sm: 10px;
   --gap: 12px;
   --tap: 48px;
   --tabbar-h: 60px;
@@ -223,7 +222,7 @@ main {
 .nav-row .grow > .dot-list { display: flex; }
 .card.update { margin-bottom: 14px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .nav-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--c); background: color-mix(in srgb, var(--c) var(--tint), transparent); }
-.nav-ic.accent { --c: var(--accent); } .nav-ic.good { --c: var(--good); } .nav-ic.xp { --c: var(--xp); } .nav-ic.cardio { --c: var(--cardio); } .nav-ic.streak { --c: var(--streak); } .nav-ic.muted { --c: var(--muted); }
+.nav-ic.accent { --c: var(--accent); } .nav-ic.good { --c: var(--good); } .nav-ic.cardio { --c: var(--cardio); } .nav-ic.streak { --c: var(--streak); } .nav-ic.muted { --c: var(--muted); }
 .date { display: flex; flex-direction: column; align-items: center; flex: none; width: 2.25rem; line-height: 1.15; font-size: .76rem; font-weight: 600; color: var(--muted); }
 .date b { font-size: 1.3rem; color: var(--text); }
 /* Facts with dots between. A dot that would start a line is clipped, so wraps never leave one dangling. */
@@ -335,7 +334,6 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .bar.good .bar-fill { background: var(--good); }
 .bar.warn .bar-fill { background: var(--warn); }
 .bar.cardio .bar-fill { background: var(--cardio); }
-.bar.xp .bar-fill { background: var(--xp); }
 .bar .mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--card); }
 .vol { display: flex; flex-direction: column; gap: 10px; }
 .vol-row { display: grid; grid-template-columns: 6.2em 1fr 3.9em; white-space: nowrap; align-items: center; gap: 10px; font-size: .92rem; }
@@ -447,10 +445,7 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 .l1 { --m: color-mix(in srgb, var(--accent) 42%, var(--muscle)); }
 .l2 { --m: color-mix(in srgb, var(--accent) 70%, var(--muscle)); }
 .l3 { --m: var(--accent); }
-.ld { --m: var(--good); }
-.ls { --m: color-mix(in srgb, var(--good) 45%, var(--muscle)); }
-.lr { --m: var(--warn); }
-.bm-m.l1, .bm-m.l2, .bm-m.l3, .bm-m.ld, .bm-m.ls, .bm-m.lr { fill: var(--m); }
+.bm-m.l1, .bm-m.l2, .bm-m.l3 { fill: var(--m); }
 .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 4px; margin-right: 7px; background: var(--m); }
 .ex-ic { display: inline-flex; flex: none; width: 48px; height: 48px; border-radius: 14px; overflow: hidden; background: var(--bg-2); align-items: center; justify-content: center; }
 .ex-ic svg { width: 100%; height: 100%; }
@@ -630,8 +625,6 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .quick-top { display: flex; align-items: center; gap: 18px; }
 
 /* ---------- Week as fixed days ---------- */
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.body-fig.tiny-fig { width: 40px; }
 .list-btn .right { text-align: right; }
 
 /* ---------- Workout ---------- */

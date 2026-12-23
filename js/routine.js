@@ -1,6 +1,6 @@
 // The plan the user owns: workouts that take turns, in this order. Pure, DOM-free. Whose turn it is: rotation.js.
 // routine = { active, sessions: [day], since?: {date, at} }  (since: when the order was last changed by hand)
-// day = { id, name, named?, muscles, profileId, minutes, splitKey, tuned?, shuffle?,
+// day = { id, name, named?, muscles, profileId, minutes, tuned?, shuffle?,
 //         exercises: [{exId, muscle, type, sets, repMin, repMax, restSec, group?}] }
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.
 import { clone, weekday, uid } from './util.js';
@@ -8,27 +8,17 @@ import { cleanGroups, repRest, applyDeload, maxExercises, orderSession, pairSupe
 import { MUSCLES, LEGS, dayName, muscleGroups } from './data.js';
 import { fillSession } from './fill.js';
 
-const LOWER = new Set(['quads', 'hamstrings', 'glutes']);
-
-/** Which workout in the plan a session is: stays the same every time it comes round. */
+/** Which workout in the plan a session is: stays the same every time it comes round. Very old ones only have a splitKey. */
 export const dayIdOf = (s) => s.dayId || s.splitKey;
 
-/** Cardio scheduling needs to know which days are heavy on legs. */
-export function splitKeyFor(exercises) {
-  const sets = exercises.reduce((a, e) => a + e.sets, 0);
-  const low = exercises.filter((e) => LOWER.has(e.muscle)).reduce((a, e) => a + e.sets, 0);
-  if (!sets || low === 0) return 'upper';
-  return low / sets > 0.6 ? 'lower' : 'full';
-}
-
 export function newDay({ muscles = [], name = dayName(muscles), profileId = 'gym', minutes = 60, exercises = [] } = {}) {
-  return { id: 'd_' + uid(), name, muscles: [...muscles], profileId, minutes, splitKey: splitKeyFor(exercises), exercises: clone(exercises) };
+  return { id: 'd_' + uid(), name, muscles: [...muscles], profileId, minutes, exercises: clone(exercises) };
 }
 
 function dayFromSession(s) {
   const muscles = s.muscles?.length ? s.muscles : musclesIn(s.exercises);
   return { id: dayIdOf(s), name: s.named ? s.name : dayName(muscles), ...(s.named ? { named: true } : {}), muscles: [...muscles], weekday: weekday(s.date), profileId: s.profileId, minutes: s.minutes, startTime: s.startTime,
-    splitKey: s.dayId ? splitKeyFor(s.exercises) : s.splitKey, exercises: clone(s.exercises) };
+    exercises: clone(s.exercises) };
 }
 
 /** For upgrading old data: a dated week becomes the plan. */
@@ -39,7 +29,7 @@ export function routineFromPlan(plan) {
 export function sessionFromDay(day, weekStart) {
   return { id: `s-${weekStart}-${day.id}`, dayId: day.id, kind: 'lift', name: day.name,
     ...(day.named ? { named: true } : {}), muscles: [...(day.muscles || musclesIn(day.exercises))],
-    splitKey: splitKeyFor(day.exercises), profileId: day.profileId, minutes: day.minutes,
+    profileId: day.profileId, minutes: day.minutes,
     exercises: clone(day.exercises), cardio: [] };
 }
 
@@ -63,7 +53,7 @@ export function fillDay(day, others, ctx) {
     load, avoid: others.flatMap((d) => d.exercises.map((e) => e.exId)), slots: maxExercises(day.minutes, ctx.supersets), maxSets: 4,
     capOf: (m) => dayCap(1 + others.filter((d) => d.muscles.includes(m)).length),
   });
-  return { day: { ...day, exercises, splitKey: splitKeyFor(exercises), tuned: false }, warnings };
+  return { day: { ...day, exercises, tuned: false }, warnings };
 }
 
 /** Fill every day in turn, so later days cover what earlier ones had no time for. */
@@ -99,7 +89,7 @@ export function setMuscles(day, muscles, others, ctx) {
     const left = Math.max(5 * added.length, day.minutes - Math.round(estimateSessionSec({ exercises: kept }) / 60));
     exercises = orderSession([...kept, ...fillDay({ ...next, muscles: added, minutes: left + 5 }, others, ctx).day.exercises]);
   }
-  return { ...next, exercises, splitKey: splitKeyFor(exercises) };
+  return { ...next, exercises };
 }
 
 /**
@@ -140,7 +130,7 @@ export function setExercises(day, exercises) {
   const before = musclesIn(day.exercises);
   const after = musclesIn(exercises);
   const muscles = MUSCLES.filter((m) => (day.muscles || []).includes(m) ? after.includes(m) || !before.includes(m) : after.includes(m));
-  return { ...day, exercises, muscles, tuned: true, splitKey: splitKeyFor(exercises), name: day.named ? day.name : dayName(muscles) };
+  return { ...day, exercises, muscles, tuned: true, name: day.named ? day.name : dayName(muscles) };
 }
 
 /** A new goal changes rep ranges and rests, except where they were set by hand. */

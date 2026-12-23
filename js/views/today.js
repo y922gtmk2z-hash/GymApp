@@ -110,7 +110,7 @@ function weekGoalSheet(ctx, g, today) {
     muscleWeek(g),
     h('div.field', h('label', 'Days a week'), segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),
       h('small.hint', 'Pick something you can hit most weeks: hitting it keeps your streak, and rest days never break it. Past weeks keep the goal they had.')),
-    h('button.btn.primary.block', { type: 'button', onclick: () => { close(); if (n !== g.week.goal) ctx.commit((s) => { s.game = { goals: setGoal(s.game.goals, weekStart(todayFn()), n), custom: true }; }); } }, 'Done')));
+    h('button.btn.primary.block', { type: 'button', onclick: () => { close(); if (n !== g.week.goal) ctx.commit((s) => { s.game = { goals: setGoal(s.game.goals, weekStart(todayFn()), n) }; }); } }, 'Done')));
 }
 
 function quickButtons(ctx) {

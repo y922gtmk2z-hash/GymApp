@@ -54,8 +54,6 @@ describe('time budget and ordering', () => {
   test('estimate formula includes changeover per exercise', () => {
     const s = { minutes: 45, exercises: [{ sets: 3, restSec: 120 }, { sets: 2, restSec: 60 }], cardio: [] };
     assert.equal(E.estimateSessionSec(s), 300 + 2 * 60 + 3 * 160 + 2 * 100);
-    s.cardio = [{ minutes: 10, finisher: true }];
-    assert.equal(E.estimateSessionSec(s), 300 + 2 * 60 + 3 * 160 + 2 * 100 + 600);
   });
   test('supersets rest once per round', () => {
     const s = { minutes: 45, cardio: [], exercises: [{ sets: 3, restSec: 90, group: 'A' }, { sets: 3, restSec: 60, group: 'A' }] };

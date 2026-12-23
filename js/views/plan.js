@@ -228,7 +228,7 @@ function openBuilder() {
     const ends = (b) => (b?.deloadLast ? addDays(b.startWeek, 7 * (b.weeks - 1)) : null);
     store.commit((s) => {
       s.routine = routine;
-      s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, supersets: !!d.supersets, weeks: d.weeks, deloadLast: d.deloadLast };
+      s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, supersets: !!d.supersets };
       // A lighter week the old block had coming goes with it.
       if (running && s.lastDeloadWeek === ends(running) && s.lastDeloadWeek > wk) s.lastDeloadWeek = null;
       s.block = d.weeks > 1 ? { startWeek, weeks: d.weeks, deloadLast: d.deloadLast } : null;

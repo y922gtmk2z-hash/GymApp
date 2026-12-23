@@ -120,7 +120,6 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
       if (warm && entry.sets.some((s) => s.warmup)) warmed = true;
       w.exercises.push(entry);
     }
-    for (const c of session.cardio || []) w.cardio.push(newCardio(c));
   }
   store.commit((s) => { s.activeWorkout = w; s.timer = null; }, { silent: true, flush: true });
   focusEx = null; lastLogged = null; openCards = new Set();
@@ -129,10 +128,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   openOverlay();
 }
 
-function newCardio(c = {}) {
-  return { activityId: c.activityId || 'walk', minutes: c.minutes ?? 20, intensity: c.intensity || 'steady',
-    finisher: !!c.finisher, done: false, timerStart: null, interval: c.intensity === 'intervals' ? { work: 30, rest: 30, rounds: 10, startedAt: null } : null };
-}
+const newCardio = () => ({ activityId: 'walk', minutes: 20, intensity: 'steady', finisher: false, done: false, timerStart: null, interval: null });
 
 export function editWorkout(id) {
   const st = store.get();

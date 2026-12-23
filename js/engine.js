@@ -76,7 +76,7 @@ export function estimateSessionSec(session) {
     t += g.reduce((a, e) => a + e.sets * SEC_PER_SET, 0);
     t += Math.max(...g.map((e) => e.sets)) * Math.max(...g.map((e) => e.restSec));
   }
-  return t + finisherMinutes(session) * 60;
+  return t;
 }
 
 /** Drop group labels that no longer have two members. */
@@ -125,7 +125,6 @@ export function pairSupersets(exercises, goal) {
   return out;
 }
 
-export const finisherMinutes = (session) => (session.cardio || []).filter((c) => c.finisher).reduce((a, c) => a + c.minutes, 0);
 const sumCardio = (session) => (session.cardio || []).reduce((a, c) => a + c.minutes, 0);
 
 function typeOf(item) {
@@ -155,7 +154,7 @@ export function buildWeek({ weekStart, goal, focus, library, routine, deload = f
     const s = sessionFromDay(d, weekStart);
     return { ...s, exercises: s.exercises.filter((e) => findExercise(e.exId, library)) };
   });
-  const plan = { weekStart, goal, focus: { ...focus }, deload: false, supersets, own: true, sessions };
+  const plan = { weekStart, goal, focus: { ...focus }, deload: false, supersets, sessions };
   return deload ? applyDeload(plan) : plan;
 }
 
@@ -188,16 +187,11 @@ export const MUSCLE_PRIORITY = ['quads', 'back', 'chest', 'hamstrings', 'shoulde
 
 /**
  * Shorten one session for a tight day. Keeps focus muscles first, then compound lifts, then the
- * biggest muscles. Shorter rests first, then fewer sets, then fewer exercises. The finisher is dropped.
+ * biggest muscles. Shorter rests first, then fewer sets, then fewer exercises.
  */
 export function shortenSession(session, minutes, focus = {}) {
   const s = clone(session);
-  if (s.kind === 'cardio') {
-    for (const c of s.cardio) c.minutes = Math.min(c.minutes, minutes);
-    s.minutes = sumCardio(s);
-    return s;
-  }
-  Object.assign(s, { minutes, cardio: [], warmupSec: minutes <= 15 ? 60 : minutes <= 30 ? 120 : WARMUP_SEC });
+  Object.assign(s, { minutes, warmupSec: minutes <= 15 ? 60 : minutes <= 30 ? 120 : WARMUP_SEC });
   const restCap = minutes <= 15 ? 45 : minutes <= 20 ? 60 : minutes <= 30 ? 90 : Infinity;
   for (const e of s.exercises) e.restSec = Math.min(e.restSec, restCap);
   const focusRank = { priority: 0, maintain: 1, minimal: 2 };
@@ -218,11 +212,7 @@ export function shortenSession(session, minutes, focus = {}) {
 export function applyDeload(plan) {
   const p = clone(plan);
   p.deload = true;
-  for (const s of p.sessions) {
-    for (const e of s.exercises || []) e.sets = Math.max(1, Math.round(e.sets * 0.6));
-    for (const c of s.cardio || []) c.minutes = Math.max(c.finisher ? 5 : 10, Math.round(c.minutes * 0.6));
-    if (s.kind === 'cardio') s.minutes = sumCardio(s);
-  }
+  for (const s of p.sessions) for (const e of s.exercises) e.sets = Math.max(1, Math.round(e.sets * 0.6));
   return p;
 }
 

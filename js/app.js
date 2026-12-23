@@ -156,10 +156,6 @@ function registerSW() {
   });
 }
 
-const hooks = [];
-/** Modules (e.g. workout overlay) can register boot hooks. */
-export function onBoot(f) { hooks.push(f); }
-
 async function boot() {
   const state = await store.init();
   applyTheme(state.settings.theme);
@@ -172,7 +168,7 @@ async function boot() {
   prefersLight.addEventListener('change', () => applyTheme(store.get().settings.theme));
   addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 4), { passive: true });
   addEventListener('hashchange', () => render());
-  // Reopened on a new day: today's session and what's been missed have changed.
+  // Reopened on a new day: what's next and the week may have changed.
   let day = isoDate();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || day === isoDate()) return;
@@ -191,7 +187,6 @@ async function boot() {
   workout.resumeIfActive();
   registerSW();
   requestPersist();
-  for (const f of hooks) f({ state, navigate });
   window.__gym = { store, navigate }; // handy for debugging and smoke tests
 }
 
