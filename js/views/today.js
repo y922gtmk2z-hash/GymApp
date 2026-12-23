@@ -6,7 +6,7 @@ import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { weekSheet, DAY } from './week.js';
-import { ensureWeek } from './plan.js';
+import { editSession, ensureWeek } from './plan.js';
 import { setupWizard } from './setup.js';
 import { awayCard, wasAwayBanner } from './away.js';
 import { catchUpCard } from './catchup.js';
@@ -211,10 +211,10 @@ function switchSheet(ctx, plan, today) {
 }
 
 /** What's in today's workout. Tap an exercise for its how-to, and start with it if you like. */
-function exercisesSheet(ctx, s, done) {
-  const close = sheet(s.name, h('div.stack',
-    h('p.small.muted', done ? 'Tap an exercise to see how to do it.' : 'Tap an exercise to see how to do it, or to start with it.'),
-    h('div.stack.tight', sessionLines(ctx.state, s, { action: done ? null : (exId) => ({ label: 'Start with this exercise', run: () => { close(); ctx.startWorkout(s.id, { first: exId }); } }) }))));
+function exercisesSheet(ctx, s) {
+  sheet(s.name, h('div.stack',
+    h('p.small.muted', 'Tap an exercise to see how to do it.'),
+    h('div.stack.tight', sessionLines(ctx.state, s))));
 }
 
 const fact = (ic, text) => h('span.fact', icon(ic), text);
@@ -235,7 +235,8 @@ function sessionCard(ctx, s, onSwitch = null) {
     ? [done.durationSec ? fact('timer', fmtDuration(done.durationSec)) : null, lifted.sets ? fact('check', `${lifted.sets} sets`) : null, lifted.volume ? fact('dumbbell', fmtVolume(lifted.volume, st.settings.units)) : null]
     : [fact('timer', `${mins} min`), cardio ? fact('heart', actName(st, s.cardio[0].activityId)) : fact('dumbbell', `${s.exercises.length} exercises`), fin ? fact('heart', `${fin.minutes} min cardio`) : null, s.test ? fact('target', 'Test day') : null];
   const acts = [
-    cardio ? null : act('list', 'Exercises', 'See exercises', () => exercisesSheet(ctx, s, done)),
+    cardio ? null : done ? act('list', 'Exercises', 'See exercises', () => exercisesSheet(ctx, s))
+      : act('edit', 'Edit', 'Edit muscles and exercises', () => (resume ? ctx.editMuscles() : editSession(weekStart(s.date), s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }))),
     !cardio && !done && !resume && mins > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => shortSheet(ctx, s)) : null,
     onSwitch ? act('swap', done ? 'Do another' : 'Switch', done ? 'Do another workout' : 'Do a different workout', onSwitch) : null,
   ].filter(Boolean);

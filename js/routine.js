@@ -155,17 +155,39 @@ export function setMuscles(day, muscles, others, ctx) {
 }
 
 /**
- * Two exercises for one more muscle, to go after what's already in the session. Nothing there is changed or trimmed.
- * others: the week's other sessions, so a different exercise is picked where there's a choice. Returns [] if this equipment has none.
+ * Exercises for more muscles, to go after what's already in a session: two for one muscle, one each for several (legs).
+ * others: the week's other sessions, so a different exercise is picked where there's a choice. A muscle this equipment can't train gets none.
  */
-export function extraMuscle(session, muscle, others, { profile, deload = false, prefs = {}, ...ctx }) {
-  const ids = (s) => (s.exercises || []).map((e) => e.exId);
-  const { exercises } = fillSession({ ...ctx, minutes: 60, muscles: [muscle], equipment: profile.equipment, supersets: false, slots: 2, maxSets: 3,
-    avoid: others.flatMap(ids), prefs: { ...prefs, exclude: [...(prefs.exclude || []), ...ids(session)] } });
-  return deload ? applyDeload({ sessions: [{ exercises }] }).sessions[0].exercises : exercises;
+export function extraFor(muscles, exercises, others, { profile, deload = false, prefs = {}, ...ctx }) {
+  const ids = (xs) => xs.map((e) => e.exId);
+  if (!muscles.length) return [];
+  const more = fillSession({ ...ctx, minutes: 120, muscles, equipment: profile.equipment, supersets: false, slots: Math.max(2, muscles.length), maxSets: 3,
+    avoid: others.flatMap((s) => ids(s.exercises || [])), prefs: { ...prefs, exclude: [...(prefs.exclude || []), ...ids(exercises)] } }).exercises;
+  return deload ? applyDeload({ sessions: [{ exercises: more }] }).sessions[0].exercises : more;
 }
 
-/** Store hand-edited exercises. The day's muscles, and so its name, follow what was added or removed. */
+const splitsPair = (list, i) => i >= 0 && !!list[i].group && list[i + 1]?.group === list[i].group;
+
+/**
+ * Change which muscles one session trains. Muscles that stay keep their exercises exactly as they are, in order.
+ * stash: {muscle: exercises} taken out earlier, so turning a muscle back on returns the same ones. order: the exercise ids then, so they go back where they were.
+ * Returns { exercises, added, removed }.
+ */
+export function pickMuscles(exercises, muscles, others, ctx, stash = {}, order = []) {
+  const kept = cleanGroups(exercises.filter((e) => muscles.includes(e.muscle)));
+  const missing = MUSCLES.filter((m) => muscles.includes(m) && !kept.some((e) => e.muscle === m));
+  const back = missing.flatMap((m) => stash[m] || []).map(({ group, ...e }) => e);
+  const fresh = extraFor(missing.filter((m) => !stash[m]?.length), [...kept, ...back], others, ctx);
+  const list = [...kept];
+  for (const e of back) {
+    const before = order.slice(0, order.indexOf(e.exId));
+    const after = Math.max(-1, ...before.map((id) => list.findIndex((x) => x.exId === id)));
+    if (order.includes(e.exId)) list.splice(splitsPair(list, after) ? after + 2 : after + 1, 0, e); else list.push(e);
+  }
+  return { exercises: [...list, ...fresh], added: [...back, ...fresh], removed: exercises.filter((e) => !muscles.includes(e.muscle)) };
+}
+
+/** Store hand-edited exercises./** Store hand-edited exercises. The day's muscles, and so its name, follow what was added or removed. */
 export function setExercises(day, exercises) {
   const before = musclesIn(day.exercises);
   const after = musclesIn(exercises);

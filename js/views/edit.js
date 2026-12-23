@@ -3,7 +3,7 @@ import { h, sheet, toast, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
-import { MUSCLES, MUSCLE_LABEL } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, LEGS } from '../data.js';
 import { library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, dragGrip } from './common.js';
 
 /** Muscle filter chips with pictures. Single choice; '' = all. */
@@ -70,21 +70,37 @@ function stepRow(label, value, onStep, step = 1) {
     h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: more`, onclick: () => onStep(step) }, icon('plus')));
 }
 
-/** Pick one more muscle for a session. when: {muscle: 'Fri'} says where else this week it's trained. */
-export function musclePicker({ muscles, when = {}, onPick }) {
-  const elsewhere = muscles.some((m) => when[m]);
-  sheet('Add a muscle', (close) => h('div.stack',
-    h('p.small.muted', `Adds two exercises to the end.${elsewhere ? ' Days show when else you train it this week.' : ''}`),
-    h('div.muscle-grid', muscles.map((m) => h('button.mf', { type: 'button', onclick: () => { close(); onPick(m); } },
-      exIcon({ primary: m }), h('span', MUSCLE_LABEL[m], when[m] ? h('small.block.muted', when[m]) : null))))));
+const PICKS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Legs', LEGS], ['Core', ['core']]];
+const has = (sel, ms) => ms.some((m) => sel.includes(m));
+/** Legs is one tap: it adds all of them, or clears whatever is on. */
+const toggle = (sel, ms) => MUSCLES.filter((m) => (ms.includes(m) ? !has(sel, ms) : sel.includes(m)));
+
+/**
+ * The one way to choose what a workout trains: what's on is highlighted, tap to add or take out.
+ * `pictures` shows them on tiles; otherwise compact chips. when: {muscle: ['Fri']} adds the other days that train it.
+ */
+export function musclePick(sel, onChange, { pictures = false, when = {} } = {}) {
+  if (!pictures) {
+    return h('div.row.tight-row', { role: 'group', 'aria-label': 'Muscles' }, PICKS.map(([label, ms]) =>
+      h('button.chip', { type: 'button', 'aria-pressed': String(has(sel, ms)), onclick: () => onChange(toggle(sel, ms)) }, label)));
+  }
+  const legs = LEGS.filter((m) => sel.includes(m));
+  const days = (ms) => [...new Set(ms.flatMap((m) => when[m] || []))].join(', ');
+  return h('div.stack.tight',
+    h('div.muscle-grid.four', { role: 'group', 'aria-label': 'Muscles' }, PICKS.map(([label, ms]) =>
+      h('button.mf', { type: 'button', 'data-m': ms[0], 'aria-pressed': String(has(sel, ms)), onclick: () => onChange(toggle(sel, ms)) },
+        exIcon(ms === LEGS ? { primary: 'quads', secondary: LEGS } : { primary: ms[0] }), h('span', label, days(ms) ? h('small.block.muted', `also ${days(ms)}`) : null)))),
+    legs.length ? h('div.row.tight-row', { role: 'group', 'aria-label': 'Leg muscles' }, LEGS.map((m) =>
+      h('button.chip.sub', { type: 'button', 'data-m': `leg-${m}`, 'aria-pressed': String(sel.includes(m)), onclick: () => onChange(toggle(sel, [m])) }, MUSCLE_LABEL[m]))) : null);
 }
 
 /**
+ * Editable exercise list./**
  * Editable exercise list. get() returns the list, set(list) stores it. The caller owns the data.
  * onDraw runs after each change (e.g. to refresh a time estimate).
- * extra(muscle) returns exercises for one more muscle; when(muscles) says where else they're trained. Without extra, there's no Add a muscle.
+ * action(exId): an extra button for its how-to, e.g. to start with it.
  */
-export function exerciseListEditor({ get, set, profile, goal, onDraw, extra = null, when = () => ({}) }) {
+export function exerciseListEditor({ get, set, profile, goal, onDraw, action = null }) {
   const el = h('div.stack.tight');
   let open = -1;
   const settings = () => store.get().settings;
@@ -100,24 +116,16 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw, extra = nu
     const pairs = (xs) => xs.filter((e) => e.group).length;
     if (pairs(after) < pairs(before)) toast('Superset split', { action: 'Undo', onAction: () => apply(before, wasOpen) });
   };
-  const addMuscle = (m) => {
-    const before = get();
-    const more = extra(m);
-    if (!more.length) { toast(`No other ${MUSCLE_LABEL[m].toLowerCase()} exercises for this equipment`); return; }
-    apply([...before, ...more], -1);
-    toast(`${MUSCLE_LABEL[m]} added: ${more.map((e) => exName(store.get(), e.exId)).join(', ')}`, { action: 'Undo', onAction: () => apply(before, -1) });
-  };
   const draw = () => {
     const st = store.get();
     const xs = get();
-    const rest = extra ? MUSCLES.filter((m) => !xs.some((e) => e.muscle === m)) : [];
     const labels = supersetLabels(xs);
     el.replaceChildren(...xs.map((e, i) => {
       const isOpen = i === open;
       const ex = exById(st, e.exId);
       return h('div.edit-ex.sortable', { class: isOpen ? 'open' : '' },
         h('div.edit-head',
-          howBtn(st, e.exId),
+          howBtn(st, e.exId, '', { action: action?.(e.exId) }),
           h('button.edit-main', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? -1 : i; draw(); } },
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
               h('div.small.muted.num', `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`} · rest ${e.restSec}s`)),
@@ -139,11 +147,11 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw, extra = nu
               toast(`${ex?.name || 'Exercise'} removed`, { action: 'Undo', onAction: () => apply(xs, -1) });
             } }, 'Remove'))) : null);
     }),
-    rest.length ? h('button.btn.block', { type: 'button', onclick: () => musclePicker({ muscles: rest, when: when(rest), onPick: addMuscle }) }, icon('plus'), 'Add a muscle') : null,
     h('button.btn.block', { type: 'button', onclick: () => exercisePicker({ title: 'Add exercises', profile, multi: true, onPick: (ex) => apply(L.add(get(), ex, goal, settings()), -1) }) }, icon('plus'), 'Add exercises'));
     onDraw?.();
   };
   dragToReorder(el, reorder);
   draw();
+  el.redraw = () => { open = -1; draw(); };
   return el;
 }

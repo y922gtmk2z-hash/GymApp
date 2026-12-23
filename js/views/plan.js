@@ -8,7 +8,7 @@ import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHO
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as A from '../adapt.js';
-import { exerciseListEditor } from './edit.js';
+import { exerciseListEditor, musclePick } from './edit.js';
 import { editPlan, setupWizard } from './setup.js';
 import { openMove } from './week.js';
 import { coachCard, trialNote } from './coach.js';
@@ -93,7 +93,7 @@ function sessionCard(st, plan, s, today, ctx) {
   const act = (ic, label, run) => h('button.act', { type: 'button', onclick: run }, icon(ic), label);
   const acts = done || (covered && !open) ? [] : s.skipped
     ? (covered ? [] : [act('undo', 'Unskip', () => updatePlan(plan.weekStart, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === s.id ? { ...x, skipped: false, settled: false } : x)) })))])
-    : [act('edit', 'Edit', () => openEditor(plan.weekStart, s.id)), addDays(plan.weekStart, 6) < today ? null : act('move', 'Move', () => openMove(plan.weekStart, s.id)),
+    : [act('edit', 'Edit', () => (st.activeWorkout?.sessionId === s.id ? ctx.editMuscles() : editSession(plan.weekStart, s.id))), addDays(plan.weekStart, 6) < today ? null : act('move', 'Move', () => openMove(plan.weekStart, s.id)),
       missed ? null : act('skip', 'Skip', () => doSkip(plan.weekStart, s.id))].filter(Boolean);
   const start = !done && !s.skipped && s.date <= today && ctx.startWorkout && (isToday || open);
   const toggle = () => { if (open) expanded.delete(s.id); else expanded.add(s.id); ctx.rerender(); };
@@ -204,50 +204,92 @@ export function replanFrom(from) {
   for (const w of Object.keys(store.get().plans).filter((x) => x >= from).sort()) rebuildWeek(w);
 }
 
-function openEditor(wk, id) {
+/**
+ * Change a planned workout: tap muscles on or off, then adjust the exercises if you like. The same sheet everywhere a workout is shown.
+ * Saved as you go, for that week. startWith(exId) offers to start with an exercise; onMove/onClose let the week list keep up.
+ */
+export function editSession(wk, id, { startWith = null, onMove = null, onClose = null } = {}) {
   const find = () => store.get().plans[wk]?.sessions.find((x) => x.id === id);
-  const s0 = find();
-  const others = () => store.get().plans[wk].sessions.filter((x) => x.id !== id && x.kind === 'lift' && !x.skipped);
-  const before = JSON.stringify(s0);
-  const body = h('div.stack');
-  const st = store.get();
-  const time = h('div.small.muted');
-  const drawTime = () => { const s = find(); const m = sessionMinutes(s); time.textContent = `${profileOf(store.get(), s.profileId).name} · about ${m} min${m > s.minutes ? `, over your ${s.minutes} min` : ` of ${s.minutes}`}`; time.className = `small ${m > s.minutes ? 'warn' : 'muted'}`; };
-  body.append(time, exerciseListEditor({
-    get: () => find().exercises,
-    set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) })),
-    profile: profileOf(st, s0.profileId), goal: st.plans[wk].goal, onDraw: drawTime,
-    extra: (m) => { const now = store.get(); return R.extraMuscle(find(), m, others(), { ...planCtx(now, now.plans[wk].goal), profile: profileOf(now, s0.profileId), deload: !!now.plans[wk].deload }); },
-    when: (ms) => Object.fromEntries(ms.map((m) => [m, others().filter((s) => (s.date >= todayFn() || workoutForSession(store.get(), s.id)) && s.exercises.some((e) => e.muscle === m)).map((s) => WEEKDAY_SHORT[weekday(s.date) - 1]).join(', ')])),
-  }), h('div.sheet-foot', h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
-  const close = sheet(s0.name, body, { onClose: () => {
+  const s0 = clone(find());
+  const start = JSON.stringify(s0.exercises);
+  const profile = profileOf(store.get(), s0.profileId);
+  const goal = store.get().plans[wk].goal;
+  const others = store.get().plans[wk].sessions.filter((x) => x.id !== id && x.kind === 'lift' && !x.skipped);
+  const when = {};
+  for (const x of others) if (x.date >= todayFn() || workoutForSession(store.get(), x.id)) for (const m of R.musclesIn(x.exercises)) (when[m] ||= []).push(WEEKDAY_SHORT[weekday(x.date) - 1]);
+  const stash = {};
+  let order = [];
+  let xs = s0.exercises;
+  let body = null;
+  let close = () => {};
+
+  const time = h('p.small');
+  const said = h('p.small.muted', { role: 'status' }, 'Tap a muscle to add it or take it out.');
+  const muscles = h('div');
+  const done = h('button.btn.primary.grow', { type: 'button', onclick: () => close() }, 'Done');
+  const refresh = () => {
+    const m = xs.length ? sessionMinutes({ ...s0, exercises: xs }) : 0;
+    const over = m > s0.minutes;
+    time.textContent = xs.length ? `${profile.name} · about ${m} min${over ? `, over your ${s0.minutes} min` : ` of ${s0.minutes}`}` : 'Pick at least one muscle.';
+    time.className = `small ${over || !xs.length ? 'warn' : 'muted'}`;
+    done.disabled = !xs.length;
+    const title = body?.closest('.sheet')?.querySelector('.sheet-head h2');
+    if (title) title.textContent = xs.length ? find().name : 'Edit workout';
+    const at = muscles.contains(document.activeElement) ? document.activeElement.dataset.m : null;
+    muscles.replaceChildren(musclePick(R.musclesIn(xs), change, { pictures: true, when }));
+    if (at) muscles.querySelector(`[data-m="${at}"]`)?.focus();
+  };
+  // A workout with nothing in it is never saved: what was there last stays until a muscle is picked.
+  const save = (next) => {
+    xs = next;
+    if (xs.length) updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) }));
+  };
+  const change = (want) => {
+    const st = store.get();
+    const r = R.pickMuscles(xs, want, others, { ...planCtx(st, goal), profile, deload: !!st.plans[wk].deload }, stash, order);
+    if (r.removed.length) order = xs.map((e) => e.exId);
+    for (const m of R.musclesIn(r.removed)) stash[m] = r.removed.filter((e) => e.muscle === m);
+    save(r.exercises);
+    const none = want.filter((m) => !r.exercises.some((e) => e.muscle === m));
+    said.textContent = [
+      r.added.length ? `Added ${r.added.map((e) => exName(st, e.exId)).join(', ')}.` : null,
+      r.removed.length ? `Took out ${r.removed.length} exercise${r.removed.length > 1 ? 's' : ''}. Tap again to bring ${r.removed.length > 1 ? 'them' : 'it'} back.` : null,
+      none.length ? `No ${muscleText(none).toLowerCase()} exercises for this equipment.` : null,
+    ].filter(Boolean).join(' ');
+    list.redraw();
+  };
+  const list = exerciseListEditor({ get: () => xs, set: save, profile, goal, onDraw: () => refresh(),
+    action: startWith ? (exId) => ({ label: 'Start with this exercise', run: () => { close(); startWith(exId); } }) : null });
+  const movable = addDays(wk, 6) >= todayFn();
+  body = h('div.stack', time, muscles, said, list,
+    h('div.sheet-foot', h('div.row.nowrap',
+      movable ? h('button.btn', { type: 'button', onclick: () => { close(); openMove(wk, id, onMove); } }, icon('move'), 'Move') : null, done)));
+  refresh();
+  close = sheet(s0.name, body, { onClose: () => {
+    onClose?.();
     const s = find();
-    if (!s || JSON.stringify(s.exercises) === JSON.stringify(JSON.parse(before).exercises)) return;
-    if (s.adapted) { toast('Saved for this week'); return; }
-    if (store.get().plans[wk].deload) { toast('Saved for this week. Edit a normal week to change every week.'); return; }
-    keepSheet(wk, id);
+    if (!s || JSON.stringify(s.exercises) === start) return;
+    const oneOff = s.adapted || store.get().plans[wk].deload;
+    toast('Saved for this week', oneOff ? {} : { action: 'Every week', ms: 7000, onAction: () => {
+      const undo = keepEveryWeek(wk, id);
+      toast('Your plan now uses this every week', { action: 'Undo', ms: 7000, onAction: undo });
+    } });
   } });
 }
 
-/** "Just this week or every week?" */
-function keepSheet(wk, id) {
-  const name = store.get().plans[wk].sessions.find((x) => x.id === id).name;
-  sheet('Keep these changes?', (close) => h('div.stack',
-    h('p.muted', `Your changes to ${name} are saved for this week.`),
-    h('button.btn.primary.block.big', { type: 'button', onclick: () => {
-      store.commit((st) => {
-        st.routine = R.saveSession(st.routine, st.plans[wk], id);
-        const day = st.routine.sessions.find((d) => d.id === R.dayIdOf(st.plans[wk].sessions.find((x) => x.id === id)));
-        for (const w of Object.keys(st.plans)) {
-          if (w <= wk) continue;
-          const s = st.plans[w].sessions.find((x) => x.kind === 'lift' && R.dayIdOf(x) === day.id);
-          if (s && !st.workouts.some((x) => x.sessionId === s.id)) st.plans[w] = R.applyDay(st.plans[w], day);
-        }
-      });
-      close();
-      toast('Saved. This is now your plan every week.');
-    } }, 'Use every week'),
-    h('button.btn.block', { type: 'button', onclick: () => close() }, 'Just this week')));
+/** Use this week's version of a workout every week. Returns an undo. */
+function keepEveryWeek(wk, id) {
+  const was = clone({ routine: store.get().routine, plans: store.get().plans });
+  store.commit((st) => {
+    st.routine = R.saveSession(st.routine, st.plans[wk], id);
+    const day = st.routine.sessions.find((d) => d.id === R.dayIdOf(st.plans[wk].sessions.find((x) => x.id === id)));
+    for (const w of Object.keys(st.plans)) {
+      if (w <= wk) continue;
+      const s = st.plans[w].sessions.find((x) => x.kind === 'lift' && R.dayIdOf(x) === day.id);
+      if (s && !st.workouts.some((x) => x.sessionId === s.id)) st.plans[w] = R.applyDay(st.plans[w], day);
+    }
+  });
+  return () => store.commit((st) => { Object.assign(st, was); });
 }
 
 // ---------- Rebuild helpers ----------

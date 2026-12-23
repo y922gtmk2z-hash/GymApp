@@ -5,7 +5,7 @@ import * as A from '../adapt.js';
 import * as R from '../routine.js';
 import { isAway } from '../away.js';
 import { addDays, clone, fmtDate, today as todayFn, weekStart, weekday, WEEKDAY_SHORT } from '../util.js';
-import { replanFrom } from './plan.js';
+import { editSession, replanFrom } from './plan.js';
 import { actIcon, bodyFig, dayGrip, icon, sessionLevels, sessionMinutes, workoutForSession } from './common.js';
 
 export const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -95,7 +95,10 @@ export function weekSheet(ctx) {
       }
     };
     return h('div.slot-item', { 'data-id': s.id }, dayGrip(s.name, dayName(s.date), step),
-      h('button.slot-main', { type: 'button', 'aria-label': `${s.name}, ${dayName(s.date)}. Choose another day`, onclick: () => { const before = clone(store.get().plans[wk]); openMove(wk, s.id, (r) => moved(before, r, r.plan?.sessions.find((x) => x.id === s.id).date, s.id)); } }, pic, text));
+      h('button.slot-main', { type: 'button', 'aria-label': `Edit ${s.name}, ${dayName(s.date)}`, onclick: () => {
+        const before = clone(store.get().plans[wk]);
+        editSession(wk, s.id, { onClose: draw, onMove: (r) => moved(before, r, r.plan?.sessions.find((x) => x.id === s.id).date, s.id) });
+      } }, pic, text, icon('edit', '.go')));
   };
 
   function draw() {
@@ -116,7 +119,7 @@ export function weekSheet(ctx) {
     dragToSlot(list, (item, i) => go(item.dataset.id, addDays(wk, i)));
     const lifts = plan.sessions.filter((s) => s.kind === 'lift' && !s.skipped).map((s) => ({ weekday: weekday(s.date), muscles: s.muscles || [] }));
     body.replaceChildren(
-      h('p.small.muted', 'Drag a workout to another day, or onto another workout to swap them.'),
+      h('p.small.muted', 'Tap a workout to change it. Drag it to another day, or onto another to swap them.'),
       list,
       // Always the same height, so the days don't jump after a drop.
       h('div.slots-foot',

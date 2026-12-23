@@ -12,11 +12,12 @@ import { attempts, activeGoals } from '../goals.js';
 import * as D from '../day.js';
 import { goalTitle } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
-import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName } from '../data.js';
+import { quickName } from '../quick.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
 import { today as todayFn, addDays, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
-import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip } from './common.js';
-import { exercisePicker, swapPicker } from './edit.js';
+import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText } from './common.js';
+import { exercisePicker, musclePick, swapPicker } from './edit.js';
 import { doExport } from './more.js';
 
 const root = () => document.getElementById('overlay');
@@ -250,6 +251,7 @@ function render() {
       h('button.ov-title', { type: 'button', onclick: renameSheet, 'aria-label': `Rename workout ${w.name}` },
         h('div.ex-name', w.name, w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Deload') : null),
         w.editingId ? h('span.small.muted', `Editing ${fmtDate(w.date)}`) : h('span.small.muted', elapsedEl, total ? ` · ${done} of ${total} done` : '')),
+      w.editingId ? null : h('button.btn.icon.round', { type: 'button', 'aria-label': 'Change muscles', onclick: editMuscles }, icon('edit')),
       h('button.btn.small' + (done && done === total ? '.primary' : ''), { type: 'button', onclick: finish }, w.editingId ? 'Save' : 'Finish')),
     w.editingId ? null : h('div.ov-progress', { role: 'progressbar', 'aria-label': 'Sets done', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done) }, h('i', { style: { width: `${total ? (done / total) * 100 : 0}%` } })));
   const body = h('div.ov-body', { class: w.editingId ? 'editing' : '' });
@@ -266,7 +268,8 @@ function render() {
   if (feel) body.append(feel);
   if (w.exercises.length) body.append(list);
   w.cardio.forEach((c, i) => body.append(cardioCard(st, c, i)));
-  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', 'What are you doing first?'), h('p.muted', 'Add an exercise or cardio to start logging.')));
+  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', 'What are you doing first?'), h('p.muted', 'Pick muscles and the exercises are filled in, or add your own.'),
+    w.editingId ? null : h('button.btn.primary', { type: 'button', onclick: editMuscles }, 'Pick muscles')));
   body.append(
     h('div.row',
       h('button.btn.grow', { type: 'button', onclick: addExerciseSheet }, icon('plus'), 'Exercise'),
@@ -837,6 +840,58 @@ function swapTo(i, ex) {
   });
   scrollToNext = true;
   render();
+}
+
+/** Change what a running workout trains. Sets already done always stay. */
+export function editMuscles() {
+  if (!aw()) return;
+  if (!open) openOverlay();
+  const stash = {};
+  const box = h('div');
+  const said = h('p.small.muted', { role: 'status' }, 'Tap a muscle to add it or take it out. Sets you\'ve done always stay.');
+  const others = () => { const st = store.get(); const p = findSession(st, aw().sessionId).plan; return (p?.sessions || []).filter((x) => x.id !== aw().sessionId && x.kind === 'lift' && !x.skipped); };
+  const begun = (e) => e.sets.some((s) => s.done);
+  const change = (want) => {
+    const st = store.get();
+    const w = aw();
+    const off = (e) => !want.includes(e.muscle);
+    const gone = w.exercises.filter((e) => off(e) && !begun(e));
+    const part = w.exercises.filter((e) => off(e) && begun(e));
+    const missing = MUSCLES.filter((m) => want.includes(m) && !w.exercises.some((e) => e.muscle === m));
+    const fresh = R.extraFor(missing.filter((m) => !stash[m]), w.exercises, others(), { ...planCtx(st, w.goal), profile: profileForSwap(st, w) });
+    const back = missing.flatMap((m) => stash[m] || []);
+    for (const e of gone) stash[e.muscle] = [...(stash[e.muscle] || []), e];
+    for (const m of missing) delete stash[m];
+    commitAW((a, s) => {
+      const was = R.musclesIn(a.exercises);
+      const place = a.profileId ? profileOf(s, a.profileId) : null;
+      const more = fresh.map((e) => makeEntry(s, exById(s, e.exId), { ...e, goal: a.goal }, { deload: a.deload, profile: place }));
+      const keep = (xs) => E.cleanGroups(xs.filter((e) => !gone.some((g) => g.exId === e.exId)).map((e) => (off(e) ? { ...e, sets: e.sets.filter((x) => x.done) } : e)));
+      const plain = back.map(({ group, ...e }) => e);
+      // "Make it lighter" keeps the usual session to go back to: change that one too.
+      if (a.before) a.before = [...keep(a.before), ...clone(plain), ...clone(more)];
+      a.exercises = [...keep(a.exercises), ...plain, ...(a.before ? D.ease(more, (id) => exById(s, id), s.settings.units) : more)];
+      for (const nameOf of [dayName, quickName]) if (a.name === nameOf(was) && a.exercises.length) { a.name = nameOf(R.musclesIn(a.exercises)); break; }
+    });
+    focusEx = null; lastLogged = null; openCards = new Set();
+    const none = missing.filter((m) => !aw().exercises.some((e) => e.muscle === m));
+    const names = (xs) => xs.map((e) => exName(st, e.exId)).join(', ');
+    said.textContent = [
+      fresh.length || back.length ? `Added ${names([...back, ...fresh])}.` : null,
+      gone.length ? `Took out ${names(gone)}.` : null,
+      part.length ? `Kept the sets you've done of ${names(part)}.` : null,
+      none.length ? `No ${muscleText(none).toLowerCase()} exercises for this equipment.` : null,
+    ].filter(Boolean).join(' ');
+    draw();
+    render();
+  };
+  const draw = () => {
+    const at = box.contains(document.activeElement) ? document.activeElement.dataset.m : null;
+    box.replaceChildren(musclePick(R.musclesIn(aw().exercises), change, { pictures: true }));
+    if (at) box.querySelector(`[data-m="${at}"]`)?.focus();
+  };
+  draw();
+  sheet('Muscles today', (close) => h('div.stack', box, said, h('div.sheet-foot', h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done'))));
 }
 
 function addExerciseSheet() {

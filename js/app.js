@@ -57,6 +57,7 @@ function render({ keepScroll = false } = {}) {
     setActions: (...nodes) => { clear(actionsEl); actionsEl.append(...nodes.filter(Boolean)); },
     rerender: () => render({ keepScroll: true }),
     startWorkout: workout.startWorkout,
+    editMuscles: workout.editMuscles,
     quickCardio: workout.quickCardio,
     editWorkout: workout.editWorkout,
     applyUpdate,

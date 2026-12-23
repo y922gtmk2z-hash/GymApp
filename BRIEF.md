@@ -258,6 +258,12 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **My plan:** the same layout, for every week. Rest days have a button to add a workout.
 - Dragging is never the only way: tap a workout to pick a day, or use the arrow keys.
 
+## 7g. [R9] Edit by muscle (2026-12-23)
+- Every workout is tied to its muscles, and there is one way to change them: the muscle tiles, with what's on highlighted. It opens from today's workout, the week list, the plan and the workout itself.
+- Adding a muscle adds two exercises (legs: one each) and touches nothing else. Taking one out removes its exercises; tapping again brings the same ones back in place. Sets already done always stay.
+- Saved for this week as you go. "Every week" is offered afterwards, not asked.
+- On the week list, tapping a workout edits it; Move is inside, for anyone not dragging.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

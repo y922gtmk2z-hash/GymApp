@@ -3,38 +3,17 @@ import { h, sheet, segmented, field, toast, chipScroll, dragToSlot } from '../ui
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
-import { MUSCLES, MUSCLE_LABEL, LEGS } from '../data.js';
 import { setGoal } from '../streak.js';
 import { today as todayFn, weekStart, addDays, clone, WEEKDAY_SHORT } from '../util.js';
-import { bodyFig, dayGrip, exIcon, icon, planCtx, profileOf } from './common.js';
-import { exerciseListEditor } from './edit.js';
+import { bodyFig, dayGrip, icon, planCtx, profileOf } from './common.js';
+import { exerciseListEditor, musclePick } from './edit.js';
 import { rebuildWeek, replanFrom, dayChips } from './plan.js';
 
 const MINUTES = [30, 45, 60, 90];
 const GOALS = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps', 'dumbbell'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps', 'trophy'], ['general', 'General fitness', 'A bit of both, shorter rests', 'heart']];
-const PICKS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Legs', LEGS], ['Core', ['core']]];
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const levels = (muscles) => Object.fromEntries(muscles.map((m) => [m, 3]));
-const has = (sel, ms) => ms.some((m) => sel.includes(m));
-/** Legs is one tap: it adds all of them, or clears whatever is on. */
-const toggle = (sel, ms) => MUSCLES.filter((m) => (ms.includes(m) ? !has(sel, ms) : sel.includes(m)));
-
-/** Tap muscles. `pictures` shows them on tiles; otherwise compact chips. */
-function musclePick(sel, onChange, { pictures = false } = {}) {
-  if (!pictures) {
-    return h('div.row.tight-row', { role: 'group', 'aria-label': 'Muscles' }, PICKS.map(([label, ms]) =>
-      h('button.chip', { type: 'button', 'aria-pressed': String(has(sel, ms)), onclick: () => onChange(toggle(sel, ms)) }, label)));
-  }
-  const legs = LEGS.filter((m) => sel.includes(m));
-  return h('div.stack.tight',
-    h('div.muscle-grid.four', { role: 'group', 'aria-label': 'Muscles' }, PICKS.map(([label, ms]) =>
-      h('button.mf', { type: 'button', 'aria-pressed': String(has(sel, ms)), onclick: () => onChange(toggle(sel, ms)) },
-        exIcon(ms === LEGS ? { primary: 'quads', secondary: LEGS } : { primary: ms[0] }), h('span', label)))),
-    legs.length ? h('div.row.tight-row', { role: 'group', 'aria-label': 'Leg muscles' }, LEGS.map((m) =>
-      h('button.chip.sub', { type: 'button', 'aria-pressed': String(sel.includes(m)), onclick: () => onChange(toggle(sel, [m])) }, MUSCLE_LABEL[m]))) : null);
-}
-
 const notesFor = (days) => R.balance(days).map((n) => h('p.small.muted', n));
 
 // ---------- First setup ----------
