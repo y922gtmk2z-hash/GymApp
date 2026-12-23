@@ -1,7 +1,7 @@
 // App boot: store, router, tab bar, theme, service worker.
 import * as store from './store.js';
 import { requestPersist } from './db.js';
-import { h, clear, toast } from './ui.js';
+import { h, clear, toast, icon, syncLayers } from './ui.js';
 import { fmtDuration, isoDate } from './util.js';
 import * as today from './views/today.js';
 import * as plan from './views/plan.js';
@@ -14,6 +14,8 @@ const VIEWS = { today, plan, progress, more };
 const viewEl = document.getElementById('view');
 const titleEl = document.getElementById('title');
 const actionsEl = document.getElementById('topbar-actions');
+const eyebrowEl = document.getElementById('eyebrow');
+const backEl = document.getElementById('topbar-back');
 
 let current = null;
 
@@ -39,12 +41,18 @@ function render({ keepScroll = false } = {}) {
   }
   clear(viewEl);
   clear(actionsEl);
+  clear(backEl);
   const ctx = {
     state: store.get(),
     params: r.params,
     commit: store.commit,
     navigate,
-    setTitle: (t) => { titleEl.textContent = t; document.title = t === 'Gym' ? 'Gym' : `${t} · Gym`; },
+    // eyebrow: small line above the title. back: hash to return to, for pages below a tab.
+    setTitle: (t, { eyebrow = '', back = null } = {}) => {
+      titleEl.textContent = t; document.title = t === 'Gym' ? 'Gym' : `${t} · Gym`;
+      eyebrowEl.textContent = eyebrow;
+      if (back) backEl.append(h('a.btn.icon.round', { href: back, 'aria-label': 'Back' }, icon('chev_l')));
+    },
     setActions: (...nodes) => { clear(actionsEl); actionsEl.append(...nodes.filter(Boolean)); },
     rerender: () => render({ keepScroll: true }),
     startWorkout: workout.startWorkout,
@@ -53,6 +61,7 @@ function render({ keepScroll = false } = {}) {
   };
   VIEWS[r.name].render(viewEl, ctx);
   renderResume();
+  syncLayers();
   if (changed && !keepScroll) { window.scrollTo(0, 0); viewEl.focus({ preventScroll: true }); }
   else window.scrollTo(0, y);
 }
@@ -61,7 +70,8 @@ const resumeEl = document.getElementById('resume');
 let resumeTimer = null;
 function renderResume() {
   const w = store.get().activeWorkout;
-  const show = !!w && !workout.isOpen();
+  // Home's own button already says Resume, so don't cover it with a second one.
+  const show = !!w && !workout.isOpen() && !document.querySelector('main [data-resume]');
   resumeEl.hidden = !show;
   document.body.classList.toggle('has-resume', show);
   clearInterval(resumeTimer);
@@ -71,12 +81,15 @@ function renderResume() {
   upd();
   resumeTimer = setInterval(upd, 1000);
   clear(resumeEl).append(
-    h('div.grow', h('div', { style: { fontWeight: 700 } }, w.name), h('div.small', 'In progress · ', time)),
+    h('span.live', { 'aria-hidden': 'true' }), h('div.grow', h('div.ex-name.clip', w.name), h('div.small', w.editingId ? '' : 'In progress · ', time)),
     h('button.btn.small', { type: 'button', onclick: () => workout.openOverlay() }, 'Resume'));
 }
 
+const prefersLight = matchMedia('(prefers-color-scheme: light)');
 export function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
+  const light = theme === 'light' || (theme === 'auto' && prefersLight.matches);
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f2f4f8' : '#0b0d12';
   try { localStorage.setItem('gym-theme', JSON.stringify(theme)); } catch { /* ignore */ }
 }
 
@@ -116,6 +129,8 @@ async function boot() {
     applyTheme(s.settings.theme);
     render({ keepScroll: true });
   });
+  prefersLight.addEventListener('change', () => applyTheme(store.get().settings.theme));
+  addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 4), { passive: true });
   addEventListener('hashchange', () => render());
   // Reopened on a new day: today's session and what's been missed have changed.
   let day = isoDate();

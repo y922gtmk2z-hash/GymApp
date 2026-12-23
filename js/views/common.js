@@ -1,5 +1,5 @@
 // Helpers shared by views.
-import { h, sheet } from '../ui.js';
+import { h, sheet, icon, bar } from '../ui.js';
 import { iconSvg } from '../icons.js';
 import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap.js';
 import { poseSvg, cropFor } from '../figure.js';
@@ -25,7 +25,7 @@ export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builde
 
 // ---------- Pictures ----------
 
-export const icon = (name, cls = '') => h('span.ic' + cls, { html: iconSvg(name), 'aria-hidden': 'true' });
+export { icon };
 /** Muscle-map icon for an exercise. */
 export const exIcon = (ex, cls = '') => h('span.ex-ic' + cls, { html: exerciseSvg(ex), 'aria-hidden': 'true' });
 export const actIcon = (id, cls = '') => h('span.ex-ic.act' + cls, { html: iconSvg(id), 'aria-hidden': 'true' });
@@ -43,7 +43,7 @@ export function muscleText(muscles, max = 4) {
   return t[0].toUpperCase() + t.slice(1);
 }
 
-const equipText = (equip) => (equip?.length ? equip.map((alt) => alt.map((t) => EQUIPMENT_LABEL[t]).join(' + ')).join(' or ') : 'No equipment');
+export const equipText = (equip) => (equip?.length ? equip.map((alt) => alt.map((t) => EQUIPMENT_LABEL[t]).join(' + ')).join(' or ') : 'No equipment');
 
 /** How to do an exercise: start and finish pictures, steps, and what it works. `action`: optional {label, run}. */
 export function exerciseInfo(st, exId, { action = null } = {}) {
@@ -107,9 +107,10 @@ export function workoutForSession(st, sessionId) {
   return st.workouts.find((w) => w.sessionId === sessionId) || null;
 }
 
+/** The week at a glance: a ring per planned session, filled once done. */
 export function weekStrip(st, wk, today, { onDay } = {}) {
   const plan = planFor(st, wk);
-  return h('div.weekstrip', { role: 'list', 'aria-label': 'This week' },
+  return h('div.weekstrip', { role: 'group', 'aria-label': 'This week' },
     Array.from({ length: 7 }, (_, i) => {
       const date = addDays(wk, i);
       const sessions = (plan?.sessions || []).filter((s) => s.date === date);
@@ -119,12 +120,19 @@ export function weekStrip(st, wk, today, { onDay } = {}) {
       });
       const adhoc = st.workouts.some((w) => w.date === date && !w.sessionId);
       if (adhoc) dots.push(h('span.dot.done'));
-      const label = `${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (workoutForSession(st, s.id) ? ' (done)' : s.skipped ? ' (skipped)' : date < today ? ' (missed)' : '')).join(', ') : 'rest'}`;
-      return h(onDay ? 'button.d' : 'div.d', { role: 'listitem', class: date === today ? 'today' : '', 'aria-label': label, onclick: onDay ? () => onDay(date) : undefined, style: onDay ? { border: 0 } : undefined },
+      const label = `${date === today ? 'Today, ' : ''}${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (workoutForSession(st, s.id) ? ' (done)' : s.skipped ? ' (skipped)' : date < today ? ' (missed)' : '')).join(', ') : adhoc ? 'extra workout' : 'rest'}`;
+      return h(onDay ? 'button.d' : 'div.d', { type: onDay ? 'button' : undefined, role: onDay ? undefined : 'img', class: date === today ? 'today' : date < today ? 'past' : '', 'aria-label': label, onclick: onDay ? () => onDay(date) : undefined },
         h('span', WEEKDAY_SHORT[i][0]),
         h('strong', String(Number(date.slice(8)))),
-        h('span.row', { style: { gap: '2px', minHeight: '10px', justifyContent: 'center' } }, dots));
+        h('span.dots', dots));
     }));
+}
+
+/** One muscle's sets against its target. All rows share `max`, so bars can be compared; the tick is the target. */
+export function volRow(label, v, t, max, attrs = null) {
+  const tgt = t.min === t.max ? `${t.max}` : `${t.min}–${t.max}`;
+  return h(attrs ? 'button.vol-row' : 'div.vol-row', attrs ? { type: 'button', ...attrs } : {}, h('span', label),
+    bar(v, max, { cls: v >= t.min ? '.good' : '', label: `${label}: ${v} of ${tgt} sets`, mark: t.min }), h('span.num.small', h('b', String(v)), h('span.muted', ` / ${tgt}`)));
 }
 
 /** What's in a session. Every line opens its how-to; `action(exId)` can add a button there. */

@@ -1,5 +1,5 @@
 // Progress tab: body metrics and check-ins, lifts, volume, targets, weight-loss goal.
-import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar } from '../ui.js';
+import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar, chipScroll } from '../ui.js';
 import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
@@ -8,14 +8,15 @@ import * as E from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { fromKg, toKg, fmtWeight, fmtBodyWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
-import { exName, exById, planFor, icon } from './common.js';
+import { exName, exById, planFor, icon, exIcon, volRow } from './common.js';
+import { liftGains } from '../game.js';
 import { milestones, activityByDay } from '../milestones.js';
 
 export const METRICS = [
   { key: 'weightKg', label: 'Weight', unit: 'kg', weight: true, dp: 1, core: true },
   { key: 'restingHr', label: 'Resting heart rate', unit: 'bpm', dp: 0, core: true },
-  { key: 'waistCm', label: 'Waist circumference', unit: 'cm', dp: 1, core: true },
-  { key: 'stepsAvg', label: 'Steps (daily average)', unit: 'steps', dp: 0, hint: 'Apple Health > Steps > W shows the daily average' },
+  { key: 'waistCm', label: 'Waist', unit: 'cm', dp: 1, core: true },
+  { key: 'stepsAvg', label: 'Daily steps', unit: 'steps', dp: 0, hint: 'Apple Health > Steps > W shows the daily average' },
   { key: 'hrvMs', label: 'Heart rate variability', unit: 'ms', dp: 0 },
   { key: 'vo2max', label: 'Cardio fitness (VO₂ max)', unit: 'mL/kg·min', dp: 1 },
   { key: 'sleepHrs', label: 'Sleep (nightly average)', unit: 'hr', dp: 1 },
@@ -27,7 +28,7 @@ export const METRICS = [
 ];
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'body', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest' };
+const ui = { tab: 'body', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allMilestones: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -43,7 +44,6 @@ export function render(root, ctx) {
   stack.append(segmented({ label: 'Progress section', value: ui.tab,
     options: [{ value: 'body', label: 'Body' }, { value: 'lifts', label: 'Lifts' }, { value: 'volume', label: 'Training' }],
     onChange: (v) => { ui.tab = v; ctx.rerender(); } }));
-  stack.append(segmented({ small: true, label: 'Range', value: ui.range, options: C.RANGES.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { ui.range = v; ctx.rerender(); } }));
   if (ui.tab === 'body') renderBody(stack, ctx);
   else if (ui.tab === 'lifts') renderLifts(stack, ctx);
   else renderVolume(stack, ctx);
@@ -51,34 +51,48 @@ export function render(root, ctx) {
 
 // ---------- Shared chart box ----------
 
+/** Time range, kept with the chart it changes. */
+const rangePicker = (ctx) => segmented({ small: true, label: 'Range', value: ui.range, options: C.RANGES.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { ui.range = v; ctx.rerender(); } });
+
+/** Chart with a readout. Drag or tap to read any point; it rests on the latest one. */
 function chartBox(result, { legend = null } = {}) {
-  if (!result.svg) return h('p.muted.small', 'Not enough data in this range.');
-  const holder = h('div', { html: result.svg });
-  const caption = h('div.small.muted', { 'aria-live': 'polite', style: { minHeight: '1.4em' } }, 'Tap the chart to see values');
+  if (!result.svg) return h('div.no-data', h('p.muted.small', 'Nothing logged in this range yet.'));
+  const holder = h('div.chart-holder', { html: result.svg });
+  const read = h('div.readout.small', { 'aria-live': 'polite' });
   const svg = holder.querySelector('svg');
-  svg.addEventListener('click', (e) => {
-    const r = svg.getBoundingClientRect();
-    const vb = svg.viewBox.baseVal;
-    const x = ((e.clientX - r.left) / r.width) * vb.width;
-    let best = null;
-    for (const hit of result.hits) if (!best || Math.abs(hit.px - x) < Math.abs(best.px - x)) best = hit;
-    if (!best) return;
-    caption.textContent = best.label;
+  const show = (hit, active) => {
+    read.textContent = hit.label;
+    read.classList.toggle('muted', !active);
+    if (!active) return;
     const sel = svg.querySelector('.sel');
-    sel.setAttribute('cx', best.px); sel.setAttribute('cy', best.py); sel.setAttribute('r', 5);
-  });
-  return h('div', holder, legend, caption);
+    sel.setAttribute('cx', hit.px); sel.setAttribute('cy', hit.py); sel.setAttribute('r', 5);
+    const cross = svg.querySelector('.cross');
+    cross.setAttribute('x1', hit.px); cross.setAttribute('x2', hit.px); cross.classList.add('on');
+  };
+  const at = (e) => {
+    const r = svg.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * svg.viewBox.baseVal.width;
+    let best = null;
+    for (const hit of result.hits) if (!best || Math.abs(hit.px - x) <= Math.abs(best.px - x)) best = hit;
+    if (best) show(best, true);
+  };
+  svg.addEventListener('pointerdown', at);
+  svg.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.buttons) at(e); });
+  if (result.hits.length) show(result.hits[result.hits.length - 1], false);
+  return h('div.chart-box', read, holder, legend);
 }
+
+const moreButton = (ctx, key, label) => h('button.link-btn', { type: 'button', onclick: () => { ui[key] = !ui[key]; ctx.rerender(); } }, ui[key] ? 'Show fewer' : label);
 
 const legend = (items) => h('div.legend', items.map(([cls, label]) => h('span', h('i', { style: { background: `var(--${cls})` } }), label)));
 
 function targetBlock(ctx, key, { start, current, def, label, fmt }) {
   const t = ctx.state.targets[key];
-  const btn = h('button.btn.small', { type: 'button', onclick: () => targetSheet(key, def, label) }, t !== undefined ? 'Edit target' : 'Set target');
-  if (t === undefined) return h('div.row.end', btn);
+  const btn = h('button.link-btn', { type: 'button', onclick: () => targetSheet(key, def, label) }, t !== undefined ? 'Edit' : 'Set a target');
+  if (t === undefined) return h('div.row', btn);
   const p = C.targetProgress(start, current, t);
   return h('div.stack.tight',
-    h('div.row.between', h('span.small', `Target ${fmt(t)} · ${Math.round(p)}%`), btn),
+    h('div.row.between', h('span.small', h('b', `Target ${fmt(t)}`), h('span.muted', ` · ${Math.round(p)}% there`)), btn),
     bar(p, 100, { cls: p >= 100 ? '.good' : '', label: `Progress to ${label} target` }));
 }
 
@@ -111,54 +125,60 @@ function renderBody(stack, ctx) {
   const from = C.rangeStart(ui.range, today, series[0]?.x);
   const pts = C.filterRange(series, from, today).map((p) => ({ x: p.x, y: toDisplay(def, p.y, units) }));
   const target = st.targets['metric:' + def.key];
+  // The goal card above already tracks this target.
+  const goalCovers = def.key === 'weightKg' && st.weightGoal?.active && (target === undefined || target === st.weightGoal.targetKg);
   const targetDisp = target !== undefined ? toDisplay(def, target, units) : null;
   const seriesArr = [];
   const leg = [];
   if (def.key === 'weightKg') {
     seriesArr.push({ points: pts, cls: 's0', line: false, dots: true, name: 'weigh-in' });
     const avg = S.rollingAverage(C.filterRange(series, addDays(from, -6), today), 7).filter((p) => p.x >= from).map((p) => ({ x: p.x, y: toDisplay(def, p.y, units) }));
-    seriesArr.push({ points: avg, cls: 's0', name: '7-day avg' });
-    leg.push(['accent', 'Weigh-ins + 7-day average']);
-  } else seriesArr.push({ points: pts, cls: 's0', dots: true });
+    seriesArr.push({ points: avg, cls: 's0', name: '7-day average', area: true });
+    leg.push(['accent', '7-day average, dots are weigh-ins']);
+  } else seriesArr.push({ points: pts, cls: 's0', dots: true, area: true });
   let goal = null;
   if (def.key === 'weightKg' && st.weightGoal?.active) {
     goal = W.goalLine(st.weightGoal).map((p) => ({ x: p.x, y: fromKg(p.y, units) }));
     leg.push(['warn', 'Goal path']);
   }
   if (targetDisp !== null) leg.push(['good', 'Target']);
-  const chart = C.lineChart({ series: seriesArr, target: targetDisp, goal, from, to: today, fmt: (v) => String(round(v, def.dp)), title: `${def.label} chart` });
+  const chart = C.lineChart({ series: seriesArr, target: targetDisp, goal, from, to: today, fmt: (v) => round(v, def.dp).toLocaleString('en-GB'), title: `${def.label} chart` });
   const latest = series[series.length - 1];
-  const startVal = pts[0] ? fromDisplay(def, pts[0].y, units) : null;
+  const startVal = series[0]?.y ?? null; // the whole history, so progress doesn't change with the chart range
   const curVal = def.key === 'weightKg' ? S.recentAverage(series, today, 7) : latest?.y ?? null;
-  stack.append(h('div.card',
+  const first = def.key === 'weightKg' ? seriesArr[1].points[0]?.y : pts[0]?.y;
+  const lastY = def.key === 'weightKg' ? toDisplay(def, curVal, units) : pts[pts.length - 1]?.y;
+  const moved = Number.isFinite(first) && Number.isFinite(lastY) && pts.length > 1 ? round(lastY - first, def.dp) : null;
+  stack.append(h('section.card', { 'aria-label': def.label },
     metricChips(ctx, def),
-    h('div.row.between', h('div', h('div.tile', { style: { padding: 0, background: 'none' } }, h('div.v', fmtMetric(def, curVal, units)), h('div.l', def.key === 'weightKg' ? '7-day average' : latest ? `Latest · ${fmtDate(latest.x)}` : 'No entries')))),
-    chartBox(chart, { legend: leg.length ? legend(leg) : null }),
-    targetBlock(ctx, 'metric:' + def.key, { start: startVal, current: curVal, def, label: def.label, fmt: (v) => fmtMetric(def, v, units) })));
+    h('div.headline', h('div', h('div.big-num', fmtMetric(def, curVal, units)), h('div.small.muted', def.key === 'weightKg' ? '7-day average' : latest ? `Latest, ${fmtDate(latest.x)}` : 'No entries yet')),
+      moved === null ? null : h('span.badge', `${moved > 0 ? '+' : moved < 0 ? '−' : '±'}${Math.abs(moved).toLocaleString('en-GB')} ${unitOf(def, units)} since ${fmtDate(pts[0].x)}`)),
+    chartBox(chart, { legend: leg.length > 1 ? legend(leg) : null }),
+    rangePicker(ctx),
+    goalCovers ? null : targetBlock(ctx, 'metric:' + def.key, { start: startVal, current: curVal, def, label: def.label, fmt: (v) => fmtMetric(def, v, units) })));
 
   // Entries
   const entries = [...st.metrics].sort((a, b) => (a.date < b.date ? 1 : -1));
-  stack.append(h('div.section-title', 'Check-ins'));
   if (!entries.length) {
     stack.append(h('div.card', empty('No check-ins yet', 'A weekly check-in takes about 30 seconds: weight, resting heart rate and waist.',
-      h('button.btn.primary', { type: 'button', onclick: () => checkInSheet() }, 'Check in'))));
+      h('button.btn.primary', { type: 'button', onclick: () => checkInSheet() }, 'Check in'), 'heart')));
     return;
   }
-  stack.append(h('div.card', entries.slice(0, 12).map((m) => h('button.list-btn', { type: 'button', onclick: () => checkInSheet(m.id) },
-    h('span', h('div.ex-name', fmtDate(m.date, { weekday: true, year: true })),
-      h('div.small.muted', METRICS.filter((d) => Number.isFinite(m[d.key])).map((d) => `${d.label.split(' (')[0]} ${fmtMetric(d, m[d.key], units)}`).join(' · '))),
-    h('span.muted', '›'))), entries.length > 12 ? h('p.tiny.muted', `${entries.length - 12} older entries not shown.`) : null));
+  const rest = (m) => METRICS.filter((d) => d.key !== 'weightKg' && Number.isFinite(m[d.key])).map((d) => `${SHORT[d.key] || d.label} ${fmtMetric(d, m[d.key], units)}`).join(' · ');
+  stack.append(h('section.card', { 'aria-label': 'Check-ins' }, h('div.card-head', h('h2', 'Check-ins'), h('span.small.muted', `${entries.length} logged`)),
+    h('div', entries.slice(0, ui.allCheckins ? entries.length : 5).map((m) => h('button.list-btn', { type: 'button', 'aria-label': `Edit check-in ${fmtDate(m.date, { weekday: true, year: true })}`, onclick: () => checkInSheet(m.id) },
+      h('span.grow', h('span.ex-name', fmtDate(m.date, { weekday: true, year: m.date.slice(0, 4) !== today.slice(0, 4) })), rest(m) ? h('span.small.muted.block', rest(m)) : null),
+      Number.isFinite(m.weightKg) ? h('b.num', fmtMetric(METRICS[0], m.weightKg, units)) : null, icon('chev_r', '.go')))),
+    entries.length > 5 ? moreButton(ctx, 'allCheckins', `Show all ${entries.length}`) : null));
 }
 
+const SHORT = { weightKg: 'Weight', restingHr: 'Resting HR', waistCm: 'Waist', stepsAvg: 'Steps', hrvMs: 'HRV', vo2max: 'VO₂ max', sleepHrs: 'Sleep', bodyFatPct: 'Body fat' };
+
+/** Every metric in one row: the ones you log first, the rest after. */
 function metricChips(ctx, def) {
-  const st = ctx.state;
-  const logged = METRICS.filter((m) => m.key === 'weightKg' || st.metrics.some((x) => Number.isFinite(x[m.key])));
-  const short = { weightKg: 'Weight', restingHr: 'Resting HR', waistCm: 'Waist', stepsAvg: 'Steps', hrvMs: 'HRV', vo2max: 'VO₂ max', sleepHrs: 'Sleep', bodyFatPct: 'Body fat' };
-  const chipList = logged.slice(0, 6);
-  return h('div.stack.tight',
-    h('div.row', { role: 'group', 'aria-label': 'Metric' }, chipList.map((m) => h('button.chip', { type: 'button', 'aria-pressed': String(m.key === def.key), onclick: () => { ui.metric = m.key; ctx.rerender(); } }, short[m.key] || m.label))),
-    h('select', { 'aria-label': 'All metrics', onchange: (e) => { ui.metric = e.target.value; ctx.rerender(); } },
-      METRICS.map((m) => h('option', { value: m.key, selected: m.key === def.key }, m.label + (m.appOnly ? ' (app only)' : '')))));
+  const logged = (m) => m.key === 'weightKg' || ctx.state.metrics.some((x) => Number.isFinite(x[m.key]));
+  const list = [...METRICS.filter(logged), ...METRICS.filter((m) => !logged(m))];
+  return chipScroll({ role: 'group', 'aria-label': 'Metric' }, list.map((m) => h('button.chip', { type: 'button', class: logged(m) ? '' : 'empty-chip', 'aria-pressed': String(m.key === def.key), onclick: () => { ui.metric = m.key; ctx.rerender(); } }, SHORT[m.key] || m.label)));
 }
 
 function goalCard(ctx) {
@@ -171,18 +191,17 @@ function goalCard(ctx) {
   const trend = W.weightTrend(st.metrics, today);
   const pct = W.progressPct(g, avg7);
   const proj = trend.reason ? null : W.projectDate(trend, avg7, g.targetKg, today);
-  return h('div.card.accent',
-    h('div.card-head', h('h3', 'Weight goal'), h('span.badge.cardio', 'Weight-loss phase')),
-    h('div.tiles',
-      h('div.tile', h('div.v', fmtBodyWeight(g.startKg, units)), h('div.l', `Start · ${fmtDate(g.startDate)}`)),
-      h('div.tile', h('div.v', avg7 !== null ? fmtBodyWeight(avg7, units) : '–'), h('div.l', 'Now (7-day avg)')),
-      h('div.tile', h('div.v', fmtBodyWeight(g.targetKg, units)), h('div.l', `Target · ${fmtDate(g.targetDate)}`))),
-    bar(pct, 100, { cls: '.good', label: 'Progress to weight target' }),
-    h('div.small', `${Math.round(pct)}% of the way`),
-    trend.reason
-      ? h('div.small.muted', `Need 4 weigh-ins in 14 days for a trend (have ${trend.n14}).`)
-      : h('div.small', `Pace ${trend.pacePct >= 0 ? '' : '+'}${Math.abs(trend.pacePct).toFixed(2)}%/week ${trend.pacePct >= 0 ? 'down' : 'up'} (target ${g.pacePct}%) · ${proj ? `projected ${fmtDate(proj, { year: true })}` : 'no projection while not losing'}`),
-    h('div.row.end', h('a.btn.small', { href: '#/plan' }, 'Edit goal')));
+  const change = avg7 === null ? null : round(fromKg(avg7 - g.startKg, units), 1);
+  const slope = trend.reason ? null : trend.pacePct;
+  const pace = slope === null ? `Weigh in ${Math.max(1, 4 - trend.n14)} more time${4 - trend.n14 > 1 ? 's' : ''} in the next few days to see your trend.`
+    : slope > 0 ? `Losing ${slope.toFixed(2)}% a week, aiming for ${g.pacePct}%.` : slope < 0 ? `Up ${Math.abs(slope).toFixed(2)}% a week, aiming to lose ${g.pacePct}%.` : `Holding steady, aiming to lose ${g.pacePct}% a week.`;
+  return h('section.card.goal-card', { 'aria-label': 'Weight goal' },
+    h('div.card-head', h('h2', 'Weight goal'), h('a.link-btn.small', { href: '#/plan' }, 'Edit in Plan')),
+    h('div.headline', h('div', h('div.big-num', avg7 !== null ? fmtBodyWeight(avg7, units) : '–'), h('div.small.muted', 'Now, 7-day average')),
+      change === null ? null : h('span.badge', { class: change < 0 ? 'good' : '' }, `${change > 0 ? '+' : change < 0 ? '−' : '±'}${Math.abs(change)} ${units} so far`)),
+    h('div.stack.tight', bar(pct, 100, { cls: '.good.thick', label: 'Progress to weight target' }),
+      h('div.row.between.small', h('span', h('b.num', fmtBodyWeight(g.startKg, units)), h('span.muted', ` ${fmtDate(g.startDate)}`)), h('b.num', `${Math.round(pct)}%`), h('span', h('b.num', fmtBodyWeight(g.targetKg, units)), h('span.muted', ` ${fmtDate(g.targetDate)}`)))),
+    h('p.small', pace, proj ? h('span.muted', ` At this rate you get there on ${fmtDate(proj, { year: true })}.`) : null));
 }
 
 export function checkInSheet(id = null) {
@@ -194,29 +213,30 @@ export function checkInSheet(id = null) {
   const prevEntry = [...st.metrics].sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
   let more = !!existing && METRICS.some((m) => !m.core && m.key !== 'stepsAvg' && Number.isFinite(existing[m.key]));
   const body = h('div.stack');
-  const input = (def) => field(`${def.label} (${unitOf(def, units)})${def.appOnly ? ' · app only' : ''}`,
+  const input = (def) => field(`${def.label}${def.key === 'stepsAvg' ? ', average' : ` (${unitOf(def, units)})`}${def.appOnly ? ' · app only' : ''}`,
     numInput({ value: d[def.key] !== undefined && d[def.key] !== null ? String(round(toDisplay(def, d[def.key], units), def.dp)) : '', decimal: def.dp > 0, label: def.label,
       onInput: (v) => { d[def.key] = fromDisplay(def, parseNum(v), units); } }), def.hint);
   const draw = (close) => {
     body.replaceChildren(h('div.stack',
       field('Date', h('input', { type: 'date', value: d.date, max: todayFn(), onchange: (e) => { d.date = e.target.value; } })),
-      METRICS.filter((m) => m.core).map(input),
+      input(METRICS[0]),
+      h('div.grid2.top', METRICS.filter((m) => m.core && m.key !== 'weightKg').map(input)),
       showSteps ? input(metricDef('stepsAvg')) : null,
       st.weightGoal?.active ? h('p.tiny.muted', 'Weigh in 3 or more times a week, same time of day, for a reliable trend.') : null,
       h('div.row',
-        h('button.btn.small', { type: 'button', onclick: () => { more = !more; draw(close); } }, more ? 'Fewer fields' : 'More fields (Apple Health and tape)'),
+        h('button.btn.small', { type: 'button', onclick: () => { more = !more; draw(close); } }, more ? 'Fewer fields' : 'More fields'),
         !existing && prevEntry ? h('button.btn.small', { type: 'button', onclick: () => {
           for (const m of METRICS) if (m.key !== 'weightKg' && Number.isFinite(prevEntry[m.key]) && !Number.isFinite(d[m.key])) d[m.key] = prevEntry[m.key];
           more = true; draw(close); toast('Filled from your last check-in. Change anything that\'s different.');
         } }, 'Same as last time') : null),
       more ? METRICS.filter((m) => !m.core && (m.key !== 'stepsAvg' || !showSteps)).map(input) : null,
-      h('div.row.end',
-        existing ? h('button.btn.danger', { type: 'button', onclick: async () => {
+      h('div.sheet-foot', h('div.row.nowrap',
+        existing ? h('button.btn.danger.big', { type: 'button', onclick: async () => {
           if (await confirmSheet('Delete check-in?', `Delete the entry for ${fmtDate(d.date, { year: true })}?`, { ok: 'Delete', danger: true })) {
             store.commit((s) => { s.metrics = s.metrics.filter((m) => m.id !== id); }); close();
           }
         } }, 'Delete') : null,
-        h('button.btn.primary', { type: 'button', onclick: () => {
+        h('button.btn.primary.big.grow', { type: 'button', onclick: () => {
           const vals = Object.fromEntries(METRICS.map((m) => [m.key, Number.isFinite(d[m.key]) ? d[m.key] : null]));
           if (!Object.values(vals).some((v) => v !== null)) { toast('Enter at least one value'); return; }
           store.commit((s) => {
@@ -232,7 +252,7 @@ export function checkInSheet(id = null) {
           });
           close();
           toast('Check-in saved');
-        } }, 'Save'))));
+        } }, 'Save')))));
   };
   const close = sheet(existing ? 'Edit check-in' : 'Check-in', body);
   draw(close);
@@ -240,16 +260,49 @@ export function checkInSheet(id = null) {
 
 // ---------- Lifts ----------
 
+/** Lifts in the order worth looking at: most improved first, then most trained. */
+function liftIds(st, today) {
+  const count = {};
+  for (const w of st.workouts) for (const e of w.exercises || []) if (S.entryE1rm(e) > 0 || (e.sets || []).some(S.isWorking)) count[e.exId] = (count[e.exId] || 0) + 1;
+  const best = liftGains(st.workouts, today, 8, 99).map((g) => g.exId).filter((id) => count[id]);
+  return [...best, ...Object.keys(count).filter((id) => !best.includes(id)).sort((a, b) => count[b] - count[a] || exName(st, a).localeCompare(exName(st, b)))];
+}
+
+function liftSheet(ctx, ids) {
+  const st = ctx.state;
+  const units = st.settings.units;
+  const gains = Object.fromEntries(liftGains(st.workouts, todayFn(), 8, 99).map((g) => [g.exId, g]));
+  sheet('Choose a lift', (close) => {
+    const items = h('div');
+    const draw = (q = '') => {
+      const found = ids.filter((id) => exName(st, id).toLowerCase().includes(q));
+      items.replaceChildren(...(found.length ? found.map((id) => {
+        const b = S.exerciseBests(id, st.workouts);
+        return h('button.list-btn.ex', { type: 'button', 'aria-current': id === ui.lift ? 'true' : undefined, onclick: () => { ui.lift = id; ui.allPrs = false; close(); ctx.rerender(); } },
+          exIcon(exById(st, id)), h('span.grow', h('span.ex-name.block', exName(st, id)), h('span.small.muted.num', `${b.kg ? `Best ${fmtWeight(b.kg, units)} · ` : ''}${b.sessions} session${b.sessions === 1 ? '' : 's'}`)),
+          gains[id] ? h('strong.good.num', `+${Math.round(gains[id].pct)}%`) : null, id === ui.lift ? icon('check', '.on') : null);
+      }) : [h('p.muted.pad', 'No lift matches.')]));
+    };
+    draw();
+    return h('div.stack', ids.length > 8 ? h('input', { type: 'search', placeholder: 'Search your lifts', 'aria-label': 'Search your lifts', oninput: (e) => draw(e.target.value.trim().toLowerCase()) }) : null,
+      Object.keys(gains).length ? h('p.small.muted', 'Most improved in the last 8 weeks first.') : null, items);
+  });
+}
+
+const liftButton = (ctx, ids) => h('button.pick-btn', { type: 'button', 'aria-label': `${exName(ctx.state, ui.lift)}. Choose another lift`, onclick: () => liftSheet(ctx, ids) },
+  exIcon(exById(ctx.state, ui.lift)), h('span.grow', h('b.ex-name', exName(ctx.state, ui.lift)), h('span.small.muted.block', `${ids.length} lift${ids.length > 1 ? 's' : ''} logged`)), icon('chev_d', '.go'));
+
+const tile = (v, l) => h('div.tile', h('div.v', v), h('div.l', l));
+
 function renderLifts(stack, ctx) {
   const st = ctx.state;
   const units = st.settings.units;
   const today = todayFn();
-  const ids = [...new Set(st.workouts.flatMap((w) => (w.exercises || []).filter((e) => S.entryE1rm(e) > 0 || (e.sets || []).some(S.isWorking)).map((e) => e.exId)))];
+  const ids = liftIds(st, today);
   if (!ids.length) {
-    stack.append(h('div.card', empty('No lifts yet', 'Finish a workout and your estimated 1RM and PRs show up here.')));
+    stack.append(h('div.card', empty('No lifts yet', 'Finish a workout and your best lifts and records show up here.')));
     return;
   }
-  ids.sort((a, b) => exName(st, a).localeCompare(exName(st, b)));
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
   const series = S.e1rmSeries(ui.lift, st.workouts);
@@ -257,22 +310,21 @@ function renderLifts(stack, ctx) {
   const pts = C.filterRange(series, from, today).map((p) => ({ x: p.x, y: fromKg(p.y, units) }));
   const key = `lift:${ui.lift}:e1rm`;
   const target = st.targets[key];
-  const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, title: 'Estimated 1RM chart' });
+  const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, fmt: (v) => String(round(v, 1)), title: 'Estimated max chart' });
   const bests = S.exerciseBests(ui.lift, st.workouts);
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === ui.lift).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
-  stack.append(h('div.card',
-    h('select', { 'aria-label': 'Exercise', onchange: (e) => { ui.lift = e.target.value; ctx.rerender(); } }, ids.map((id) => h('option', { value: id, selected: id === ui.lift }, exName(st, id)))),
-    h('div.tiles',
-      h('div.tile', h('div.v', fmtWeight(bests.e1rm, units)), h('div.l', 'Best est. 1RM')),
-      h('div.tile', h('div.v', fmtWeight(bests.kg, units)), h('div.l', 'Heaviest')),
-      h('div.tile', h('div.v', String(bests.sessions)), h('div.l', 'Sessions'))),
-    h('div.small.muted', 'Estimated 1RM (Epley), best set each session, sets up to 12 reps.'),
+  stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
+    liftButton(ctx, ids),
+    h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'Est. max'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
     chartBox(chart),
-    targetBlock(ctx, key, { start: series[0]?.y ?? null, current: series[series.length - 1]?.y ?? null, def: { weight: true }, label: 'Est. 1RM', fmt: (v) => fmtWeight(v, units) })));
-  stack.append(h('div.section-title', 'PR history'));
-  stack.append(h('div.card', prs.length ? prs.slice(0, 20).map((p) => h('div.row.between', { style: { padding: '6px 0' } },
-    h('span.small', p.type === 'e1rm' ? `Est. 1RM ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${p.reps} reps at ${fmtWeight(p.kg, units)}`),
-    h('span.small.muted', fmtDate(p.date, { year: true })))) : h('p.small.muted', 'No PRs yet. Your first session sets the baseline.')));
+    rangePicker(ctx),
+    h('p.tiny.muted', 'Est. max (1RM) is the most you could probably lift once, worked out from your best set of 12 reps or fewer.'),
+    targetBlock(ctx, key, { start: series[0]?.y ?? null, current: series[series.length - 1]?.y ?? null, def: { weight: true }, label: 'Est. max', fmt: (v) => fmtWeight(v, units) })));
+  stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
+    prs.length ? h('div', prs.slice(0, ui.allPrs ? prs.length : 6).map((p) => h('div.line',
+      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${p.reps} reps at ${fmtWeight(p.kg, units)}`),
+      h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. Your first session sets the baseline.'),
+    prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
 }
 
 function renderRepsLift(stack, ctx, ids) {
@@ -284,13 +336,12 @@ function renderRepsLift(stack, ctx, ids) {
   const key = `lift:${ui.lift}:reps`;
   const target = st.targets[key];
   const best = Math.max(0, ...series.map((p) => p.y));
-  stack.append(h('div.card',
-    h('select', { 'aria-label': 'Exercise', onchange: (e) => { ui.lift = e.target.value; ctx.rerender(); } }, ids.map((id) => h('option', { value: id, selected: id === ui.lift }, exName(st, id)))),
-    h('div.tiles',
-      h('div.tile', h('div.v', String(best)), h('div.l', 'Best reps in a set')),
-      h('div.tile', h('div.v', String(series.length)), h('div.l', 'Sessions'))),
-    h('div.small.muted', 'Bodyweight exercise: progress is shown as your best set each session.'),
-    chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: 'Best reps chart' })),
+  stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
+    liftButton(ctx, ids),
+    h('div.tiles', tile(String(best), 'Best reps in a set'), tile(String(series.length), 'Sessions')),
+    chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: 'Best reps chart' })),
+    rangePicker(ctx),
+    h('p.tiny.muted', 'Bodyweight exercise: progress is your best set each session.'),
     targetBlock(ctx, key, { start: series[0]?.y ?? null, current: series[series.length - 1]?.y ?? null, def: { unit: 'reps' }, label: 'Reps', fmt: (v) => `${v} reps` })));
 }
 
@@ -307,23 +358,21 @@ function consistencyCard(st, today) {
   }
   const streak = E.trainingWeekStreak(st.workouts, today, null);
   const active = Object.keys(days).length;
-  return h('div.card',
-    h('div.card-head', h('h3', 'Consistency'), h('span.small.muted', `last ${weeks} weeks`)),
-    h('div.heatmap', { role: 'img', 'aria-label': `Trained on ${active} days in the last ${weeks} weeks` }, cells),
-    h('div.tiles',
-      h('div.tile', h('div.v', String(streak)), h('div.l', 'Weeks in a row')),
-      h('div.tile', h('div.v', String(active)), h('div.l', `Training days`))));
+  return h('section.card', { 'aria-label': 'Consistency' },
+    h('div', h('h2', 'Consistency'), h('p.small.muted.sub', `${active} training days in ${weeks} weeks, ${streak} week${streak === 1 ? '' : 's'} in a row`)),
+    h('div.heat', h('div.heat-days', { 'aria-hidden': 'true' }, ['M', '', 'W', '', 'F', '', 'S'].map((d) => h('span', d))),
+      h('div.heatmap', { role: 'img', 'aria-label': `Trained on ${active} days in the last ${weeks} weeks` }, cells)));
 }
 
-function milestonesCard(st) {
+function milestonesCard(st, ctx) {
   const all = milestones({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal });
   const ic = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
-  return h('div.card',
-    h('div.card-head', h('h3', 'Milestones'), h('span.small.muted', `${all.length} reached`)),
-    all.length ? [...all].reverse().slice(0, 8).map((m) => h('div.row.between', { style: { padding: '4px 0' } },
-      h('span.row', icon(ic[m.kind] || 'medal'), m.title), h('span.small.muted', fmtDate(m.date, { year: true }))))
+  return h('section.card', { 'aria-label': 'Milestones' },
+    h('div.card-head', h('h2', 'Milestones'), h('span.small.muted', `${all.length} reached`)),
+    all.length ? h('div', [...all].reverse().slice(0, ui.allMilestones ? all.length : 4).map((m) => h('div.line',
+      icon(ic[m.kind] || 'medal', '.gold'), h('span.grow', m.title), h('span.small.muted', fmtDate(m.date, { year: true })))))
       : h('p.small.muted', 'Your first workout is your first milestone.'),
-    all.length > 8 ? h('p.tiny.muted', `${all.length - 8} earlier milestones.`) : null);
+    all.length > 4 ? moreButton(ctx, 'allMilestones', `Show all ${all.length}`) : null);
 }
 
 // ---------- Training volume ----------
@@ -343,10 +392,48 @@ function summaryCard(st, plan, today, wk) {
     h('div.tile', h('div.v', delta(wt.delta, (v) => `${round(fromKg(v, units), 1)} ${units}`)), h('div.l', 'Weight vs last week')),
     h('div.tile', h('div.v', delta(rhr.delta, (v) => `${Math.round(v)}`)), h('div.l', 'Resting HR vs last week')),
   ];
-  const card = h('div.card', h('h3', 'Weekly summary'), h('div.tiles', tiles));
-  return card;
+  return h('section.card', { 'aria-label': 'This week' }, h('h2', 'This week'), h('div.tiles', tiles));
 }
 
+/** Sets per muscle this week. Tap one for its history. */
+function musclesCard(ctx, sets, plan, today, weeks) {
+  const wk = weekStart(today);
+  const t = plan ? E.weeklyTargets(plan.goal, plan.focus) : null;
+  const now = (m) => sets[wk]?.[m] || 0;
+  const max = Math.max(1, ...MUSCLES.map((m) => Math.max(t?.[m].max || 0, now(m))));
+  const tgt = t?.[ui.muscle];
+  return h('section.card', { 'aria-label': 'Sets per muscle' },
+    h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', `Done this week${t ? '. The tick marks your target.' : '.'} Tap a muscle for its history.`)),
+    h('div.vol.pick', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], now(m), t?.[m] || { min: 1, max: 1 }, max, { 'aria-pressed': String(m === ui.muscle), 'aria-label': `${MUSCLE_LABEL[m]}, ${now(m)} sets this week. Show history`, onclick: () => { ui.muscle = m; ctx.rerender(); } }))),
+    h('div.hr'),
+    h('h3', `${MUSCLE_LABEL[ui.muscle]}, sets each week`),
+    chartBox(C.barChart({ bars: weekBars(weeks, wk, (w) => sets[w]?.[ui.muscle] || 0), target: tgt ? tgt.min : null, fmt: (v) => `${Math.round(v)}`, title: `Weekly ${ui.muscle} sets` }),
+      { legend: tgt ? legend([['accent', 'Sets done'], ['text', `Target ${tgt.min === tgt.max ? tgt.max : `${tgt.min}–${tgt.max}`}`]]) : null }));
+}
+
+/** One bar per week. The current week is lighter: it isn't finished. */
+const weekBars = (weeks, thisWk, value, cls = '') => weeks.map((wk) => ({ label: `${Number(wk.slice(8))}/${Number(wk.slice(5, 7))}`, full: wk === thisWk ? 'This week so far' : `Week of ${fmtDate(wk)}`, y: value(wk), cls: `${cls}${wk === thisWk ? ' partial' : ''}` }));
+
+/** Sessions, weight lifted or cardio by week: one chart, one question at a time. */
+function trendCard(ctx, plan, today, weeks) {
+  const st = ctx.state;
+  const units = st.settings.units;
+  const wk = weekStart(today);
+  const cardio = S.cardioMinutesByWeek(st.workouts);
+  const hasCardio = Object.keys(cardio).length || st.weightGoal;
+  if (ui.trend === 'cardio' && !hasCardio) ui.trend = 'sessions';
+  const vol = ui.trend === 'volume' ? S.volumeByWeek(st.workouts) : null;
+  const by = ui.trend === 'sessions' ? S.sessionsByWeek(st.workouts) : null;
+  const planned = plan ? plan.sessions.filter((s) => !s.skipped).length : null;
+  const chart = ui.trend === 'sessions' ? C.barChart({ bars: weekBars(weeks, wk, (w) => by[w] || 0), target: planned, title: 'Sessions per week' })
+    : ui.trend === 'volume' ? C.barChart({ bars: weekBars(weeks, wk, (w) => fromKg(vol[w] || 0, units)), fmt: (v) => (v >= 1000 ? `${round(v / 1000, 1)}k` : String(Math.round(v))), title: `Weight lifted per week in ${units}` })
+      : C.barChart({ bars: weekBars(weeks, wk, (w) => cardio[w] || 0, 'cardio'), target: plan?.cardioTargetMin || null, title: 'Cardio minutes per week' });
+  const target = ui.trend === 'sessions' ? planned : ui.trend === 'cardio' ? plan?.cardioTargetMin : null;
+  return h('section.card', { 'aria-label': 'Week by week' }, h('h2', 'Week by week'),
+    segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'volume', label: `Lifted (${units})` }, ...(hasCardio ? [{ value: 'cardio', label: 'Cardio (min)' }] : [])], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
+    chartBox(chart, { legend: target ? legend([[ui.trend === 'cardio' ? 'cardio' : 'accent', 'Done'], ['text', `Planned ${target}`]]) : null }),
+    rangePicker(ctx));
+}
 
 function renderVolume(stack, ctx) {
   const st = ctx.state;
@@ -355,44 +442,12 @@ function renderVolume(stack, ctx) {
     stack.append(h('div.card', empty('No training yet', 'Weekly sets, sessions, volume and cardio appear once you log workouts.')));
     return;
   }
-  stack.append(summaryCard(st, planFor(st, weekStart(today)), today, weekStart(today)), consistencyCard(st, today), milestonesCard(st));
+  const wk = weekStart(today);
   const earliest = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), today);
   const from = C.rangeStart(ui.range, today, earliest);
-  const weeks = S.weeksBetween(from, today);
-  const label = (wk) => fmtDate(wk).replace(/ \w+$/, (m) => m);
-  const short = (wk) => `${Number(wk.slice(8))}/${Number(wk.slice(5, 7))}`;
-  const muscleOf = (id) => exById(st, id)?.primary;
-  const sets = S.weeklySetsByMuscle(st.workouts, muscleOf);
-  const curPlan = planFor(st, weekStart(today)) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
-  const tgt = curPlan ? E.weeklyTargets(curPlan.goal, curPlan.focus)[ui.muscle] : null;
-  stack.append(h('div.card',
-    h('div.card-head', h('h3', 'Weekly sets'),
-      h('select', { 'aria-label': 'Muscle', style: { width: 'auto' }, onchange: (e) => { ui.muscle = e.target.value; ctx.rerender(); } }, MUSCLES.map((m) => h('option', { value: m, selected: m === ui.muscle }, MUSCLE_LABEL[m])))),
-    chartBox(C.barChart({ bars: weeks.map((wk) => ({ label: short(wk), y: sets[wk]?.[ui.muscle] || 0 })), target: tgt ? tgt.min : null, title: `Weekly ${ui.muscle} sets` }),
-      { legend: tgt ? legend([['accent', 'Done (direct working sets)'], ['good', `Target ${tgt.min === tgt.max ? tgt.max : tgt.min + '–' + tgt.max}`]]) : null })));
-
-  // This week vs plan per muscle
-  if (curPlan) {
-    const wk = weekStart(today);
-    const t = E.weeklyTargets(curPlan.goal, curPlan.focus);
-    stack.append(h('div.card', h('h3', 'This week vs target'), MUSCLES.map((m) => {
-      const v = sets[wk]?.[m] || 0;
-      return h('div.vol-row', h('span', MUSCLE_LABEL[m]), bar(v, Math.max(t[m].max, v), { cls: v >= t[m].min ? '.good' : '', label: `${MUSCLE_LABEL[m]} sets this week` }), h('span.num.small', `${v}/${t[m].min === t[m].max ? t[m].max : t[m].min + '–' + t[m].max}`));
-    })));
-  }
-
-  const sessions = S.sessionsByWeek(st.workouts);
-  const plannedSessions = curPlan ? curPlan.sessions.filter((s) => !s.skipped).length : null;
-  stack.append(h('div.card', h('h3', 'Sessions per week'),
-    chartBox(C.barChart({ bars: weeks.map((wk) => ({ label: short(wk), y: sessions[wk] || 0 })), target: plannedSessions, title: 'Sessions per week' }))));
-  const vol = S.volumeByWeek(st.workouts);
-  const units = st.settings.units;
-  stack.append(h('div.card', h('h3', `Total volume per week (${units})`),
-    chartBox(C.barChart({ bars: weeks.map((wk) => ({ label: short(wk), y: fromKg(vol[wk] || 0, units) })), fmt: (v) => (v >= 1000 ? `${round(v / 1000, 1)}k` : String(Math.round(v))), title: 'Volume per week' }))));
-  const cardio = S.cardioMinutesByWeek(st.workouts);
-  if (Object.keys(cardio).length || st.weightGoal) {
-    stack.append(h('div.card', h('h3', 'Cardio minutes per week'),
-      chartBox(C.barChart({ bars: weeks.map((wk) => ({ label: short(wk), y: cardio[wk] || 0, cls: 'cardio' })), target: curPlan?.cardioTargetMin || null, title: 'Cardio minutes per week' }))));
-  }
-  void label;
+  // Weeks from before the first workout would only be empty bars.
+  const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
+  const curPlan = planFor(st, wk) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
+  const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
+  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), milestonesCard(st, ctx));
 }

@@ -8,7 +8,7 @@ import { keepAwake, allowSleep } from '../wakelock.js';
 import { detectPRs, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
 import { rewardFor } from '../game.js';
-import { displayWeight, toKg, fromKg, fmtWeight, loadKind, increment } from '../units.js';
+import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
 import { today as todayFn, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
 import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, gameInput } from './common.js';
 import { exercisePicker, swapPicker } from './edit.js';
@@ -139,6 +139,9 @@ export function openOverlay() {
   open = true;
   const el = root();
   el.hidden = false;
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'Workout');
   document.body.style.overflow = 'hidden';
   el.addEventListener('pointerdown', unlockOnce);
   keepAwake();
@@ -229,7 +232,7 @@ function render() {
   const done = work.filter((s) => s.done).length + w.cardio.filter((c) => c.done).length;
   const head = h('div.ov-head',
     h('div.row.nowrap',
-      h('button.btn.icon.small.ghost', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, '⌄'),
+      h('button.btn.icon.round', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, icon('chev_d')),
       h('button.ov-title', { type: 'button', onclick: renameSheet, 'aria-label': `Rename workout ${w.name}` },
         h('div.ex-name', w.name, w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Deload') : null),
         w.editingId ? h('span.small.muted', `Editing ${fmtDate(w.date)}`) : h('span.small.muted', elapsedEl, total ? ` · ${done} of ${total} done` : '')),
@@ -244,13 +247,13 @@ function render() {
     body.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
   });
   w.cardio.forEach((c, i) => body.append(cardioCard(st, c, i)));
-  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('h3', 'What are you doing first?'), h('p.muted', 'Add an exercise or cardio to start logging.')));
+  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', 'What are you doing first?'), h('p.muted', 'Add an exercise or cardio to start logging.')));
   body.append(
     h('div.row',
-      h('button.btn.grow', { type: 'button', onclick: addExerciseSheet }, '+ Exercise'),
-      h('button.btn.grow', { type: 'button', onclick: () => commitAW((a) => { a.cardio.push(newCardio()); }, { rerender: true }) }, '+ Cardio')),
+      h('button.btn.grow', { type: 'button', onclick: addExerciseSheet }, icon('plus'), 'Exercise'),
+      h('button.btn.grow', { type: 'button', onclick: () => commitAW((a) => { a.cardio.push(newCardio()); }, { rerender: true }) }, icon('plus'), 'Cardio')),
     field('Workout note', h('textarea', { rows: 2, oninput: (ev) => commitAW((a) => { a.note = ev.target.value; }) }, w.note || '')),
-    h('button.btn.danger.block', { type: 'button', onclick: discard }, w.editingId ? 'Cancel editing' : 'Discard workout'),
+    h('button.link-btn.bad', { type: 'button', onclick: discard }, w.editingId ? 'Cancel editing' : 'Discard workout'),
   );
   restEl = h('div.rest', { role: 'timer', 'aria-live': 'off' });
   dockEl = w.editingId ? null : h('div.dock', { role: 'region', 'aria-label': 'Log your set' }, restEl, dockBody(st, w, next));
@@ -291,7 +294,7 @@ function dockBody(st, w, next) {
           commitAW((a) => { a.cardio[c].done = true; }, { rerender: true });
         } }, icon('check'), 'Cardio done'));
     }
-    if (!w.exercises.length && !w.cardio.length) return h('div.dock-main', h('button.done-btn', { type: 'button', onclick: addExerciseSheet }, '+ Add an exercise'));
+    if (!w.exercises.length && !w.cardio.length) return h('div.dock-main', h('button.done-btn', { type: 'button', onclick: addExerciseSheet }, icon('plus'), 'Add an exercise'));
     return h('div.dock-main', h('div.dock-head', icon('trophy', '.xl'), h('div.grow', h('div.ex-name', 'All sets done'), h('div.small.muted', 'Great work. Save it to collect your XP.'))),
       h('button.done-btn', { type: 'button', onclick: finish }, 'Finish workout'));
   }
@@ -330,9 +333,9 @@ function stepField({ label, unit, value, key, decimal = false, onInput, onStep }
   inp.dataset.k = key;
   inp.addEventListener('focus', () => inp.select());
   return h('div.step-field',
-    h('button', { type: 'button', 'aria-label': `${label}: less`, onclick: () => { onStep(-1); syncInputs(true); } }, '−'),
+    h('button', { type: 'button', 'aria-label': `${label}: less`, onclick: () => { onStep(-1); syncInputs(true); } }, icon('minus')),
     h('label', inp, h('span', unit)),
-    h('button', { type: 'button', 'aria-label': `${label}: more`, onclick: () => { onStep(1); syncInputs(true); } }, '+'));
+    h('button', { type: 'button', 'aria-label': `${label}: more`, onclick: () => { onStep(1); syncInputs(true); } }, icon('plus')));
 }
 
 /** Set a weight, carrying it to later sets that were following this one. */
@@ -391,7 +394,7 @@ function undoLast() {
 }
 
 function timerSheet() {
-  sheet('Rest timer', (close) => h('div.row', T.QUICK_CHIPS.map((c) => h('button.btn.grow', { type: 'button', onclick: () => { startRest(c); close(); } }, `${c}s`))));
+  sheet('Rest timer', (close) => h('div.chip-grid.two', T.QUICK_CHIPS.map((c) => h('button.btn.big', { type: 'button', onclick: () => { startRest(c); close(); } }, `${c}s`))));
 }
 
 /** One line for an exercise that isn't being worked on now. */
@@ -410,7 +413,7 @@ function collapsedCard(st, w, e, i, label) {
     exIcon(ex),
     h('span.grow', h('div.ex-name', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
       h('div.small.muted.num', `${work.length} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}${kg ? ` · ${fmtWeight(kg, units())}` : ''}`)),
-    complete ? h('span.tick-mark', icon('check')) : h('span.small.muted.num', n ? `${n}/${work.length}` : '›'));
+    complete ? h('span.tick-mark', icon('check')) : n ? h('span.small.muted.num', `${n}/${work.length}`) : icon('chev_r', '.go'));
 }
 
 /** Fix a finished exercise, or add another set to it. */
@@ -469,21 +472,21 @@ function exerciseCard(st, w, e, i, next, label) {
   return h('div.card', { 'data-ex': String(i), class: [e.group ? 'superset' : '', next && next[0] === i ? 'current' : ''].join(' ') },
     h('div.row.nowrap', { style: { gap: '12px' } },
       howBtn(st, e.exId, '.lg'),
-      h('div.grow', h('h3', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
+      h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, '⋯')),
-    !w.editingId ? h('div.small', sug ? h('span', h('strong', `Aim for ${fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('span.muted', 'First time: enter a weight you can control for every rep.')) : null,
-    last ? h('div.small.muted', last) : null,
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
+    !w.editingId ? h('div.aim', icon('target'), h('div', sug ? h('div', h('strong', `Aim for ${fmtWeight(sug.kg, u)}. `), h('span.muted', E.REASON_TEXT[sug.reason])) : h('div.muted', 'First time: enter a weight you can control for every rep.'),
+      last ? h('div.muted', last) : null)) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
-    h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'RIR') : null, h('span.center', 'Done')),
+    h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
-    h('div.row',
-      ex ? h('button.btn.small.howto', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, 'How to') : null,
-      h('button.btn.small', { type: 'button', onclick: () => { addSet(i); render(); } }, '+ Set'),
-      h('button.btn.small', { type: 'button', disabled: e.sets.length <= 1, onclick: () => commitAW((a) => { a.exercises[i].sets.pop(); }, { rerender: true }) }, '− Set'),
-      h('button.btn.small', { type: 'button', onclick: () => restSheet(i), 'aria-label': `Rest ${e.restSec} seconds, change` }, icon('timer'), `${e.restSec}s`)));
+    h('div.acts.plain-acts',
+      ex ? h('button.act', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, icon('help'), 'How to') : null,
+      h('button.act', { type: 'button', 'aria-label': 'Add a set', onclick: () => { addSet(i); render(); } }, icon('plus'), 'Set'),
+      h('button.act', { type: 'button', 'aria-label': 'Remove the last set', disabled: e.sets.length <= 1, onclick: () => commitAW((a) => { a.exercises[i].sets.pop(); }, { rerender: true }) }, icon('minus'), 'Set'),
+      h('button.act', { type: 'button', onclick: () => restSheet(i), 'aria-label': `Rest ${e.restSec} seconds, change` }, icon('timer'), `${e.restSec}s`)));
 }
 
 function setRow(e, i, s, j, label, isNext, effort) {
@@ -551,30 +554,36 @@ function addWarmups(i) {
 function renameSheet() {
   let name = aw().name;
   sheet('Workout name', (close) => h('div.stack',
-    h('input', { type: 'text', value: name, 'aria-label': 'Workout name', oninput: (e) => { name = e.target.value; } }),
+    h('input', { type: 'text', value: name, 'data-autofocus': 'true', 'aria-label': 'Workout name', oninput: (e) => { name = e.target.value; } }),
     h('button.btn.primary', { type: 'button', onclick: () => { commitAW((a) => { a.name = name.trim() || a.name; a.named = true; }, { rerender: true }); close(); } }, 'Save')));
 }
 
 function exerciseMenu(i) {
   const moveBy = (d) => commitAW((a) => { [a.exercises[i + d], a.exercises[i]] = [a.exercises[i], a.exercises[i + d]]; a.exercises = E.cleanGroups(a.exercises); lastLogged = null; focusEx = i + d; }, { rerender: true });
-  sheet(exName(store.get(), aw().exercises[i].exId), (close) => h('div',
-    i > 0 ? h('button.list-btn', { type: 'button', onclick: () => { close(); moveBy(-1); } }, 'Move up', h('span.muted', '↑')) : null,
-    i < aw().exercises.length - 1 ? h('button.list-btn', { type: 'button', onclick: () => { close(); moveBy(1); } }, 'Move down', h('span.muted', '↓')) : null,
-    h('button.list-btn', { type: 'button', onclick: () => { close(); addWarmups(i); } }, 'Add warm-up sets', h('span.muted', '›')),
-    h('button.list-btn', { type: 'button', onclick: () => { close(); swapSheet(i); } }, 'Swap exercise', h('span.muted', '›')),
-    h('button.list-btn', { type: 'button', onclick: () => { close(); setupSheet(i); } }, 'Setup notes (kept for next time)', h('span.muted', '›')),
-    h('button.list-btn', { type: 'button', onclick: () => { close(); noteSheet(i); } }, 'Note for today', h('span.muted', '›')),
-    h('button.list-btn', { type: 'button', onclick: () => { close(); restSheet(i); } }, 'Change rest time', h('span.muted', '›')),
-    aw().editingId ? null : h('button.list-btn', { type: 'button', onclick: () => { close(); timerSheet(); } }, 'Start rest timer', h('span.muted', '›')),
-    partnerIndex(aw(), i) >= 0 ? h('button.list-btn', { type: 'button', onclick: () => { close(); commitAW((a) => { const p = partnerIndex(a, i); delete a.exercises[i].group; delete a.exercises[p].group; }, { rerender: true }); } }, 'Split superset', h('span.muted', '›'))
-      : aw().exercises[i + 1] && !aw().exercises[i + 1].group && !aw().exercises[i].group ? h('button.list-btn', { type: 'button', onclick: () => { close(); commitAW((a) => { a.exercises[i].group = 'Z'; a.exercises[i + 1].group = 'Z'; a.exercises = E.cleanGroups(a.exercises); }, { rerender: true }); } }, 'Superset with the next exercise', h('span.muted', '›')) : null,
-    h('button.list-btn', { type: 'button', style: { color: 'var(--bad)' }, onclick: () => { close(); commitAW((a) => { a.exercises.splice(i, 1); a.exercises = E.cleanGroups(a.exercises); focusEx = null; lastLogged = null; }, { rerender: true }); } }, 'Remove exercise')));
+  const w = aw();
+  const pair = partnerIndex(w, i);
+  const canPair = pair < 0 && w.exercises[i + 1] && !w.exercises[i + 1].group && !w.exercises[i].group;
+  sheet(exName(store.get(), w.exercises[i].exId), (close) => {
+    const row = (ic, label, run, cls = '') => h('button.list-btn.menu' + cls, { type: 'button', onclick: () => { close(); run(); } }, icon(ic), h('span.grow', label));
+    return h('div',
+      row('swap', 'Swap exercise', () => swapSheet(i)),
+      row('bolt', 'Add warm-up sets', () => addWarmups(i)),
+      row('timer', 'Change rest time', () => restSheet(i)),
+      w.editingId ? null : row('play', 'Start rest timer now', timerSheet),
+      row('edit', 'Setup notes, kept for next time', () => setupSheet(i)),
+      row('note', 'Note for today', () => noteSheet(i)),
+      pair >= 0 ? row('link', 'Split superset', () => commitAW((a) => { const p = partnerIndex(a, i); delete a.exercises[i].group; delete a.exercises[p].group; }, { rerender: true }))
+        : canPair ? row('link', 'Superset with the next exercise', () => commitAW((a) => { a.exercises[i].group = 'Z'; a.exercises[i + 1].group = 'Z'; a.exercises = E.cleanGroups(a.exercises); }, { rerender: true })) : null,
+      i > 0 ? row('arrow_u', 'Move up', () => moveBy(-1)) : null,
+      i < w.exercises.length - 1 ? row('arrow_d', 'Move down', () => moveBy(1)) : null,
+      row('trash', 'Remove exercise', () => commitAW((a) => { a.exercises.splice(i, 1); a.exercises = E.cleanGroups(a.exercises); focusEx = null; lastLogged = null; }, { rerender: true }), '.bad'));
+  });
 }
 
 function setupSheet(i) {
   const exId = aw().exercises[i].exId;
   sheet(`Setup notes: ${exName(store.get(), exId)}`, (close) => {
-    const ta = h('textarea', { rows: 3, placeholder: 'e.g. seat height 4, narrow grip', 'aria-label': 'Setup notes' }, store.get().exerciseNotes?.[exId] || '');
+    const ta = h('textarea', { rows: 3, placeholder: 'e.g. seat height 4, narrow grip', 'data-autofocus': 'true', 'aria-label': 'Setup notes' }, store.get().exerciseNotes?.[exId] || '');
     return h('div.stack', h('p.small.muted', 'Shown every time you do this exercise.'), ta,
       h('button.btn.primary', { type: 'button', onclick: () => {
         store.commit((s) => { const v = ta.value.trim(); if (v) s.exerciseNotes[exId] = v; else delete s.exerciseNotes[exId]; }, { silent: true, flush: true });
@@ -586,7 +595,7 @@ function setupSheet(i) {
 function noteSheet(i) {
   const e = aw().exercises[i];
   sheet('Note for today', (close) => {
-    const ta = h('textarea', { rows: 3, 'aria-label': 'Note' }, e.note || '');
+    const ta = h('textarea', { rows: 3, 'data-autofocus': 'true', 'aria-label': 'Note' }, e.note || '');
     return h('div.stack', ta, h('button.btn.primary', { type: 'button', onclick: () => { commitAW((a) => { a.exercises[i].note = ta.value.trim(); }, { rerender: true }); close(); } }, 'Save'));
   });
 }
@@ -596,11 +605,11 @@ function restSheet(i) {
   let sec = e.restSec;
   let remember = true;
   sheet('Rest time', (close) => {
-    const out = h('strong.num', { style: { fontSize: '1.6rem' } }, `${sec}s`);
+    const out = h('strong.big-num', { 'aria-live': 'polite' }, `${sec}s`);
     const set = (v) => { sec = Math.max(15, Math.min(600, v)); out.textContent = `${sec}s`; };
     return h('div.stack',
-      h('div.row.between', h('button.btn.icon', { type: 'button', 'aria-label': 'Less rest', onclick: () => set(sec - 15) }, '−'), out, h('button.btn.icon', { type: 'button', 'aria-label': 'More rest', onclick: () => set(sec + 15) }, '+')),
-      h('div.row', T.QUICK_CHIPS.map((c) => h('button.chip', { type: 'button', onclick: () => set(c) }, `${c}s`))),
+      h('div.row.between', h('button.btn.icon', { type: 'button', 'aria-label': 'Less rest', onclick: () => set(sec - 15) }, icon('minus')), out, h('button.btn.icon', { type: 'button', 'aria-label': 'More rest', onclick: () => set(sec + 15) }, icon('plus'))),
+      h('div.chip-grid.four', T.QUICK_CHIPS.map((c) => h('button.chip', { type: 'button', onclick: () => set(c) }, `${c}s`))),
       h('label.check', h('input', { type: 'checkbox', checked: true, onchange: (ev) => { remember = ev.target.checked; } }), `Remember for ${exName(store.get(), e.exId)}`),
       h('button.btn.primary', { type: 'button', onclick: () => {
         commitAW((a, st) => { a.exercises[i].restSec = sec; if (remember) st.settings.restOverrides[e.exId] = sec; }, { rerender: true });
@@ -656,14 +665,14 @@ function cardioCard(st, c, i) {
     const n = parseNum(v); if (!n) return; a.cardio[i].interval = { ...(a.cardio[i].interval || iv), [key]: Math.round(n) };
   }) }));
   return h('div.card.cardio',
-    h('div.card-head', h('div.row', actIcon(c.activityId), h('h3', c.finisher ? 'Finisher' : 'Cardio')),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Remove cardio', onclick: () => commitAW((a) => { a.cardio.splice(i, 1); }, { rerender: true }) }, '✕')),
+    h('div.card-head', h('div.row', actIcon(c.activityId), h('h2', c.finisher ? 'Finisher' : 'Cardio')),
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Remove cardio', onclick: () => commitAW((a) => { a.cardio.splice(i, 1); }, { rerender: true }) }, icon('close'))),
     h('select', { 'aria-label': 'Activity', onchange: (ev) => commitAW((a) => { a.cardio[i].activityId = ev.target.value; }, { rerender: true }) },
       activities(st).map((a) => h('option', { value: a.id, selected: a.id === c.activityId }, a.name))),
     segmented({ small: true, label: 'Intensity', value: c.intensity, options: [{ value: 'steady', label: 'Steady' }, { value: 'intervals', label: 'Intervals' }], onChange: (v) => commitAW((a) => { a.cardio[i].intensity = v; }, { rerender: true }) }),
     c.intensity === 'steady' ? h('div.tiny.muted', z2 ? `Zone 2: ${z2[0]}–${z2[1]} bpm` : 'Conversational pace (RPE 3–4)') : null,
     iv ? h('div.card.flat',
-      iv.startedAt ? h('div.center', h('div.count.num', { 'data-interval': String(i), style: { fontSize: '2rem', fontWeight: 800 } }, ''), h('div.small.muted', { 'data-interval-sub': String(i) }, ''))
+      iv.startedAt ? h('div.center', h('div.big-num', { 'data-interval': String(i) }, ''), h('div.small.muted', { 'data-interval-sub': String(i) }, ''))
         : h('div.grid3', ivField('work', 'Work (s)'), ivField('rest', 'Rest (s)'), ivField('rounds', 'Rounds')),
       h('button.btn.small' + (iv.startedAt ? '' : '.primary'), { type: 'button', onclick: () => commitAW((a) => {
         const x = a.cardio[i];
@@ -720,17 +729,18 @@ function tick() {
     restEl.className = `rest ${state}`;
     const clearTimer = () => { store.commit((s) => { s.timer = null; }, { silent: true, flush: true }); tick(); };
     const logged = lastLogged && w?.exercises[lastLogged[0]]?.sets[lastLogged[1]];
-    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, h('u', 'Undo'), ` · ${logged.kg ? `${fmtWeight(logged.kg, units())} × ` : ''}${logged.reps}${logged.kg ? '' : ' reps'} logged ✓`) : null;
+    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), `${logged.kg ? `${fmtWeight(logged.kg, units())} × ` : ''}${logged.reps}${logged.kg ? '' : ' reps'} logged`, h('b', 'Undo')) : null;
     if (state === 'idle') restEl.replaceChildren(...(undo ? [undo] : []));
     else if (state === 'run') {
       restEl.replaceChildren(
         h('div.rest-bar', h('i', { 'data-restbar': '1' })),
         h('div.row.between.nowrap',
-          h('div.grow', undo || h('div.tiny.muted', 'Rest'), h('div.count', { 'data-count': '1' }, T.display(T.remaining(t, now)))),
+          h('div.grow', h('div.rest-label', 'Rest'), h('div.count', { 'data-count': '1' }, T.display(T.remaining(t, now)))),
           h('div.row.nowrap', { style: { gap: '6px' } },
             h('button.btn.small', { type: 'button', 'aria-label': 'Minus 15 seconds', onclick: () => adjustRest(-15) }, '−15'),
             h('button.btn.small', { type: 'button', 'aria-label': 'Plus 15 seconds', onclick: () => adjustRest(15) }, '+15'),
-            h('button.btn.small', { type: 'button', onclick: clearTimer }, 'Skip'))));
+            h('button.btn.small', { type: 'button', 'aria-label': 'Skip rest', onclick: clearTimer }, 'Skip'))),
+        ...(undo ? [undo] : []));
     } else {
       restEl.replaceChildren(h('div.row.between.nowrap', h('div.count.small-count', { role: 'alert' }, 'Rest over. Go!'), h('button.btn.small', { type: 'button', onclick: clearTimer }, 'OK')));
       if (!t.alerted) {
@@ -838,8 +848,8 @@ async function finish() {
   summarySheet(saved);
 }
 
-function prText(st, p, u) {
-  return `${exName(st, p.exId)}: ${p.type === 'e1rm' ? `est. 1RM ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps at ${fmtWeight(p.kg, u)}`}`;
+function prText(p, u) {
+  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps at ${fmtWeight(p.kg, u)}`}`;
 }
 
 const BADGE_ICON = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
@@ -871,13 +881,13 @@ function summarySheet(w) {
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,
-      volume ? h('div.tile', h('div.v', fmtWeight(volume, u)), h('div.l', 'Volume')) : null,
+      volume ? h('div.tile', h('div.v', fmtVolume(volume, u)), h('div.l', 'Lifted')) : null,
       mins ? h('div.tile', h('div.v', `${mins} min`), h('div.l', 'Cardio')) : null),
-    best.length ? h('div.card.flat', h('div.row', icon('trophy', '.gold'), h('h3', `PR on ${best.length} lift${best.length > 1 ? 's' : ''}`)),
-      best.map((p) => h('div.small', prText(st, p, u)))) : null,
+    best.length ? h('div.card.flat', h('div.row', icon('trophy', '.gold'), h('h3', `${best.length} new record${best.length > 1 ? 's' : ''}`)),
+      best.map((p) => h('div.ex-line', exIcon(exById(st, p.exId), '.sm'), h('span.grow', h('span.ex-name.block', exName(st, p.exId)), h('span.small.muted.block.cap', prText(p, u)))))) : null,
     since >= 3 ? h('div.row.between.nowrap', h('span.small.muted', `${since} workouts not backed up. They only live on this phone.`),
       h('button.btn.small', { type: 'button', onclick: () => doExport({ state: store.get(), commit: store.commit, rerender: () => {} }) }, 'Back up')) : null,
-    h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
+    h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done'))));
 }
 
 // ---------- Quick cardio log ----------
@@ -897,7 +907,7 @@ export function quickCardio() {
         field('Minutes', numInput({ value: d.minutes, decimal: false, label: 'Minutes', onInput: (v) => { d.minutes = parseNum(v); } })),
         field('Distance km', numInput({ value: '', label: 'Distance in kilometres', onInput: (v) => { d.distanceKm = parseNum(v); } })),
         field('Avg HR', numInput({ value: '', decimal: false, label: 'Average heart rate', onInput: (v) => { d.avgHr = parseNum(v); } }))),
-      h('button.btn.primary', { type: 'button', onclick: () => {
+      h('button.btn.primary.big', { type: 'button', onclick: () => {
         if (!(d.minutes > 0)) { toast('Enter the minutes'); return; }
         const sess = planned();
         const w = { id: uid(), date: d.date, startedAt: null, endedAt: Date.now(), durationSec: d.minutes * 60, sessionId: sess?.id || null,

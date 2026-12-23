@@ -4,10 +4,10 @@ import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
-import { library, exById, exName, exIcon, icon, supersetLabels, howBtn } from './common.js';
+import { library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText } from './common.js';
 
 /** Muscle filter chips with pictures. Single choice; '' = all. */
-function muscleFilter(value, onChange) {
+export function muscleFilter(value, onChange) {
   const row = h('div.muscle-filter', { role: 'group', 'aria-label': 'Filter by muscle' });
   const draw = () => row.replaceChildren(
     h('button.mf', { type: 'button', 'aria-pressed': String(!value), onclick: () => { value = ''; draw(); onChange(''); } }, h('span.ex-ic.act', 'All'), h('span', 'All')),
@@ -32,15 +32,15 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
     const draw = () => {
       const found = avail.filter((e) => (!q || e.name.toLowerCase().includes(q)) && (!muscle || e.primary === muscle));
       items.replaceChildren(...(found.length ? found.map((ex) => {
-        const mark = h('span.add-mark', '+');
+        const mark = h('span.add-mark', icon('plus'));
         return h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => {
           onPick(ex);
           if (!multi) { close(); return; }
           added++;
-          mark.textContent = '✓';
+          mark.replaceChildren(icon('check'));
           mark.classList.add('on');
           done.textContent = `Done (${added} added)`;
-        } }, h('span.grow', h('div.ex-name', fav.has(ex.id) ? '★ ' : '', ex.name),
+        } }, h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name),
           h('div.small.muted', [ex.primary, ...ex.secondary].map((m) => MUSCLE_LABEL[m]).join(', '))), mark));
       }) : [h('p.muted.pad', 'Nothing matches with this equipment.')]));
     };
@@ -59,15 +59,15 @@ export function swapPicker({ exId, profile, onPick, used = [] }) {
   const alts = E.suggestAlternatives(exId, profile, library(st), st.exercisePrefs).filter((e) => !used.includes(e.id));
   sheet(`Instead of ${exName(st, exId)}`, (close) => alts.length
     ? h('div', alts.map((ex, i) => h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => { close(); onPick(ex); } },
-      h('span.grow', h('div.ex-name', fav.has(ex.id) ? '★ ' : '', ex.name), h('div.small.muted', i === 0 ? 'Closest match' : ex.type === 'compound' ? 'Compound' : 'Isolation')), h('span.muted', '›')))))
+      h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name), h('div.small.muted', i === 0 ? h('b.good', 'Closest match · ') : null, equipText(ex.equip))), icon('chev_r', '.go')))))
     : h('p.muted', 'No other exercises for this muscle with this equipment.'));
 }
 
 function stepRow(label, value, onStep, step = 1) {
   return h('div.step-row', h('span', label),
-    h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: less`, onclick: () => onStep(-step) }, '−'),
+    h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: less`, onclick: () => onStep(-step) }, icon('minus')),
     h('strong.num', { 'aria-live': 'polite' }, value),
-    h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: more`, onclick: () => onStep(step) }, '+'));
+    h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: more`, onclick: () => onStep(step) }, icon('plus')));
 }
 
 /**
@@ -92,7 +92,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
           h('button.edit-main', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? -1 : i; draw(); } },
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
               h('div.small.muted.num', `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`} · rest ${e.restSec}s`)),
-            h('span.muted', isOpen ? '▴' : '▾')),
+            icon(isOpen ? 'chev_u' : 'chev_d', '.go')),
         ),
         isOpen ? h('div.edit-body',
           stepRow('Sets', String(e.sets), (d) => apply(L.patch(xs, i, { sets: e.sets + d }))),
@@ -100,8 +100,8 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
           stepRow('Reps to', String(e.repMax), (d) => apply(L.patch(xs, i, { repMax: e.repMax + d }))),
           stepRow('Rest', `${e.restSec}s`, (d) => apply(L.patch(xs, i, { restSec: e.restSec + d })), 15),
           h('div.row',
-            h('button.btn.small', { type: 'button', disabled: i === 0, onclick: () => apply(L.move(xs, i, -1), i - 1) }, '↑ Up'),
-            h('button.btn.small', { type: 'button', disabled: i === xs.length - 1, onclick: () => apply(L.move(xs, i, 1), i + 1) }, '↓ Down'),
+            h('button.btn.small', { type: 'button', disabled: i === 0, onclick: () => apply(L.move(xs, i, -1), i - 1) }, icon('arrow_u'), 'Up'),
+            h('button.btn.small', { type: 'button', disabled: i === xs.length - 1, onclick: () => apply(L.move(xs, i, 1), i + 1) }, icon('arrow_d'), 'Down'),
             h('button.btn.small', { type: 'button', onclick: () => swapPicker({ exId: e.exId, profile, used: xs.map((x) => x.exId), onPick: (n) => apply(L.swap(get(), i, n, goal, settings())) }) }, icon('swap'), 'Swap'),
             e.group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.unpair(xs, i)) }, 'Split superset')
               : xs[i + 1] && !xs[i + 1].group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.pair(xs, i)) }, 'Superset with next') : null,
@@ -110,7 +110,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
               toast(`${ex?.name || 'Exercise'} removed`, { action: 'Undo', onAction: () => apply(xs, -1) });
             } }, 'Remove'))) : null);
     }),
-    h('button.btn.block', { type: 'button', onclick: () => exercisePicker({ title: 'Add exercises', profile, multi: true, onPick: (ex) => apply(L.add(get(), ex, goal, settings()), -1) }) }, '+ Add exercises'));
+    h('button.btn.block', { type: 'button', onclick: () => exercisePicker({ title: 'Add exercises', profile, multi: true, onPick: (ex) => apply(L.add(get(), ex, goal, settings()), -1) }) }, icon('plus'), 'Add exercises'));
     onDraw?.();
   };
   draw();

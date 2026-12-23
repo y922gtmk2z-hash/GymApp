@@ -1,4 +1,5 @@
 // Tiny DOM helpers and shared components.
+import { iconSvg } from './icons.js';
 
 /**
  * h('div.card#id', {onclick, class, style, ...attrs}, ...children)
@@ -45,6 +46,9 @@ export function clear(el) {
   return el;
 }
 
+/** Line icon by name (see icons.js). */
+export const icon = (name, cls = '') => h('span.ic' + cls, { html: iconSvg(name), 'aria-hidden': 'true' });
+
 /** Segmented control. options: [{value,label}] */
 export function segmented({ options, value, onChange, label, small = false }) {
   const wrap = h('div.segmented' + (small ? '.small' : ''), { role: 'radiogroup', 'aria-label': label });
@@ -69,9 +73,9 @@ export function stepper({ value, min = -Infinity, max = Infinity, step = 1, onCh
   const out = h('output.stepper-val', { 'aria-live': 'polite' }, format(v));
   const set = (nv) => { v = Math.min(max, Math.max(min, nv)); out.textContent = format(v); onChange(v); };
   return h('div.stepper', { role: 'group', 'aria-label': label },
-    h('button.btn.icon', { type: 'button', 'aria-label': `Decrease ${label}`, onclick: () => set(v - step) }, '−'),
+    h('button.btn.icon', { type: 'button', 'aria-label': `Decrease ${label}`, onclick: () => set(v - step) }, icon('minus')),
     out,
-    h('button.btn.icon', { type: 'button', 'aria-label': `Increase ${label}`, onclick: () => set(v + step) }, '+'),
+    h('button.btn.icon', { type: 'button', 'aria-label': `Increase ${label}`, onclick: () => set(v + step) }, icon('plus')),
   );
 }
 
@@ -86,29 +90,86 @@ export function toast(msg, { action, onAction, ms = 3500 } = {}) {
   toastTimer = setTimeout(() => root.classList.remove('show'), ms);
 }
 
-/** Bottom sheet. content: Node or (close) => Node. Returns close(). */
+/** Sideways row of chips. The chosen one is always scrolled into view. */
+export function chipScroll(attrs, ...children) {
+  const row = h('div.chip-scroll', attrs, ...children);
+  requestAnimationFrame(() => {
+    const on = row.querySelector('[aria-pressed="true"]');
+    if (on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  });
+  return row;
+}
+
+const openSheets = () => [...document.querySelectorAll('.sheet-backdrop:not(.closing)')];
+
+/** Only the top layer can be reached: the page sits behind the workout, which sits behind sheets. */
+export function syncLayers() {
+  const sheets = openSheets();
+  sheets.forEach((s, i) => { s.inert = i < sheets.length - 1; });
+  const overlay = document.getElementById('overlay');
+  overlay.inert = sheets.length > 0;
+  for (const el of document.querySelectorAll('.topbar, #view, .tabbar, #resume')) el.inert = sheets.length > 0 || !overlay.hidden;
+}
+
+/** Bottom sheet. content: Node or (close) => Node. Returns close(). Swipe the header down to dismiss. */
 export function sheet(title, content, { onClose } = {}) {
   const prevFocus = document.activeElement;
   const backdrop = h('div.sheet-backdrop');
+  let closed = false;
   const close = () => {
-    backdrop.remove();
+    if (closed) return;
+    closed = true;
     document.removeEventListener('keydown', onKey);
+    backdrop.classList.add('closing');
+    backdrop.inert = true;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) backdrop.remove();
+    else setTimeout(() => backdrop.remove(), 180);
+    syncLayers();
     onClose?.();
-    prevFocus?.focus?.();
+    if (prevFocus?.isConnected && !openSheets().some((s) => !s.contains(prevFocus))) prevFocus.focus?.({ preventScroll: true });
   };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && openSheets().pop() === backdrop) close(); };
   const body = typeof content === 'function' ? content(close) : content;
-  const panel = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('div.sheet-head',
-      h('h2', title),
-      h('button.btn.icon.ghost', { type: 'button', 'aria-label': 'Close', onclick: close }, '✕')),
-    h('div.sheet-body', body));
+  const head = h('div.sheet-head',
+    h('h2', title),
+    h('button.btn.icon.round', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('close')));
+  const panel = h('div.sheet', { role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' }, head, h('div.sheet-body', body));
+  dragToClose(head, panel, () => close());
   backdrop.append(panel);
   backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
   document.addEventListener('keydown', onKey);
   document.getElementById('sheets').append(backdrop);
-  requestAnimationFrame(() => panel.querySelector('input,select,button:not(.ghost)')?.focus?.({ preventScroll: true }));
+  syncLayers();
+  // Focus the panel, not the first field: focusing a field would pop the keyboard or a date picker.
+  requestAnimationFrame(() => { if (!closed && !panel.contains(document.activeElement)) (panel.querySelector('[data-autofocus]') || panel).focus({ preventScroll: true }); });
   return close;
+}
+
+function dragToClose(handle, panel, close) {
+  let start = null;
+  let dy = 0;
+  let t0 = 0;
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    start = e.clientY; dy = 0; t0 = e.timeStamp;
+    handle.setPointerCapture?.(e.pointerId);
+    panel.style.transition = 'none';
+  });
+  handle.addEventListener('pointermove', (e) => {
+    if (start === null) return;
+    dy = Math.max(0, e.clientY - start);
+    panel.style.transform = dy ? `translateY(${dy}px)` : '';
+  });
+  const end = (e) => {
+    if (start === null) return;
+    start = null;
+    panel.style.transition = '';
+    const flick = dy > 30 && dy / Math.max(1, e.timeStamp - t0) > 0.5;
+    if (e.type === 'pointerup' && (dy > 110 || flick)) close();
+    else panel.style.transform = '';
+  };
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
 }
 
 export function confirmSheet(title, message, { ok = 'OK', danger = false } = {}) {
@@ -139,12 +200,14 @@ export function numInput({ value, decimal = true, placeholder = '', onInput, lab
   });
 }
 
-export function empty(title, text, action) {
-  return h('div.empty', h('div.empty-icon', { 'aria-hidden': 'true' }, '◌'), h('h3', title), text ? h('p.muted', text) : null, action || null);
+export function empty(title, text, action, ic = 'dumbbell') {
+  return h('div.empty', h('div.empty-icon', icon(ic)), h('h2', title), text ? h('p.muted', text) : null, action || null);
 }
 
-export function bar(value, max, { cls = '', label } = {}) {
+/** Progress bar. `mark`: a target to show as a tick on the track. */
+export function bar(value, max, { cls = '', label, mark = null } = {}) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return h('div.bar' + cls, { role: 'progressbar', 'aria-valuenow': String(Math.round(value)), 'aria-valuemin': '0', 'aria-valuemax': String(Math.round(max)), 'aria-label': label },
-    h('div.bar-fill', { style: { width: pct + '%' } }));
+    h('div.bar-fill', { style: { width: pct + '%' } }),
+    mark !== null && max > 0 ? h('i.mark', { style: { left: `${Math.min(100, (mark / max) * 100)}%` } }) : null);
 }

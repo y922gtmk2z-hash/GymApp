@@ -48,7 +48,7 @@ function wording(p, today) {
 function changeRow(st, c, today) {
   const what = c.sameMuscles ? h('b', c.after, h('span.small.muted', c.more ? ' + a few extra sets' : ' (lighter)')) : h('span', h('span.was', c.before), h('b', c.after));
   return h('button.swap-row', { type: 'button', 'aria-label': `${dayOf(c.date, today)}: ${c.sameMuscles ? c.after : `${c.before} becomes ${c.after}`}. See exercises`, onclick: () => sheet(`${dayOf(c.date, today)}: ${c.after}`, h('div.stack.tight', sessionLines(st, c.session))) },
-    bodyFig(sessionLevels(st, c.session), '.small-fig'), h('span.grow', h('span.small.muted', dayOf(c.date, today)), what), h('span.muted', { 'aria-hidden': 'true' }, '›'));
+    bodyFig(sessionLevels(st, c.session), '.small-fig'), h('span.grow', h('span.small.muted', dayOf(c.date, today)), what), icon('chev_r', '.go'));
 }
 
 function content(st, s, today, after) {
@@ -89,7 +89,7 @@ export function catchUpCard() {
   const s = suggestion();
   if (!s) return null;
   const [title, ...kids] = content(store.get(), s, todayFn(), () => window.scrollTo({ top: 0, behavior: 'smooth' }));
-  return h('section.card.catchup', { 'aria-label': 'Suggested change' }, h('div.row.nowrap', icon('swap'), h('h3', title)), kids);
+  return h('section.card.catchup', { 'aria-label': 'Suggested change' }, h('div.row.nowrap', icon('swap'), h('h2', title)), kids);
 }
 
 /** The same suggestion straight after skipping a session. */

@@ -1,5 +1,5 @@
 // Setting up the weekly plan: a three-step start, then one editor for days, muscles and exercises.
-import { h, sheet, segmented, field, toast } from '../ui.js';
+import { h, sheet, segmented, field, toast, chipScroll } from '../ui.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
@@ -11,7 +11,7 @@ import { exerciseListEditor } from './edit.js';
 import { rebuildWeek, replanFrom, dayChips } from './plan.js';
 
 const MINUTES = [30, 45, 60, 90];
-const GOALS = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps'], ['general', 'General fitness', 'A bit of both, shorter rests']];
+const GOALS = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps', 'dumbbell'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps', 'trophy'], ['general', 'General fitness', 'A bit of both, shorter rests', 'heart']];
 const PICKS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Legs', LEGS], ['Core', ['core']]];
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -47,26 +47,26 @@ export function setupWizard({ first = false, from = null } = {}) {
     where: b[0]?.profileId || st.profiles[0].id, tpl: null, muscles: [] };
   let finished = false;
   const body = h('div');
-  const chips = (opts, isOn, onTap) => h('div.row', opts.map(([v, label]) => h('button.chip', { type: 'button', 'aria-pressed': String(isOn(v)), onclick: () => { onTap(v); draw(); } }, label)));
+  const chips = (opts, isOn, onTap, cls = 'div.row') => h(cls, opts.map(([v, label]) => h('button.chip', { type: 'button', 'aria-pressed': String(isOn(v)), onclick: () => { onTap(v); draw(); } }, label)));
   const applyTpl = (t) => { d.tpl = t.id; d.muscles = clone(t.days); };
   const days = () => d.weekdays.map((weekday, i) => ({ weekday, muscles: d.muscles[i] || [] }));
 
   const steps = [
     { title: 'What\'s your main goal?', valid: () => true, draw: () => [
-      h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Goal' }, GOALS.map(([v, t, sub]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { d.goal = v; draw(); } },
-        h('span.grow', h('b', t), h('small', sub)), d.goal === v ? icon('check') : null))),
+      h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Goal' }, GOALS.map(([v, t, sub, ic]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { d.goal = v; draw(); } },
+        h('span.option-ic', icon(ic)), h('span.grow', h('b', t), h('small', sub)), h('span.radio', d.goal === v ? icon('check') : null)))),
       first ? field('Your name (optional)', h('input', { type: 'text', value: d.name, autocomplete: 'given-name', oninput: (e) => { d.name = e.target.value; } })) : null] },
     { title: 'When can you train?', valid: () => d.weekdays.length > 0, draw: () => [
-      h('div.stack.tight', h('h3', 'Days'), chips(WEEKDAY_SHORT.map((l, i) => [i + 1, l]), (w) => d.weekdays.includes(w), (w) => { d.weekdays = d.weekdays.includes(w) ? d.weekdays.filter((x) => x !== w) : [...d.weekdays, w].sort(); }),
+      h('div.stack.tight', h('h3', 'Days'), chips(WEEKDAY_SHORT.map((l, i) => [i + 1, l]), (w) => d.weekdays.includes(w), (w) => { d.weekdays = d.weekdays.includes(w) ? d.weekdays.filter((x) => x !== w) : [...d.weekdays, w].sort(); }, 'div.day-chips'),
         h('p.small.muted', 'Miss one and the rest of your week adjusts.')),
-      h('div.stack.tight', h('h3', 'Time each day'), chips(MINUTES.map((m) => [m, `${m} min`]), (m) => d.minutes === m, (m) => { d.minutes = m; })),
+      h('div.stack.tight', h('h3', 'Time each day'), chips(MINUTES.map((m) => [m, `${m} min`]), (m) => d.minutes === m, (m) => { d.minutes = m; }, 'div.chip-grid.four')),
       h('div.stack.tight', h('h3', 'Where'), chips(st.profiles.map((p) => [p.id, p.name]), (v) => d.where === v, (v) => { d.where = v; }))] },
     { title: 'What do you want to train?', valid: () => days().every((x) => x.muscles.length), draw: () => {
       const ts = R.templates(d.weekdays.length);
       if (d.muscles.length !== d.weekdays.length) applyTpl(ts[0]);
       return [
         h('p.small.muted', 'Start from a ready-made week, then tap to change any day.'),
-        h('div.chip-scroll', { role: 'group', 'aria-label': 'Ready-made weeks' }, ts.map((t) => h('button.chip', { type: 'button', 'aria-pressed': String(d.tpl === t.id), onclick: () => { applyTpl(t); draw(); } }, t.label))),
+        chipScroll({ role: 'group', 'aria-label': 'Ready-made weeks' }, ts.map((t) => h('button.chip', { type: 'button', 'aria-pressed': String(d.tpl === t.id), onclick: () => { applyTpl(t); draw(); } }, t.label))),
         ...days().map((x, i) => h('section.day-pick', { 'aria-label': DAY[x.weekday - 1] },
           h('div.day-top', bodyFig(levels(x.muscles), '.small-fig'), h('div', h('div.small.muted', DAY[x.weekday - 1]), h('h3', x.muscles.length ? R.newDay(1, { muscles: x.muscles }).name : 'Pick muscles'))),
           musclePick(x.muscles, (ms) => { d.muscles[i] = ms; d.tpl = null; draw(); }))),
@@ -130,7 +130,7 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
     body.replaceChildren(
       h('p.small.muted', onBack ? 'Here\'s your week, with exercises filled in. Tap a day to change anything.' : 'This repeats every week. Tap a day to change it.'),
       ...r.sessions.map((d) => dayCard(d, free)),
-      free.length ? h('button.btn.block', { type: 'button', onclick: addDay }, '+ Add a day') : '',
+      free.length ? h('button.btn.block', { type: 'button', onclick: addDay }, icon('plus'), 'Add a day') : '',
       ...notesFor(r.sessions),
       errors,
       h('div.sheet-foot', h('div.row.nowrap',
@@ -170,7 +170,7 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
     const refill = (p) => { const n = { ...d, ...p }; change(n.tuned ? n : R.fillDay(n, others(d), ctx()).day); };
     return h('section.day-edit', { class: open ? 'open' : '', 'aria-label': `${DAY[d.weekday - 1]}: ${d.name}` },
       h('button.edit-main', { type: 'button', 'aria-expanded': String(open), onclick: () => { openId = open ? null : d.id; more = false; draw(); } },
-        fig, h('span.grow', h('div.small.muted', DAY[d.weekday - 1]), title, sub), h('span.muted', open ? '▴' : '▾')),
+        fig, h('span.grow', h('div.small.muted', DAY[d.weekday - 1]), title, sub), icon(open ? 'chev_u' : 'chev_d', '.go')),
       open ? h('div.stack',
         musclePick(d.muscles, (ms) => change(R.setMuscles(d, ms, others(d), ctx())), { pictures: true }),
         d.exercises.length || d.muscles.length ? h('div.row.between.nowrap', h('h3', 'Exercises'),
@@ -182,7 +182,7 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
         d.muscles.length ? exerciseListEditor({ get: () => d.exercises, set: (xs) => { const n = R.setExercises(d, xs); const redraw = n.muscles.join() !== d.muscles.join(); put(d, n); Object.assign(d, n); if (redraw) draw(); },
           profile: profileOf(st, d.profileId), goal, onDraw: refreshHead }) : h('p.muted', 'Tap the muscles you want to train.'),
         h('button.edit-main.more', { type: 'button', 'aria-expanded': String(more), onclick: () => { more = !more; draw(); } },
-          h('span.grow', h('b', 'Day, time and place'), h('div.small.muted', `${DAY[d.weekday - 1]} ${d.startTime} · ${d.minutes} min · ${profileOf(st, d.profileId).name}`)), h('span.muted', more ? '▴' : '▾')),
+          h('span.grow', h('b', 'Day, time and place'), h('div.small.muted', `${DAY[d.weekday - 1]} ${d.startTime} · ${d.minutes} min · ${profileOf(st, d.profileId).name}`)), icon(more ? 'chev_u' : 'chev_d', '.go')),
         more ? h('div.stack',
           dayChips([d.weekday], (w) => { d.weekday = w; draw(); }, [1, 2, 3, 4, 5, 6, 7].filter((w) => w !== d.weekday && !free.includes(w))),
           segmented({ small: true, label: 'Time available', value: d.minutes, options: MINUTES.map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => refill({ minutes: v }) }),
