@@ -1,6 +1,7 @@
 // App boot: store, router, tab bar, theme, service worker.
 import * as store from './store.js';
-import { requestPersist } from './db.js';
+import { DataUnavailable, load, requestPersist } from './db.js';
+import { saveFile } from './share.js';
 import { h, clear, toast, icon, syncLayers } from './ui.js';
 import { fmtDuration, isoDate, textScale } from './util.js';
 import * as today from './views/today.js';
@@ -116,11 +117,11 @@ function registerSW() {
       if (!reg.waiting || !navigator.serviceWorker.controller) return;
       // Stays in More until used, so missing the message never leaves anyone on an old version.
       applyUpdate = () => reg.waiting?.postMessage('skipWaiting');
-      if (route().name === 'more') render({ keepScroll: true });
-      if (!store.get().activeWorkout) toast('Update ready', { action: 'Reload', ms: 15000, onAction: applyUpdate });
+      if (store.get() && route().name === 'more') render({ keepScroll: true });
+      if (!store.get()?.activeWorkout) toast('Update ready', { action: 'Reload', ms: 15000, onAction: applyUpdate });
     };
     // Downloaded last time but not used: switch now, before anything has been started.
-    if (reg.waiting && navigator.serviceWorker.controller && !store.get().activeWorkout) reg.waiting.postMessage('skipWaiting');
+    if (reg.waiting && navigator.serviceWorker.controller && !store.get()?.activeWorkout) reg.waiting.postMessage('skipWaiting');
     else offer();
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
@@ -169,6 +170,14 @@ async function boot() {
     day = isoDate();
     render({ keepScroll: true });
   });
+  // Another open copy has saved since: use its data rather than saving over it.
+  const catchUp = () => { if (!document.hidden && store.outOfDate()) location.reload(); };
+  document.addEventListener('visibilitychange', catchUp);
+  addEventListener('focus', catchUp);
+  store.onSaveProblem((on) => {
+    if (on) toast('Not saved. Keep the app open and try again.', { action: 'Try again', ms: 60000, onAction: store.retrySave });
+    else toast('Saved');
+  });
   render();
   workout.resumeIfActive();
   registerSW();
@@ -177,7 +186,21 @@ async function boot() {
   window.__gym = { store, navigate }; // handy for debugging and smoke tests
 }
 
+/** The data is there but can't be opened. Say so, and never carry on with an empty app. */
+function showUnavailable() {
+  document.querySelector('.tabbar').remove();
+  registerSW(); // a new version may be the fix
+  clear(viewEl).append(h('div.card', h('h2', 'Your data didn\'t open'),
+    h('p', 'Nothing has been deleted. This is usually temporary, so try again, or close the app fully and reopen it.'),
+    h('div.stack.tight',
+      h('button.btn.primary.block', { type: 'button', onclick: () => location.reload() }, 'Try again'),
+      h('button.btn.block', { type: 'button', onclick: async () => {
+        try { await saveFile(JSON.stringify({ app: 'gym-pwa', data: await load() }), `gym-rescue-${isoDate()}.json`, 'application/json'); } catch { toast('It still won\'t open. Try again first.'); }
+      } }, 'Save a copy of my data'))));
+}
+
 boot().catch((e) => {
   console.error(e);
+  if (e instanceof DataUnavailable) { showUnavailable(); return; }
   viewEl.append(h('div.banner.warn', h('strong', 'Something went wrong starting the app.'), h('span.small', String(e?.message || e))));
 });

@@ -17,7 +17,6 @@ const w = (date, kg, o = {}) => ({ id: date + (o.id || ''), date, exercises: [{ 
 /** 12 full weeks following the plan. kg(exId, weeksAgo) says how strong each lift is. */
 function history(kg) {
   const s = withSampleData(defaults(), today);
-  s.weightGoal = null;
   s.workouts = [];
   for (const [k, p] of Object.entries(s.plans)) {
     if (k >= wk) continue;
@@ -102,3 +101,12 @@ test('a trial waits out time away, then compares before and after', () => {
   assert.equal(v([85, 85, 85, 85]).worked, false);
   assert.equal(T.activeTrial({ trials: [{ ...t, done: 'kept' }] }), null);
 });
+
+test('gains and stalls: improving lifts, and ones that have stopped', () => {
+  const s = history((id, ago) => (id === stuck ? 60 : rising(id, ago)));
+  assert.ok(T.liftGains(s.workouts, today).length && T.liftGains(s.workouts, today, 8, 99).every((g) => g.exId !== stuck));
+  assert.deepEqual(T.stalledLifts(s.workouts, today).map((x) => x.exId), [stuck]);
+  assert.ok(T.stalledLifts(s.workouts, today)[0].weeks >= 3);
+  assert.deepEqual(T.stalledLifts([], today), []);
+});
+const stuck = withSampleData(defaults(), today).routine.sessions[0].exercises[0].exId;

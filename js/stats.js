@@ -33,41 +33,6 @@ export function e1rmSeries(exId, workouts) {
   return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
 }
 
-/** Best e1RM for each exercise within [from, to] dates (inclusive). */
-export function bestE1rmInWindow(workouts, from, to) {
-  const out = {};
-  for (const w of workouts) {
-    if (w.date < from || w.date > to) continue;
-    for (const e of w.exercises || []) {
-      const v = entryE1rm(e);
-      if (v > 0) out[e.exId] = Math.max(out[e.exId] || 0, v);
-    }
-  }
-  return out;
-}
-
-/** Lifts whose best e1RM in the last 14 days is down >= pct vs the window 28-42 days ago. */
-export function e1rmDrops(workouts, today, pct = 5) {
-  const recent = bestE1rmInWindow(workouts, addDays(today, -13), today);
-  const before = bestE1rmInWindow(workouts, addDays(today, -42), addDays(today, -28));
-  const drops = [];
-  for (const [id, v] of Object.entries(recent)) {
-    const b = before[id];
-    if (b && v <= b * (1 - pct / 100)) drops.push({ exId: id, before: b, now: v, pct: ((b - v) / b) * 100 });
-  }
-  return drops;
-}
-
-/** Total logged cardio minutes for workouts dated in [from, to]. */
-export function cardioMinutes(workouts, from, to) {
-  let t = 0;
-  for (const w of workouts) {
-    if (w.date < from || w.date > to) continue;
-    for (const c of w.cardio || []) t += c.minutes || 0;
-  }
-  return t;
-}
-
 export function cardioMinutesByWeek(workouts) {
   const out = {};
   for (const w of workouts) for (const c of w.cardio || []) {
@@ -271,4 +236,12 @@ export function repsSeries(exId, workouts) {
     for (const s of e.sets || []) if (isWorking(s)) byDate[w.date] = Math.max(byDate[w.date] || 0, s.reps);
   }
   return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
+}
+
+/** Days trained in the last `weeks` weeks ending this week: {date: count}. */
+export function activityByDay(workouts, today, weeks = 16) {
+  const from = addDays(weekOf(today), -7 * (weeks - 1));
+  const out = {};
+  for (const w of workouts) if (w.date >= from && w.date <= today) out[w.date] = (out[w.date] || 0) + 1;
+  return { from, days: out };
 }

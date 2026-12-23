@@ -1,13 +1,10 @@
 // Plan tab: the week, session editing, goals, volume bars, calendar export. Setting up the plan itself is in setup.js.
-import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar } from '../ui.js';
+import { h, segmented, sheet, toast, confirmSheet, empty } from '../ui.js';
 import * as E from '../engine.js';
-import * as W from '../weight.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { buildCalendar, planEvents } from '../ics.js';
 import { saveFile } from '../share.js';
-import { metricSeries, recentAverage } from '../stats.js';
-import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHORT, parseNum, uid, clone, weekday } from '../util.js';
-import { fmtWeight, toKg, fromKg, fmtBodyWeight } from '../units.js';
+import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHORT, clone, weekday } from '../util.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as A from '../adapt.js';
@@ -21,8 +18,8 @@ import { applyGoals, isLightWeek } from '../goals.js';
 import { goalsCard } from './goals.js';
 import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
 import {
-  library, activities, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
-  zone2For, workoutForSession, icon, actIcon, bodyFig, sessionLevels, muscleText, planCtx, volRow,
+  library, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
+  workoutForSession, icon, actIcon, bodyFig, sessionLevels, muscleText, planCtx, volRow,
 } from './common.js';
 
 let viewWeek = null;
@@ -67,9 +64,8 @@ export function render(root, ctx) {
   if (plan.deload) stack.append(h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), plan.forGoal ? 'Fewer sets and lower weights, so your goal lift can climb after it.' : 'Fewer sets and lower weights, to recover.')));
 
   stack.append(h('div.days', plan.sessions.map((s) => sessionCard(st, plan, s, today, ctx))));
-  for (const w of plan.warnings || []) stack.append(h('div.note', icon('help'), h('span', w)));
   stack.append(h('section.card', { 'aria-label': 'My plan' },
-    h('div', h('h2', 'My plan'), h('p.small.muted.sub', ['Repeats every week', `${goalLabel(plan.goal)} goal`, plan.stepTarget ? `${plan.stepTarget.toLocaleString('en-GB')} steps a day` : null].filter(Boolean).join(' · '))),
+    h('div', h('h2', 'My plan'), h('p.small.muted.sub', `Repeats every week · ${goalLabel(plan.goal)} goal`)),
     h('div.row.nowrap.even',
       h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
       h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals')),
@@ -89,7 +85,6 @@ function sessionCard(st, plan, s, today, ctx) {
   const est = cardio ? s.minutes : sessionMinutes(s);
   const open = expanded.has(s.id);
   const isToday = s.date === today;
-  const finisher = (s.cardio || []).find((c) => c.finisher);
   const missed = !done && !s.skipped && s.date < today;
   const covered = s.skipped && s.settled && (plan.adapted || s.away);
   const over = !cardio && est > s.minutes;
@@ -109,7 +104,7 @@ function sessionCard(st, plan, s, today, ctx) {
       done ? h('span.tick-mark', icon('check')) : cardio ? actIcon(s.cardio[0].activityId, '.lg') : bodyFig(sessionLevels(st, s), '.small-fig'),
       icon(open ? 'chev_u' : 'chev_d', '.go')),
     open ? h('div.stack.tight',
-      h('p.small', { class: over ? 'warn' : 'muted' }, [`${profileOf(st, s.profileId).name}`, over ? `over your ${s.minutes} min` : `fits your ${s.minutes} min`, s.exercises?.some((e) => e.group) ? 'supersets' : null, finisher ? `${finisher.minutes} min finisher` : null].filter(Boolean).join(' · ')),
+      h('p.small', { class: over ? 'warn' : 'muted' }, [`${profileOf(st, s.profileId).name}`, over ? `over your ${s.minutes} min` : `fits your ${s.minutes} min`, s.exercises?.some((e) => e.group) ? 'supersets' : null].filter(Boolean).join(' · ')),
       h('div', sessionLines(st, s))) : null,
     start ? h('button.btn.block' + (isToday ? '.primary' : ''), { type: 'button', onclick: () => ctx.startWorkout(s.id) }, icon('play'), st.activeWorkout?.sessionId === s.id ? 'Resume' : 'Start') : null,
     acts.length && (open || s.skipped) ? h('div.acts', acts) : null);
@@ -122,10 +117,6 @@ function volumeCard(st, plan) {
   const card = h('section.card', { 'aria-label': 'Sets planned per muscle' },
     h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', 'Planned this week. The tick marks your target.')),
     h('div.vol', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], planned[m] || 0, targets[m], max))));
-  if (plan.cardioTargetMin) {
-    const c = E.plannedCardioMinutes(plan);
-    card.append(h('div.hr'), h('div.vol-row.wide', h('span', 'Cardio'), bar(c, Math.max(c, plan.cardioTargetMin), { cls: '.cardio', label: 'Cardio minutes' }), h('span.num.small', h('b', String(c)), h('span.muted', ` / ${plan.cardioTargetMin}`))));
-  }
   card.append(h('p.tiny.muted', 'Targets are a guide. Muscles also get work from exercises aimed at others.'));
   return card;
 }
@@ -161,13 +152,6 @@ export function rebuildRisk(st, wk) {
 }
 
 function doSkip(wk, id) {
-  const st = store.get();
-  if (st.plans[wk].sessions.find((x) => x.id === id).kind === 'cardio') {
-    const { plan, moved, lost } = E.skipSession(st.plans[wk], id, todayFn());
-    store.commit((s) => { s.plans[wk] = { ...plan, edited: true }; });
-    toast(['Skipped.', moved.cardio ? 'Its minutes moved to later cardio.' : '', lost.cardio ? `${lost.cardio} min didn't fit this week.` : ''].filter(Boolean).join(' '));
-    return;
-  }
   updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? { ...x, skipped: true } : x)) }));
   if (wk === weekStart(todayFn()) && hasCatchUp()) catchUpSheet();
   else toast('Skipped');
@@ -186,7 +170,7 @@ function exportSheet(wk) {
 async function exportIcs(weeks) {
   const st = store.get();
   store.commit((s) => { for (const w of weeks) s.plans[w].icsSequence = (s.plans[w].icsSequence || 0) + 1; }, { silent: true });
-  const names = { exercise: (id) => exName(st, id), activity: (id) => actName(st, id), zone2: zone2For(st, todayFn()) };
+  const names = { exercise: (id) => exName(st, id), activity: (id) => actName(st, id) };
   const events = weeks.flatMap((w) => planEvents(store.get().plans[w], names));
   if (!events.length) { toast('Nothing to export'); return; }
   const text = buildCalendar(events, { alarmMinutes: st.settings.alarmMinutes, now: new Date() });
@@ -225,29 +209,17 @@ function openEditor(wk, id) {
   const s0 = find();
   const before = JSON.stringify(s0);
   const body = h('div.stack');
-  if (s0.kind === 'cardio') {
-    const draw = () => body.replaceChildren(cardioEditor(store.get(), wk, find(), draw));
-    draw();
-  } else {
-    const st = store.get();
-    const time = h('div.small.muted');
-    const fin = h('div.stack.tight');
-    const drawTime = () => { const s = find(); const m = sessionMinutes(s); time.textContent = `${profileOf(store.get(), s.profileId).name} · about ${m} min${m > s.minutes ? `, over your ${s.minutes} min` : ` of ${s.minutes}`}`; time.className = `small ${m > s.minutes ? 'warn' : 'muted'}`; };
-    const drawFin = () => fin.replaceChildren(...(find().cardio || []).map((c, ci) => h('div.step-row',
-      h('span', `Finisher: ${actName(store.get(), c.activityId)}`),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Shorter', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: Math.max(5, c.minutes - 5) })); drawFin(); drawTime(); } }, icon('minus')),
-      h('strong.num', `${c.minutes} min`),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: c.minutes + 5 })); drawFin(); drawTime(); } }, icon('plus')))));
-    body.append(time, exerciseListEditor({
-      get: () => find().exercises,
-      set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) })),
-      profile: profileOf(st, s0.profileId), goal: st.plans[wk].goal, onDraw: drawTime,
-    }), fin, h('div.sheet-foot', h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
-    drawFin();
-  }
+  const st = store.get();
+  const time = h('div.small.muted');
+  const drawTime = () => { const s = find(); const m = sessionMinutes(s); time.textContent = `${profileOf(store.get(), s.profileId).name} · about ${m} min${m > s.minutes ? `, over your ${s.minutes} min` : ` of ${s.minutes}`}`; time.className = `small ${m > s.minutes ? 'warn' : 'muted'}`; };
+  body.append(time, exerciseListEditor({
+    get: () => find().exercises,
+    set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) })),
+    profile: profileOf(st, s0.profileId), goal: st.plans[wk].goal, onDraw: drawTime,
+  }), h('div.sheet-foot', h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
   const close = sheet(s0.name, body, { onClose: () => {
     const s = find();
-    if (!s || s.kind === 'cardio' || JSON.stringify(s.exercises) === JSON.stringify(JSON.parse(before).exercises)) return;
+    if (!s || JSON.stringify(s.exercises) === JSON.stringify(JSON.parse(before).exercises)) return;
     if (s.adapted) { toast('Saved for this week'); return; }
     if (store.get().plans[wk].deload) { toast('Saved for this week. Edit a normal week to change every week.'); return; }
     keepSheet(wk, id);
@@ -275,23 +247,6 @@ function keepSheet(wk, id) {
     h('button.btn.block', { type: 'button', onclick: () => close() }, 'Just this week')));
 }
 
-function cardioEditor(st, wk, s, draw) {
-  const c = s.cardio[0];
-  const prof = profileOf(st, s.profileId);
-  const acts = activities(st).filter((a) => E.isAvailable(a, prof));
-  return h('div.stack',
-    field('Activity', h('select', { onchange: (e) => { updatePlan(wk, (p) => E.setCardio(p, s.id, 0, { activityId: e.target.value })); draw(); } },
-      acts.map((a) => h('option', { value: a.id, selected: a.id === c.activityId }, a.name)))),
-    h('div.field', h('label', 'Intensity'), segmented({ label: 'Intensity', value: c.intensity,
-      options: [{ value: 'steady', label: 'Steady' }, { value: 'intervals', label: 'Intervals' }],
-      onChange: (v) => { updatePlan(wk, (p) => E.setCardio(p, s.id, 0, { intensity: v })); draw(); } })),
-    h('div.row.between', h('span', 'Minutes'),
-      h('div.row',
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Shorter', onclick: () => { updatePlan(wk, (p) => { const q = E.setCardio(p, s.id, 0, { minutes: Math.max(10, c.minutes - 5) }); q.sessions.find((x) => x.id === s.id).minutes = Math.max(10, c.minutes - 5); return q; }); draw(); } }, icon('minus')),
-        h('strong.num', `${c.minutes} min`),
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => { const q = E.setCardio(p, s.id, 0, { minutes: c.minutes + 5 }); q.sessions.find((x) => x.id === s.id).minutes = c.minutes + 5; return q; }); draw(); } }, icon('plus')))));
-}
-
 // ---------- Rebuild helpers ----------
 
 /**
@@ -304,8 +259,8 @@ export function rebuildWeek(wk, { fresh = false, silent = false } = {}) {
   const existing = st.plans[wk];
   const light = isLightWeek(st.liftGoals, wk);
   const plan = E.buildWeek({
-    ...planCtx(st), weekStart: wk, activities: activities(st), routine: st.routine, previousPlan: existing || null,
-    deload: light || (!!existing?.deload && !existing.forGoal) || (st.lastDeloadWeek === wk && !existing?.forGoal), weightGoal: st.weightGoal?.active ? st.weightGoal : null,
+    ...planCtx(st), weekStart: wk, routine: st.routine, previousPlan: existing || null,
+    deload: light || (!!existing?.deload && !existing.forGoal) || (st.lastDeloadWeek === wk && !existing?.forGoal),
   });
   if (fresh) plan.sessions = plan.sessions.filter((s) => s.date >= today || existing?.sessions.some((x) => x.id === s.id));
   for (const s of plan.sessions) {
@@ -350,50 +305,12 @@ function draftFrom(st, wk) {
     b.supersets = !!plan.supersets;
     b.weeks = 1;
   }
-  const g = st.weightGoal;
-  const avg = recentAverage(metricSeries(st.metrics, 'weightKg'), todayFn(), 7);
-  b.wl = {
-    on: !!g?.active,
-    existing: !!g?.active,
-    currentKg: avg !== null ? Math.round(avg * 10) / 10 : null,
-    targetKg: g?.targetKg ?? null,
-    mode: g?.active ? 'date' : 'pace',
-    targetDate: g?.targetDate ?? null,
-    pacePct: g?.pacePct && W.PACES.includes(g.pacePct) ? g.pacePct : 0.5,
-    baselineSteps: g?.baselineSteps ?? null,
-    baselineCardioMin: g?.baselineCardioMin ?? null,
-    cardioDays: g?.cardioDays ? clone(g.cardioDays) : [],
-    finishers: g ? g.finishers : true,
-  };
   return b;
 }
 
 export function openBuilder(wk) {
-  const st0 = store.get();
-  const d = draftFrom(st0, wk);
-  const units = st0.settings.units;
+  const d = draftFrom(store.get(), wk);
   const body = h('div.stack');
-  const errorBox = h('div');
-  const feas = h('div.small');
-
-  const updateFeas = () => {
-    feas.replaceChildren();
-    if (!d.wl.on) return;
-    const start = d.wl.existing ? store.get().weightGoal.startKg : d.wl.currentKg;
-    const r = W.checkTarget({ startKg: start, targetKg: d.wl.targetKg, targetDate: d.wl.mode === 'date' ? d.wl.targetDate : null,
-      pacePct: d.wl.mode === 'pace' ? d.wl.pacePct : null, heightCm: store.get().user.heightCm }, d.wl.existing ? store.get().weightGoal.startDate : todayFn());
-    if (r.status === 'invalid') { feas.append(h('span.warn', r.reason)); return; }
-    const kgw = `${fromKg(r.kgPerWeek, units).toFixed(2)} ${units}`;
-    const cls = r.status === 'ok' ? '.good' : '.warn';
-    feas.append(h('div' + cls, `${r.pacePct.toFixed(2)}% a week (about ${kgw}/week). Target date ${fmtDate(r.targetDate, { year: true })}.`));
-    if (r.status === 'ambitious') feas.append(h('div.muted', 'That\'s ambitious for exercise alone. It can work, but a slower pace is easier to keep.'));
-    if (r.status === 'too_fast') {
-      feas.append(h('div.warn', 'Faster than 1% of body weight a week risks losing muscle.'),
-        h('button.btn.small', { type: 'button', onclick: () => { d.wl.mode = 'date'; d.wl.targetDate = r.suggestedDate; drawAll(); } },
-          `Use ${fmtDate(r.suggestedDate, { year: true })} instead (0.5%/week)`));
-    }
-    if (r.bmiWarning) feas.append(h('div.warn', r.bmiWarning));
-  };
 
   const drawAll = () => {
     body.replaceChildren(h('div.stack',
@@ -411,95 +328,22 @@ export function openBuilder(wk) {
         onChange: (v) => { d.weeks = v; if (v > 1 && d.deloadLast === undefined) d.deloadLast = true; drawAll(); } }),
       (d.weeks || 1) > 1 ? h('label.check', h('input', { type: 'checkbox', checked: d.deloadLast !== false, onchange: (e) => { d.deloadLast = e.target.checked; } }),
         h('span', 'Make the last week a deload ', h('span.small.muted', '(lighter week to recover)'))) : h('p.small.muted', 'Optional: train for 4 to 6 weeks, then finish with a lighter one to recover.'),
-      h('div.section-title', 'Weight loss'),
-      h('label.check', h('input', { type: 'checkbox', checked: d.wl.on, onchange: (e) => { d.wl.on = e.target.checked; drawAll(); } }), 'Weight-loss phase (exercise only)'),
-      d.wl.on ? wlSection() : h('p.small.muted', 'Adds cardio, daily steps and a weight target with weekly check-ins. Exercise only: no food tracking.'),
-      errorBox,
       h('button.btn.primary.block', { type: 'button', onclick: generate }, 'Save'),
     ));
-    updateFeas();
   };
 
-  function cardioDayCard(day) {
-    const st = store.get();
-    return h('div.card.flat',
-      h('div.row.between', h('strong', `${WEEKDAY_SHORT[day.weekday - 1]} · cardio`),
-        h('input', { type: 'time', value: day.startTime || '07:00', 'aria-label': `${WEEKDAY_SHORT[day.weekday - 1]} start time`, style: { width: '8em' },
-          onchange: (e) => { day.startTime = e.target.value; } })),
-      segmented({ small: true, label: 'Minutes', value: day.minutes, options: [20, 30, 45, 60].map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => { day.minutes = v; } }),
-      h('select', { 'aria-label': 'Equipment profile', onchange: (e) => { day.profileId = e.target.value; } },
-        st.profiles.map((p) => h('option', { value: p.id, selected: p.id === day.profileId }, p.name))));
-  }
-
-  function wlSection() {
-    const wl = d.wl;
-    const lifting = (store.get().routine?.sessions || []).map((x) => x.weekday);
-    const inUnit = (kg) => (kg === null || kg === undefined ? '' : String(Math.round(fromKg(kg, units) * 10) / 10));
-    return h('div.stack',
-      wl.existing ? h('p.small.muted', `Phase started ${fmtDate(store.get().weightGoal.startDate, { year: true })} at ${fmtBodyWeight(store.get().weightGoal.startKg, units)}.`)
-        : field(`Current weight (${units})`, numInput({ value: inUnit(wl.currentKg), label: 'Current weight', onInput: (v) => { wl.currentKg = toKg(parseNum(v), units); updateFeas(); } }),
-          'From your recent weigh-ins, or enter it now.'),
-      field(`Target weight (${units})`, numInput({ value: inUnit(wl.targetKg), label: 'Target weight', onInput: (v) => { wl.targetKg = toKg(parseNum(v), units); updateFeas(); } })),
-      segmented({ label: 'Set by', value: wl.mode, options: [{ value: 'pace', label: 'By pace' }, { value: 'date', label: 'By date' }], onChange: (v) => { wl.mode = v; drawAll(); } }),
-      wl.mode === 'date'
-        ? field('Target date', h('input', { type: 'date', value: wl.targetDate || '', onchange: (e) => { wl.targetDate = e.target.value; updateFeas(); } }))
-        : segmented({ label: 'Pace', value: wl.pacePct, options: W.PACES.map((p) => ({ value: p, label: `${p}%/wk` })), onChange: (v) => { wl.pacePct = v; updateFeas(); } }),
-      feas,
-      !wl.existing ? h('div.grid2',
-        field('Daily steps now', numInput({ value: wl.baselineSteps ?? '', decimal: false, label: 'Daily steps now', placeholder: 'e.g. 6000', onInput: (v) => { wl.baselineSteps = parseNum(v); } })),
-        field('Cardio min/week now', numInput({ value: wl.baselineCardioMin ?? '', decimal: false, label: 'Cardio minutes per week now', placeholder: 'e.g. 30', onInput: (v) => { wl.baselineCardioMin = parseNum(v); } }))) : null,
-      h('div.field', h('label', 'Cardio days'),
-        dayChips(wl.cardioDays.map((c) => c.weekday), (wd) => {
-          const i = wl.cardioDays.findIndex((c) => c.weekday === wd);
-          if (i >= 0) wl.cardioDays.splice(i, 1);
-          else wl.cardioDays.push({ weekday: wd, minutes: 30, profileId: 'home', startTime: '07:00' });
-          wl.cardioDays.sort((a, b) => a.weekday - b.weekday);
-          drawAll();
-        }, lifting)),
-      wl.cardioDays.map((c) => cardioDayCard(c)),
-      h('label.check', h('input', { type: 'checkbox', checked: wl.finishers, onchange: (e) => { wl.finishers = e.target.checked; } }), 'Add 10–15 min cardio finishers to lifting days'),
-      wl.existing ? h('button.btn.small.danger', { type: 'button', onclick: async () => {
-        if (await confirmSheet('End weight-loss phase?', 'Cardio and step targets stop being planned. Your history is kept.', { ok: 'End phase', danger: true })) {
-          store.commit((st) => { st.weightGoal = W.endGoal(st.weightGoal, todayFn()); });
-          d.wl.on = false; d.wl.existing = false; drawAll();
-        }
-      } }, 'End phase') : null);
-  }
-
   async function generate() {
-    errorBox.replaceChildren();
     const risk = rebuildRisk(store.get(), wk);
     if (risk) {
       const ok = await confirmSheet('Rebuild this week?', `Rebuilding replaces ${risk.join('; ')}.`, { ok: 'Rebuild' });
       if (!ok) return;
     }
-    const err = (m) => { errorBox.append(h('div.banner.warn', h('span.small', m))); errorBox.scrollIntoView?.({ block: 'center' }); };
     const st = store.get();
-    const today = todayFn();
-    let goal = st.weightGoal;
-    let newMetric = null;
-    if (d.wl.on) {
-      const start = d.wl.existing ? goal.startKg : d.wl.currentKg;
-      const r = W.checkTarget({ startKg: start, targetKg: d.wl.targetKg, targetDate: d.wl.mode === 'date' ? d.wl.targetDate : null,
-        pacePct: d.wl.mode === 'pace' ? d.wl.pacePct : null, heightCm: st.user.heightCm }, d.wl.existing ? goal.startDate : today);
-      if (r.status === 'invalid') return err(r.reason);
-      if (d.wl.existing) {
-        goal = { ...clone(goal), targetKg: d.wl.targetKg, targetDate: r.targetDate, pacePct: Math.round(r.pacePct * 100) / 100, cardioDays: clone(d.wl.cardioDays), finishers: d.wl.finishers };
-      } else {
-        goal = W.createGoal({ startKg: start, targetKg: d.wl.targetKg, targetDate: r.targetDate, pacePct: Math.round(r.pacePct * 100) / 100,
-          baselineSteps: d.wl.baselineSteps || 0, baselineCardioMin: d.wl.baselineCardioMin || 0, cardioDays: clone(d.wl.cardioDays),
-          finishers: d.wl.finishers, stepCap: st.settings.stepCap }, today);
-        const avg = recentAverage(metricSeries(st.metrics, 'weightKg'), today, 7);
-        if (avg === null || Math.abs(avg - start) > 0.05) newMetric = { id: uid(), date: today, weightKg: start };
-      }
-    } else if (goal?.active) {
-      goal = W.endGoal(goal, today);
-    }
     // The plan follows the new goal. Days edited by hand keep their exercises.
     const same = (a, b) => MUSCLES.every((m) => (a[m] === 'priority') === (b[m] === 'priority'));
-    const ctx = { ...planCtx(st, d.goal), focus: d.focus, supersets: !!d.supersets, finisher: !!(goal?.active && goal.finishers) };
+    const ctx = { ...planCtx(st, d.goal), focus: d.focus, supersets: !!d.supersets };
     let routine = R.retarget(st.routine, st.builder.goal, d.goal, st.settings);
-    if (!same(d.focus, st.builder.focus) || ctx.finisher !== planCtx(st).finisher) routine = R.refresh(routine, ctx);
+    if (!same(d.focus, st.builder.focus)) routine = R.refresh(routine, ctx);
     if (!!d.supersets !== !!st.builder.supersets) routine = R.setSupersets(routine, !!d.supersets, d.goal);
     const weeks = d.weeks || 1;
     const block = Array.from({ length: weeks }, (_, i) => addDays(wk, 7 * i));
@@ -510,8 +354,6 @@ export function openBuilder(wk) {
     store.commit((s) => {
       s.routine = routine;
       s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, supersets: !!d.supersets, weeks, deloadLast: !!d.deloadLast };
-      s.weightGoal = goal || null;
-      if (newMetric) s.metrics.push(newMetric);
       s.block = weeks > 1 ? { startWeek: wk, weeks, deloadLast: !!d.deloadLast } : (s.block && wk >= s.block.startWeek && wk < addDays(s.block.startWeek, 7 * s.block.weeks) ? null : s.block);
       if (weeks > 1 && d.deloadLast) s.lastDeloadWeek = block[weeks - 1];
       for (const w of block.slice(1)) if (s.plans[w]) s.plans[w].deload = false;

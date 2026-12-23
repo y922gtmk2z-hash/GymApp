@@ -2,7 +2,7 @@
 import { h, sheet, toast, field, segmented } from '../ui.js';
 import * as store from '../store.js';
 import * as Aw from '../away.js';
-import { suggestAlternatives } from '../engine.js';
+import { painAlternatives } from '../engine.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, clone } from '../util.js';
 import { exById, exName, exIcon, icon, infoExtras, library, planCtx, prefsOf, profileOf } from './common.js';
 
@@ -79,23 +79,29 @@ export function wasAwayBanner(ctx, { today }) {
 
 // ---------- This hurts ----------
 
-/** Swap an exercise out for a few weeks. onSwap(ex) also changes it in the workout that's open. */
-export function hurtsSheet(exId, { profile = null, onSwap = null } = {}) {
+/** Swap an exercise out for a few weeks. onSwap(ex) also changes it in the workout that's open (null: takes it out). `used` is what's already in it. */
+export function hurtsSheet(exId, { profile = null, onSwap = null, used = null } = {}) {
   const st = store.get();
   const day = st.routine?.sessions.find((d) => d.exercises.some((e) => e.exId === exId));
-  const alts = suggestAlternatives(exId, profile || profileOf(st, day?.profileId), library(st), prefsOf(st)).slice(0, 5);
-  let use = alts[0]?.id || null;
+  const found = painAlternatives(exId, profile || profileOf(st, day?.profileId), library(st), prefsOf(st), used || day?.exercises.map((e) => e.exId) || []);
+  const alts = found.list.slice(0, 5);
+  let use = found.same ? null : alts[0].id;
   let weeks = 2;
   const name = exName(st, exId);
+  // Its near-twin in the same workout could hurt just as much.
+  const me = exById(st, exId);
+  const twins = (used || day?.exercises.map((e) => e.exId) || []).map((id) => exById(st, id)).filter((e) => e && e.id !== exId && e.primary === me?.primary && e.pattern === me?.pattern);
   sheet(`Rest ${name.toLowerCase()}`, (close) => {
     const list = h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Do this instead' });
-    const draw = () => list.replaceChildren(...alts.map((ex) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(ex.id === use), onclick: () => { use = ex.id; draw(); list.querySelector('[aria-checked="true"]').focus(); } },
-      exIcon(ex), h('span.grow', h('b', ex.name)), h('span.radio', ex.id === use ? icon('check') : null))));
+    const option = (id, label, pic) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(id === use), onclick: () => { use = id; draw(); list.querySelector('[aria-checked="true"]').focus(); } },
+      pic, h('span.grow', h('b', label)), h('span.radio', id === use ? icon('check') : null));
+    const draw = () => list.replaceChildren(...alts.map((ex) => option(ex.id, ex.name, exIcon(ex))), option(null, 'Nothing, leave it out', null));
     draw();
     return h('div.stack',
       h('p.muted', `Give it a break and do something else instead. You'll be asked before ${name.toLowerCase()} comes back.`),
       h('div.field', h('span.lab', 'For how long?'), segmented({ label: 'For how long', value: weeks, options: [2, 3, 4].map((n) => ({ value: n, label: `${n} weeks` })), onChange: (v) => { weeks = v; } })),
-      alts.length ? h('div.field', h('span.lab', 'Do this instead'), list) : h('p.small.muted', 'Nothing else trains that muscle with your equipment, so it\'s left out for now.'),
+      h('div.field', h('span.lab', 'Do this instead'), found.same && alts.length ? h('p.small.muted', 'These are close to the same movement, so they may hurt too.') : null, list),
+      twins.length ? h('p.small.warn', `${twins.map((e) => e.name).join(' and ')} in this workout is nearly the same movement. Rest that too if it hurts.`) : null,
       h('p.small.muted', 'Pick something that doesn\'t hurt. If pain is sharp, lasting or getting worse, see a doctor or physio.'),
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => {
         close();
@@ -104,7 +110,7 @@ export function hurtsSheet(exId, { profile = null, onSwap = null } = {}) {
           s.resting = Aw.restExercise(s.resting, exId, { today: todayFn(), weeks, use });
           for (const wk of Object.keys(s.plans)) s.plans[wk] = Aw.applyResting(s.plans[wk], s.resting, { ...planCtx(s), today: todayFn() });
         });
-        if (onSwap && use) onSwap(exById(store.get(), use));
+        if (onSwap) onSwap(use ? exById(store.get(), use) : null);
         toast(use ? `${exName(st, use)} instead for ${weeks} weeks` : `${name} left out for ${weeks} weeks`, onSwap ? {} : { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
       } }, `Rest it for now`)));
   });

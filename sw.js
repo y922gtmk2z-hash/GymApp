@@ -1,6 +1,6 @@
 // Service worker: versioned precache, cache-first, update on next load.
 // Bump VERSION whenever any file in SHELL changes (see CLAUDE.md).
-const VERSION = 28;
+const VERSION = 29;
 const CACHE = `gym-v${VERSION}`;
 
 const SHELL = [
@@ -16,31 +16,28 @@ const SHELL = [
   './js/app.js',
   './js/bodymap.js', './js/figure.js', './js/howto.js',
   './js/icons.js',
-  './js/game.js',
-  './js/quick.js', './js/fill.js', './js/adapt.js', './js/away.js', './js/coach.js', './js/trends.js', './js/record.js', './js/goals.js', './js/day.js',
+  './js/quick.js', './js/fill.js', './js/adapt.js', './js/away.js', './js/coach.js', './js/trends.js', './js/goals.js', './js/day.js',
   './js/routine.js',
   './js/charts.js',
   './js/db.js',
   './js/schema.js',
   './js/sample.js',
   './js/share.js',
-  './js/store.js',
+  './js/store.js', './js/streak.js',
   './js/ui.js',
   './js/util.js',
   './js/csv.js',
   './js/data.js',
   './js/loading.js',
-  './js/milestones.js',
   './js/engine.js',
   './js/ics.js',
   './js/stats.js',
   './js/timer.js',
   './js/units.js',
   './js/wakelock.js',
-  './js/weight.js',
   './js/views/banners.js',
   './js/views/edit.js',
-  './js/views/quick.js', './js/views/setup.js', './js/views/catchup.js', './js/views/away.js', './js/views/coach.js', './js/views/goals.js', './js/views/record.js', './js/views/week.js',
+  './js/views/quick.js', './js/views/setup.js', './js/views/catchup.js', './js/views/away.js', './js/views/coach.js', './js/views/goals.js', './js/views/week.js',
   './js/views/common.js',
   './js/views/today.js',
   './js/views/workout.js',

@@ -59,13 +59,12 @@ test('my plan: days swap or move, keeping one workout a day', () => {
   assert.deepEqual(R.moveDay(sw, 'x', 1).sessions, r.sessions, 'swapping back restores it');
 });
 
-test('every week: all of this week\'s moves carry over, cardio included', () => {
+test('every week: all of this week\'s moves carry over', () => {
   const p = plan();
   const routine = { active: true, sessions: [['a', 1], ['b', 3], ['c', 5]].map(([id, w]) => ({ ...R.newDay(w, { muscles: ['chest'] }), id })) };
   let q = moveTo(p, 'b', '2026-03-12', ctx()).plan; // with the run
   q = moveTo(q, 'c', '2026-03-15', ctx()).plan;
-  const k = R.keepDays(routine, [{ weekday: 4, minutes: 30 }], p, q);
-  assert.deepEqual(k.routine.sessions.map((d) => [d.id, d.weekday]), [['a', 1], ['b', 4], ['c', 7]]);
-  assert.deepEqual(k.cardioDays.map((c) => c.weekday), [3]);
-  assert.deepEqual(R.keepDays(routine, [], p, p).routine, routine);
+  const k = R.keepDays(routine, p, q);
+  assert.deepEqual(k.sessions.map((d) => [d.id, d.weekday]), [['a', 1], ['b', 4], ['c', 7]]);
+  assert.deepEqual(R.keepDays(routine, p, p), routine);
 });

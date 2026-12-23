@@ -1,5 +1,5 @@
 /* Gym PWA styles. Dark first; light via [data-theme=light] or auto via media query.
-   Colour roles, one job each: accent = act or planned, good = done, cardio = cardio, xp = rewards, streak = streak,
+   Colour roles, one job each: accent = act or planned, good = done, cardio = cardio, xp = records, streak = streak,
    warn = needs a look, bad = destructive. Order: tokens, base, layout, controls, shared parts, then screens. */
 
 :root {
@@ -135,7 +135,7 @@ main:focus, main:focus-visible, .sheet:focus, .sheet:focus-visible, #overlay:foc
 .sub { margin-top: 2px; }
 .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cap::first-letter { text-transform: uppercase; }
-.big-num, .tile .v, .ring b, .date b, .level-badge, .hero-title, #title, .rest .count, .step-field input, .reward-xp, .done-btn { font-family: var(--rounded); }
+.big-num, .tile .v, .ring b, .date b, .hero-title, #title, .rest .count, .step-field input, .done-btn { font-family: var(--rounded); }
 .big-num { font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 
 /* ---------- Layout ---------- */
@@ -271,7 +271,6 @@ button.grow.plain { min-height: 44px; }
 }
 .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .chip[disabled] { opacity: .35; }
-.chip.empty-chip:not([aria-pressed="true"]) { background: none; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
 .chip.sub[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }
 .tight-row { gap: 6px; }
 .chip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -284,7 +283,7 @@ button.grow.plain { min-height: 44px; }
 .chip-scroll, .muscle-filter { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px; scrollbar-width: none; }
 .card .chip-scroll, main .muscle-filter { margin: 0 -16px; padding: 2px 16px; }
 .chip-scroll .chip { flex: none; }
-.chip-scroll::-webkit-scrollbar, .muscle-filter::-webkit-scrollbar, .badge-shelf::-webkit-scrollbar { display: none; }
+.chip-scroll::-webkit-scrollbar, .muscle-filter::-webkit-scrollbar { display: none; }
 
 .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--fill); font-size: .78rem; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
 .badge.accent, .badge.good, .badge.warn, .badge.cardio { color: var(--c); background: color-mix(in srgb, var(--c) var(--tint), transparent); }
@@ -519,8 +518,6 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 button.streak { display: inline-flex; align-items: center; gap: 4px; border: 0; min-height: 44px; padding: 0 13px 0 10px; border-radius: 99px; background: var(--fill); color: var(--muted); cursor: pointer; font-size: 1.05rem; }
 button.streak.on { color: var(--streak); background: color-mix(in srgb, var(--streak) var(--tint), transparent); }
 button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30%, transparent); }
-.shields { display: inline-flex; color: var(--accent); margin-left: 2px; }
-.shields .ic { width: 1rem; height: 1rem; }
 .weekstrip { display: grid; grid-template-columns: repeat(7, 1fr); }
 .weekstrip .d { display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 68px; padding: 5px 0; border: 0; background: none; border-radius: var(--r-md); font-size: .74rem; font-weight: 600; color: var(--muted); cursor: pointer; }
 .weekstrip .d strong { font-family: var(--rounded); font-size: 1.05rem; line-height: 1.8em; width: 1.8em; border-radius: 50%; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -573,34 +570,12 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .ring b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .ring span { font-size: .7rem; color: var(--muted); }
 .muscle-week { display: flex; align-items: center; gap: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
-.level { display: flex; align-items: center; gap: 12px; }
-.level-badge { width: 3rem; height: 3rem; flex: none; border-radius: 16px; display: grid; place-items: center; font-size: 1.35rem; font-weight: 800; color: var(--xp); background: color-mix(in srgb, var(--xp) var(--tint), transparent); }
-.level h2 { font-size: 1.02rem; }
-.xp-bar { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }
-.xp-bar i { display: block; height: 100%; border-radius: 99px; background: var(--xp); transition: width .9s cubic-bezier(.2,.8,.2,1); }
-.quests { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
-.quest { display: flex; align-items: center; gap: 12px; min-height: 48px; font-size: .95rem; }
-.quest .bar { flex: 1; }
-.quest-ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; flex: none; background: var(--fill); color: var(--xp); }
-.quest.done .quest-ic { background: var(--good); color: var(--good-ink); }
-.quest.done { color: var(--muted); }
-.xp-tag { font-size: .82rem; font-weight: 700; color: var(--xp); white-space: nowrap; }
-.quest.done .xp-tag { color: var(--good); }
 .spark { width: 52px; flex: none; }
 .spark svg { display: block; width: 100%; }
 .spark polyline { fill: none; stroke: var(--good); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.badge-shelf { display: flex; gap: 10px; overflow-x: auto; margin: 0 -16px; padding: 2px 16px; scrollbar-width: none; }
-.badge-tile { flex: none; width: 108px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; font-size: .82rem; line-height: 1.25; }
-.badge-tile small { color: var(--muted); }
-.badge-tile .stack { width: 100%; }
-.badge-ic { --c: var(--xp); width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) var(--tint), transparent); color: var(--c); }
-.badge-ic .ic { width: 2rem; height: 2rem; }
-.badge-ic.cardio { --c: var(--cardio); } .badge-ic.strength { --c: var(--accent); } .badge-ic.body { --c: var(--good); }
-.badge-tile.locked .badge-ic { background: none; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
 .catchup { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .catchup > .row > .ic { color: var(--accent); }
 .link-btn.why { align-self: flex-start; margin: -11px 0 -11px auto; padding: 0 0 0 6px; font-size: .88rem; }
-.card.feel { gap: 10px; }
 /* A goal week by week. */
 .week-line { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .week-line:last-child { border-bottom: 0; }
@@ -781,15 +756,6 @@ body.has-resume main { padding-bottom: calc(var(--tabbar-h) + var(--sab) + 96px)
 body.has-resume #toast { bottom: calc(var(--tabbar-h) + var(--sab) + 84px); }
 
 /* ---------- Reward ---------- */
-.reward { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; padding: 22px 16px 18px; border-radius: 22px; background: radial-gradient(120% 130% at 50% 0%, color-mix(in srgb, var(--xp) 28%, var(--card)), color-mix(in srgb, var(--xp) 8%, var(--card)) 75%); }
-.reward .muted { color: color-mix(in srgb, var(--text) 74%, transparent); }
-.reward-xp { font-size: 2.9rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; color: var(--xp); animation: pop .5s cubic-bezier(.2,1.4,.4,1); }
-.reward .xp-bar { width: 100%; }
-.reward-line { display: flex; align-items: center; gap: 8px; font-weight: 600; text-align: left; align-self: stretch; }
-.reward-line .ic { color: var(--xp); }
-.confetti { position: absolute; inset: 0; pointer-events: none; }
-.confetti i { position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px; animation: fall 1.6s ease-in both; }
-@keyframes fall { to { transform: translateY(260px) rotate(540deg); opacity: 0; } }
 @keyframes pop { from { transform: scale(.5); opacity: 0; } }
 
 /* ---------- How to ---------- */
@@ -865,5 +831,4 @@ body.has-resume #toast { bottom: calc(var(--tabbar-h) + var(--sab) + 84px); }
 .big-text .done-btn { font-size: 1.05rem; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .confetti { display: none; }
 }

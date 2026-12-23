@@ -4,6 +4,8 @@ Companion to the project brief (`BRIEF.md`). It turns the brief into a file layo
 
 **Revision 2:** adds the exercise-only weight-loss phase (brief 4.10). The changes are in section 0 (new decisions), 1 (`weight.js`), 2 (data model), **3b (weight-loss rules)**, 4 (cardio activities), 6 (UI), 7 (phase tasks) and 8 (acceptance).
 
+**Revision 8:** the weight-loss phase (3b, `weight.js`), the generated split (3.2 to 3.4, and `buildWeek` without a plan), points and badges, People and most metrics are removed. The text below is the original plan, kept for history. `BRIEF.md` 7f lists what went.
+
 ---
 
 ## 0. Decisions that fill gaps in the brief

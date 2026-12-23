@@ -17,10 +17,7 @@ function suggestion() {
   if (!plan || !st.routine || st.activeWorkout) return null;
   const p = A.propose({ ...planCtx(st), goal: plan.goal, plan, workouts: st.workouts, today, exMuscle: (id) => exById(st, id)?.primary || null });
   const here = (d) => !isAway(st.away, d);
-  if (p) return { p: { ...p, days: p.days.filter(here) } };
-  const c = A.missedCardio({ plan, workouts: st.workouts, today });
-  const days = c?.days.filter(here) || [];
-  return days.length ? { c: { ...c, days } } : null;
+  return p ? { ...p, days: p.days.filter(here) } : null;
 }
 
 export const hasCatchUp = () => !!suggestion();
@@ -54,14 +51,7 @@ function changeRow(st, c, today) {
     bodyFig(sessionLevels(st, c.session), '.small-fig'), h('span.grow', h('span.small.muted', dayOf(c.date, today)), what), icon('chev_r', '.go'));
 }
 
-function content(st, s, today, after) {
-  if (s.c) {
-    const c = s.c;
-    return [`${DAY[weekday(c.session.date) - 1]}'s cardio didn't happen`, h('p.small', `Fit your ${c.session.minutes} minutes in on another day?`),
-      h('div.row', c.days.map((d) => h('button.chip', { type: 'button', onclick: () => { change((p) => A.moveMissed(p, c.session.id, d), `Cardio moved to ${lower(dayOf(d, today))}`); after(); } }, dayOf(d, today)))),
-      h('button.link-btn', { type: 'button', onclick: () => { change((p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === c.session.id ? { ...x, settled: true } : x)) }), 'Leaving your week as it is'); after(); } }, 'Leave it')];
-  }
-  const { p } = s;
+function content(st, p, today, after) {
   const [title, text] = wording(p, today);
   const move = (d) => {
     change((plan, x) => {

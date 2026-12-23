@@ -5,12 +5,10 @@ import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap
 import { poseSvg, cropFor } from '../figure.js';
 import { howTo, cardioHowTo } from '../howto.js';
 import * as store from '../store.js';
-import { gameState } from '../game.js';
+import { streakState } from '../streak.js';
 import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
 import { estimateSessionSec } from '../engine.js';
-import { zone2 } from '../weight.js';
 import { restingIds } from '../away.js';
-import { metricSeries } from '../stats.js';
 import { addDays, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
 
 export const library = (st) => allExercises(st.customExercises);
@@ -24,7 +22,7 @@ export const profileOf = (st, id) => st.profiles.find((p) => p.id === id) || st.
 export const prefsOf = (st) => ({ ...st.exercisePrefs, exclude: [...st.exercisePrefs.exclude, ...restingIds(st.resting)] });
 
 /** What filling a day needs to know about this person. */
-export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets, finisher: !!(st.weightGoal?.active && st.weightGoal.finishers),
+export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets,
   library: library(st), profiles: st.profiles, settings: st.settings, prefs: prefsOf(st) });
 
 // ---------- Pictures ----------
@@ -103,18 +101,8 @@ export const dayGrip = (name, day, onStep) => h('button.grip', { type: 'button',
   if (d) { ev.preventDefault(); onStep(d); }
 } }, icon('grip'));
 
-/** Inputs for the points, streak and quest rules. */
-export const gameInput = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal, goals: st.game.goals, away: st.away, exMuscle: (id) => exById(st, id)?.primary || null, today });
-export const game = (st, today) => gameState(gameInput(st, today));
-
-export function latestMetric(st, key) {
-  const s = metricSeries(st.metrics, key);
-  return s.length ? s[s.length - 1].y : null;
-}
-
-export function zone2For(st, today) {
-  return zone2(st.user.birthYear, latestMetric(st, 'restingHr'), today);
-}
+/** The weekly goal and streak. */
+export const streakOf = (st, today) => streakState({ workouts: st.workouts, goals: st.game.goals, away: st.away, exMuscle: (id) => exById(st, id)?.primary || null, today });
 
 export function planFor(st, wk) {
   return st.plans[wk] || null;

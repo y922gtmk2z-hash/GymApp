@@ -26,18 +26,15 @@ function move(wk, id, date) {
 function canKeep(st, wk, before) {
   const plan = st.plans[wk];
   if (!st.routine?.active || plan.adapted) return false;
-  return R.movedSessions(before, plan).some((s) => (s.kind === 'lift' ? st.routine.sessions.some((d) => d.id === R.dayIdOf(s))
-    : st.weightGoal?.cardioDays?.some((c) => c.weekday === weekday(before.sessions.find((b) => b.id === s.id).date))));
+  return R.movedSessions(before, plan).some((s) => s.kind === 'lift' && st.routine.sessions.some((d) => d.id === R.dayIdOf(s)));
 }
 
 /** Use this week's days every week. Returns an undo. */
 function keep(wk, before) {
   const st = store.get();
-  const was = clone({ routine: st.routine, weightGoal: st.weightGoal, builder: st.builder, plans: st.plans });
+  const was = clone({ routine: st.routine, builder: st.builder, plans: st.plans });
   store.commit((s) => {
-    const k = R.keepDays(s.routine, s.weightGoal?.cardioDays, before, s.plans[wk]);
-    s.routine = { ...s.routine, sessions: k.routine.sessions };
-    if (s.weightGoal?.cardioDays) s.weightGoal.cardioDays = k.cardioDays;
+    s.routine = { ...s.routine, sessions: R.keepDays(s.routine, before, s.plans[wk]).sessions };
     s.builder.days = s.routine.sessions.map((d) => ({ weekday: d.weekday, profileId: d.profileId, minutes: d.minutes, startTime: d.startTime }));
   }, { silent: true });
   replanFrom(addDays(wk, 7));

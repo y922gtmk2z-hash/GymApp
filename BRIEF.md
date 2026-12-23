@@ -4,6 +4,8 @@
 
 **Revision 2 (2026-11-18):** adds a weight-loss phase driven by exercise only (no calorie counting): weight targets, cardio and step targets, progress measurement and rule-based plan suggestions. New or changed text is marked **[R2]**.
 
+**Revision 8 (2026-12-23):** removes what wasn't earning its place. It overrides anything below that says otherwise. See 7f.
+
 ## 1. Purpose
 A free, offline-first iPhone app (installable PWA) that:
 1. builds my workout plan and gym schedule from what I want to train,
@@ -255,6 +257,18 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **Home:** a "Next" line under today's workout. It and the row of days open "This week", where moves are for this week only, with Undo and "Every week". Past, away and finished days are locked.
 - **My plan:** the same layout, for every week. Rest days have a button to add a workout.
 - Dragging is never the only way: tap a workout to pick a day, or use the arrow keys.
+
+## 7f. [R8] Less of everything (2026-12-23)
+Logging workouts, planning them and progress towards strength goals come first. These are gone:
+- **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.
+- **XP, levels, quests, shields and badges.** One weekly streak stays.
+- **Your record:** monthly review, year in review, this time last year and lifetime totals. Stalled lifts moved next to Getting stronger.
+- **People:** one person per device.
+- **Metrics** other than weight and waist, plus height and birth year. Cardio is activity, minutes and intensity.
+- **"OK" and "Great"** before a workout. Only a rough day changes anything, so only that is offered.
+- **The generated split.** Every week comes from the user's own plan.
+
+Anything already logged stays in the saved data, in backups and in the CSV exports.
 
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.
