@@ -502,6 +502,14 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 .pill-act { flex: none; font-size: .86rem; font-weight: 650; color: var(--accent); }
 .was { display: block; font-size: .86rem; color: var(--muted); text-decoration: line-through; }
 .edit-ex { background: var(--fill); border-radius: 18px; padding: 8px 12px 8px 8px; }
+.grip { flex: none; width: 44px; min-height: 48px; margin: 0 -10px 0 -8px; padding: 0; border: 0; background: none; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* While dragging: rows fold and make room, the held row lifts. */
+.sorting { user-select: none; -webkit-user-select: none; }
+.sorting .edit-body { display: none; }
+.sorting .sortable { transition: transform .18s ease; }
+.sorting .lifted { position: relative; z-index: 3; transition: none; background: var(--card-2); box-shadow: 0 8px 24px rgba(0,0,0,.35), 0 0 0 1.5px var(--accent); }
+.sorting .lifted .grip { color: var(--accent); cursor: grabbing; }
+.settling .lifted { transition: transform .15s ease; }
 .edit-head { display: flex; align-items: center; gap: 10px; }
 .edit-main { flex: 1; min-width: 0; width: 100%; display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 0; text-align: left; min-height: 48px; cursor: pointer; }
 .edit-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 6px 4px; }

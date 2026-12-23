@@ -7,7 +7,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 
 ## Using it
 
-1. **Set up my plan** (Home or Plan): pick a goal, your days and time, then the muscles for each day, such as chest & legs or just chest. Start from a ready-made week if you like. Exercises are filled in to fit your time and equipment; tap a day to swap, add, reorder or refresh them. Every week plans itself from then on. If you miss a day or cut one short, the app suggests how to still cover everything that week.
+1. **Set up my plan** (Home or Plan): pick a goal, your days and time, then the muscles for each day, such as chest & legs or just chest. Start from a ready-made week if you like. Exercises are filled in to fit your time and equipment; tap a day to swap, add or refresh them, or drag them into the order you want. Every week plans itself from then on. If you miss a day or cut one short, the app suggests how to still cover everything that week.
 2. **Export** (Plan tab, top right) adds the week to Apple Calendar with an alert before each session.
 3. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout, flags PRs and adds your XP. No plan today? **Quick workout** makes one from your time, muscles and equipment.
 4. **Progress** tab > **Check in** once a week (weight, resting heart rate, waist). Charts show body metrics, estimated max per lift, weekly sets per muscle, sessions, volume and cardio. Tap **Set a target** under any chart.

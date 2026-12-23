@@ -93,6 +93,13 @@ test('list edits keep ranges valid and split supersets that are no longer neighb
   assert.equal(xs[0].group, xs[1].group);
   assert.ok(R.list.move(xs, 1, 1).every((e) => !e.group));
   assert.ok(R.list.unpair(xs, 0).every((e) => !e.group));
+  // Dragging: one exercise moves, the rest keep their order.
+  const ids = (l) => l.map((e) => e.exId).join();
+  assert.equal(ids(R.list.moveTo(xs, 0, 2)), 'row_bb,curl_bb,bench_bb');
+  assert.equal(ids(R.list.moveTo(xs, 2, 0)), 'curl_bb,bench_bb,row_bb');
+  assert.ok(R.list.moveTo(xs, 2, 0).slice(1).every((e) => e.group === 'A'), 'a pair that stays together stays a superset');
+  assert.ok(R.list.moveTo(xs, 2, 1).every((e) => !e.group), 'dropping between a pair splits it');
+  assert.equal(ids(R.list.moveTo(xs, 0, 9)), ids(xs));
 });
 
 test('routineErrors flags empty days and clashes', () => {
