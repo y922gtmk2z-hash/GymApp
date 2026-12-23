@@ -8,7 +8,7 @@ import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, EQUIPMENT_LABEL } from '../d
 import { today as todayFn, clone } from '../util.js';
 import { library, exById, exIcon, exName, bodyFig, sessionLevels, icon, supersetLabels, howBtn, prefsOf } from './common.js';
 import { swapPicker } from './edit.js';
-import { startWorkout } from './workout.js';
+import { quickCardio, startWorkout } from './workout.js';
 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -37,7 +37,8 @@ export function quickSheet() {
         }))) : null),
       section('Style', segmented({ label: 'Style', value: d.goal, options: [{ value: 'general', label: 'Fitness' }, { value: 'muscle', label: 'Muscle' }, { value: 'strength', label: 'Strength' }], onChange: (v) => { d.goal = v; } }),
         h('label.check', h('input', { type: 'checkbox', checked: d.supersets, onchange: (e) => { d.supersets = e.target.checked; } }), h('span', 'Pair exercises ', h('span.small.muted', '(fits more in)')))),
-      h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', disabled: !d.muscles.length, onclick: () => { d.shuffle = 0; build(); } }, icon('bolt'), d.muscles.length ? 'Create workout' : 'Pick a muscle'))));
+      h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', disabled: !d.muscles.length, onclick: () => { d.shuffle = 0; build(); } }, icon('bolt'), d.muscles.length ? 'Create workout' : 'Pick a muscle'),
+        h('button.link-btn', { type: 'button', onclick: () => { close(); quickCardio(); } }, 'Log cardio instead'))));
   };
 
   const build = () => {

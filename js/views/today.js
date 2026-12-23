@@ -63,15 +63,13 @@ export function render(root, ctx) {
   const goal = goalLine(st, today);
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
-  const next = done ? then[0] : null;
-  if (next) stack.append(h('div.next-row', nextCard(ctx, next, { last, today, rest: !!restOn }),
-    h('button.card.quick-go', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), 'Quick workout')));
-  const other = line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today) });
-  stack.append(h('div.home-lines',
+  if (done && !st.activeWorkout) stack.append(againRow(ctx, then[0], !!restOn));
+  const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    then.length && !next ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), then.slice(0, 2).map((s) => s.name).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
-    next || st.activeWorkout ? other : h('div.home-split', other, line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
-    goal ? line('target', goal.text, { onclick: goal.open, end: goal.value, label: goal.label }) : null));
+    then.length && !done ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), then.slice(0, 2).map((s) => s.name).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
+    done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
+    goal ? line('target', goal.text, { onclick: goal.open, end: goal.value, label: goal.label }) : null].filter(Boolean);
+  if (lines.length) stack.append(h('div.home-lines', lines));
   stack.append(weekCard(ctx, g, today));
 }
 
@@ -118,12 +116,11 @@ function didSheet(ctx, did) {
   sheet('Done today', h('div.did-rows', did.map((w) => didRow(ctx, w))));
 }
 
-/** After finishing: what's next time, and starting it now for anyone doing two. */
-function nextCard(ctx, s, { last, today, rest }) {
-  const st = ctx.state;
-  return h('section.card.next-up', { 'aria-label': `Next time: ${s.name}` }, h('div.row.nowrap',
-    h('div.grow', h('div.eyebrow', rest ? 'After a rest day' : 'Next time'), h('b.day-title', s.name), h('div.small.muted', last[s.dayId] ? `Done ${agoText(last[s.dayId].date, today)}` : 'Not done yet')),
-    h('button.btn.small', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, 'Start')));
+/** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Either starts from here. */
+function againRow(ctx, s, rest) {
+  return h('div.quick-row.again',
+    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), h('span', h('small', rest ? 'After a rest day' : 'Next session'), h('b', s.name))) : null,
+    h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('span', h('small', 'Or your pick'), h('b', 'Quick workout'))));
 }
 
 /** This week: the days trained, against the goal. Tap for the muscles trained and to change the goal. */
