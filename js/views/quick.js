@@ -1,5 +1,5 @@
 // Quick workout: pick time, muscles and equipment, get one session, start it.
-import { h, sheet, segmented, toast } from '../ui.js';
+import { h, sheet, segmented, toast, chipScroll } from '../ui.js';
 import * as store from '../store.js';
 import * as Q from '../quick.js';
 import { estimateSessionSec } from '../engine.js';
@@ -27,11 +27,11 @@ export function quickSheet() {
     body.replaceChildren(h('div.stack.roomy',
       section('How long have you got?', h('div.chip-grid', Q.QUICK_MINUTES.map((m) => chip(`${m} min`, d.minutes === m, () => { d.minutes = m; ask(); })))),
       section('What do you want to train?',
-        h('div.chip-scroll', fresh.length ? chip('Freshest', same(d.muscles, fresh), () => pick(fresh)) : null, Q.MUSCLE_PRESETS.filter(([id]) => id !== 'core').map(([, label, ms]) => chip(label, same(d.muscles, ms), () => pick(ms)))),
+        chipScroll({}, fresh.length ? chip('Freshest', same(d.muscles, fresh), () => pick(fresh)) : null, Q.MUSCLE_PRESETS.filter(([id]) => id !== 'core').map(([, label, ms]) => chip(label, same(d.muscles, ms), () => pick(ms)))),
         h('div.muscle-grid', MUSCLES.map((m) => h('button.mf', { type: 'button', 'aria-pressed': String(d.muscles.includes(m)),
           onclick: () => { d.muscles = d.muscles.includes(m) ? d.muscles.filter((x) => x !== m) : [...d.muscles, m]; ask(); } }, exIcon({ primary: m }), h('span', MUSCLE_LABEL[m]))))),
       section('What equipment is there?',
-        h('div.chip-scroll', presets.map(([label, eq]) => chip(label, same(d.equipment, eq), () => { d.equipment = [...eq]; ask(); })), chip('Choose…', d.showKit, () => { d.showKit = !d.showKit; ask(); })),
+        chipScroll({}, presets.map(([label, eq]) => chip(label, same(d.equipment, eq), () => { d.equipment = [...eq]; ask(); })), chip('Choose…', d.showKit, () => { d.showKit = !d.showKit; ask(); })),
         d.showKit ? h('div.chip-grid.two', STRENGTH_EQUIPMENT.filter((e) => e !== 'bodyweight').map((e) => chip(EQUIPMENT_LABEL[e], d.equipment.includes(e), () => {
           d.equipment = d.equipment.includes(e) ? d.equipment.filter((x) => x !== e) : [...d.equipment, e]; ask();
         }))) : null),

@@ -27,6 +27,11 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - `buildWeek` with `days` instead of a routine is the old split generator. No screen uses it; only tests do.
 - Weeks plan themselves: views call `ensureWeek()` (`js/views/plan.js`), users never have to create one.
 - Missed, skipped, cut-short and extra work is handled by `js/adapt.js` and shown by `js/views/catchup.js`. It only proposes; changes are for that week only, undoable, and asked once (`session.settled`, `plan.counted`). Never adapt in a deload week or while a workout is running.
+- Visual system lives in `styles.css` tokens. One role per colour: blue = act or planned, green = done, violet = cardio, gold = rewards, orange = streak, amber = needs a look, red = destructive. Never reuse one for decoration. Aim for one filled primary button per screen.
+- Icons come from `icon()` (`js/icons.js`), never text glyphs like × or ›. Sub-pages set their title and back button with `ctx.setTitle()`. Sheets, focus and what's reachable go through `sheet()`/`syncLayers()` in `js/ui.js`.
+- Text sizes are in `rem`: `applyTextSize()` in `js/app.js` scales the root to the iPhone's text size and sets `.big-text` from 1.2x. Check new layouts at 1.5x.
+- Home is for today and this week. Trends, records and badges belong in Progress.
+- Class names are global: check a tone or state name isn't already a component before reusing it.
 - Plan setup and editing is `js/views/setup.js`. No gym jargon in names or labels (no "Upper A", "Push", "Pull").
 - XP, levels, streaks and quests (`game.js`) are derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. Keep the caps: don't reward overtraining.
 - Suggestions (deload, weekly review, backup reminder) are always dismissible, never forced.

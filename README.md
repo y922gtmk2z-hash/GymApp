@@ -10,17 +10,19 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 1. **Set up my plan** (Home or Plan): pick a goal, your days and time, then the muscles for each day, such as chest & legs or just chest. Start from a ready-made week if you like. Exercises are filled in to fit your time and equipment; tap a day to swap, add, reorder or refresh them. Every week plans itself from then on. If you miss a day or cut one short, the app suggests how to still cover everything that week.
 2. **Export** (Plan tab, top right) adds the week to Apple Calendar with an alert before each session.
 3. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout, flags PRs and adds your XP. No plan today? **Quick workout** makes one from your time, muscles and equipment.
-4. **Progress** tab > **Check in** once a week (weight, resting heart rate, waist). Charts show body metrics, estimated 1RM per lift, weekly sets per muscle, sessions, volume and cardio. Tap **Set target** under any chart.
+4. **Progress** tab > **Check in** once a week (weight, resting heart rate, waist). Charts show body metrics, estimated max per lift, weekly sets per muscle, sessions, volume and cardio. Tap **Set a target** under any chart.
 5. **Weight loss (optional):** in Plan > **Goals**, turn on **Weight-loss phase**, enter a target weight and a date or pace, and pick cardio days. The plan adds cardio, finishers and a daily step target. Each week Home shows a review that suggests holding, stepping up or easing off, based only on your weigh-in trend. There is no food or calorie tracking.
 
 More things you can do:
 
-- **Do a different workout:** tap it on Home to swap today's workout with another from this week's plan.
+- **Do a different workout:** tap **Switch** on Home to swap today's workout with another from this week's plan.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Supersets and blocks:** in Plan > Goals, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week. Export several weeks to Calendar at once.
 - **In the gym:** −/+ buttons change the weight by the right step, warm-up sets are added to your first big lift, barbell lifts show the plates for each side, and setup notes (seat height, grip) stay with each exercise. Optionally log reps in reserve (More > Settings) to fine-tune weight jumps. Interval sessions have a work/rest timer.
 - **Your gear:** set the heaviest dumbbell and kettlebell for each equipment profile; progression then adds reps instead of weight you don't have. In the library, star favourites and mark exercises you never want to use.
-- **Progress:** a consistency calendar, milestones, and bodyweight exercises tracked by reps. Export sets, cardio and check-ins as CSV for a spreadsheet.
+- **Progress:** your most improved lifts, a consistency calendar, badges, and bodyweight exercises tracked by reps. Export sets, cardio and check-ins as CSV for a spreadsheet.
+- **Your own exercises:** More > Exercise library > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.
+- **Text size:** follows the size set in iPhone Settings.
 - **Sharing a device:** More > People gives each person their own data.
 
 Want to look around first? **More > Settings > Load sample data** fills the app with 12 weeks of example data (it replaces your data, so use it before you start or after a backup).

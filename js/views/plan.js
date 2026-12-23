@@ -6,7 +6,7 @@ import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { buildCalendar, planEvents } from '../ics.js';
 import { saveFile } from '../share.js';
 import { metricSeries, recentAverage } from '../stats.js';
-import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHORT, parseNum, uid, clone } from '../util.js';
+import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHORT, parseNum, uid, clone, weekday } from '../util.js';
 import { fmtWeight, toKg, fromKg, fmtBodyWeight } from '../units.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
@@ -16,7 +16,7 @@ import { editPlan, setupWizard } from './setup.js';
 import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
 import {
   library, activities, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
-  dayLabel, zone2For, workoutForSession, icon, actIcon, bodyFig, sessionLevels, muscleText, planCtx,
+  zone2For, workoutForSession, icon, actIcon, bodyFig, sessionLevels, muscleText, planCtx, volRow,
 } from './common.js';
 
 let viewWeek = null;
@@ -31,13 +31,16 @@ export function render(root, ctx) {
   ensureWeek(wk);
   const plan = planFor(st, wk);
   ctx.setTitle('Plan');
-  ctx.setActions(plan ? h('button.btn.small', { type: 'button', onclick: () => exportSheet(wk) }, 'Export') : null);
+  const thisWk = weekStart(today);
+  ctx.setActions(plan ? h('button.btn.small', { type: 'button', 'aria-label': 'Export to Calendar', onclick: () => exportSheet(wk) }, icon('share'), 'Export') : null);
 
-  root.append(h('div.row.between.nowrap', { style: { marginBottom: '12px' } },
-    h('button.btn.icon', { type: 'button', 'aria-label': 'Previous week', onclick: () => { viewWeek = addDays(wk, -7); ctx.rerender(); } }, '‹'),
-    h('div.center', h('div', { style: { fontWeight: 700 } }, wk === weekStart(today) ? 'This week' : wk === addDays(weekStart(today), 7) ? 'Next week' : `Week of ${fmtDate(wk)}`),
-      h('div.small.muted', `${fmtDate(wk)} – ${fmtDate(addDays(wk, 6))}`)),
-    h('button.btn.icon', { type: 'button', 'aria-label': 'Next week', onclick: () => { viewWeek = addDays(wk, 7); ctx.rerender(); } }, '›')));
+  const go = (w) => { viewWeek = w; ctx.rerender(); };
+  root.append(h('div.week-nav',
+    h('button.btn.icon.round', { type: 'button', 'aria-label': 'Previous week', onclick: () => go(addDays(wk, -7)) }, icon('chev_l')),
+    h('div.center.grow', h('h2', wk === thisWk ? 'This week' : wk === addDays(thisWk, 7) ? 'Next week' : `Week of ${fmtDate(wk)}`),
+      h('div.small.muted', `${fmtDate(wk)} – ${fmtDate(addDays(wk, 6))}`),
+      wk === thisWk ? null : h('button.link-btn', { type: 'button', onclick: () => go(thisWk) }, 'Back to this week')),
+    h('button.btn.icon.round', { type: 'button', 'aria-label': 'Next week', onclick: () => go(addDays(wk, 7)) }, icon('chev_r'))));
 
   if (!plan) {
     root.append(h('div.card', st.routine?.active
@@ -49,22 +52,21 @@ export function render(root, ctx) {
   const stack = h('div.stack');
   root.append(stack);
   if (wk === weekStart(today)) { const c = catchUpCard(); if (c) stack.append(c); }
-  stack.append(h('div.card',
-    h('div.row.between.nowrap', h('div', h('h3', 'My plan'), h('div.small.muted', 'Repeats every week. Weights still progress.')),
-      h('div.row.nowrap', h('span.badge.accent', goalLabel(plan.goal)), plan.deload ? h('span.badge.warn', 'Deload') : null)),
-    plan.stepTarget ? h('div.small.muted', `Daily steps target: ${plan.stepTarget.toLocaleString('en-GB')}`) : null,
-    h('div.row.nowrap',
-      h('button.btn.small.grow.primary', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
-      h('button.btn.small.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, 'Goals'))));
   if (plan.adapted && wk === weekStart(today)) stack.append(h('div.banner.info', h('span.small', 'Changed for this week only. Next week is back to your usual plan.'),
     h('button.btn.small', { type: 'button', onclick: () => { store.commit((s) => { for (const x of s.plans[wk].sessions) if (x.date < today && !workoutForSession(s, x.id)) x.settled = true; s.plans[wk].adapted = false; }, { silent: true }); rebuildWeek(wk); toast('Back to your usual week'); } }, 'Undo changes')));
   if (plan.first?.length) stack.append(h('p.small.muted', `${muscleText(plan.first)} ${plan.first.length > 1 ? 'come' : 'comes'} first this week, after missing out last week.`));
 
   const bc = blockCard(st, wk, today, ctx);
   if (bc) stack.append(bc);
-  for (const w of plan.warnings || []) stack.append(h('div.banner.warn', h('span.small', w)));
+  if (plan.deload) stack.append(h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), 'Fewer sets and lower weights, to recover.')));
 
-  for (const s of plan.sessions) stack.append(sessionCard(st, plan, s, today, ctx));
+  stack.append(h('div.days', plan.sessions.map((s) => sessionCard(st, plan, s, today, ctx))));
+  for (const w of plan.warnings || []) stack.append(h('div.note', icon('help'), h('span', w)));
+  stack.append(h('section.card', { 'aria-label': 'My plan' },
+    h('div', h('h2', 'My plan'), h('p.small.muted.sub', ['Repeats every week', `${goalLabel(plan.goal)} goal`, plan.stepTarget ? `${plan.stepTarget.toLocaleString('en-GB')} steps a day` : null].filter(Boolean).join(' · '))),
+    h('div.row.nowrap.even',
+      h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
+      h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals'))));
   stack.append(volumeCard(st, plan));
 }
 
@@ -72,53 +74,51 @@ const goalLabel = (g) => ({ muscle: 'Muscle', strength: 'Strength', general: 'Ge
 
 const expanded = new Set();
 
+/** One day of the week. Collapsed to a line; tap for the exercises and what you can do with it. */
 function sessionCard(st, plan, s, today, ctx) {
   const done = workoutForSession(st, s.id);
-  const est = sessionMinutes(s);
-  const open = s.kind === 'cardio' || expanded.has(s.id) || false;
+  const cardio = s.kind === 'cardio';
+  const est = cardio ? s.minutes : sessionMinutes(s);
+  const open = expanded.has(s.id);
+  const isToday = s.date === today;
   const finisher = (s.cardio || []).find((c) => c.finisher);
-  const summary = h('button.btn.ghost.small', { type: 'button', 'aria-expanded': 'false', style: { justifyContent: 'space-between', padding: 0 },
-    onclick: () => { expanded.add(s.id); ctx.rerender(); } },
-    h('span', `${s.exercises.length} exercise${s.exercises.length === 1 ? '' : 's'}${s.exercises.some((e) => e.group) ? ' · supersets' : ''}${finisher ? ` · ${finisher.minutes} min finisher` : ''}`), h('span.muted', 'Show ▾'));
-  const head = h('div.card-head',
-    s.kind === 'cardio' ? actIcon(s.cardio[0].activityId, '.lg') : bodyFig(sessionLevels(st, s), '.small-fig', `Works ${muscleText(s.exercises.map((e) => e.muscle), 10)}`),
-    h('div.grow', h('div.small.muted', dayLabel(s.date, today) + (s.startTime ? ` · ${s.startTime}` : '')),
-      h('h3', s.name, ' ', h('span.badge', profileOf(st, s.profileId).name))),
-    h('div.small.muted.num', { title: 'Estimated / available minutes' }, s.kind === 'cardio' ? `${s.minutes} min` : `${est}/${s.minutes} min`));
   const missed = !done && !s.skipped && s.date < today;
   const covered = s.skipped && s.settled && plan.adapted;
-  const actions = h('div.row',
-    missed ? h('span.badge.warn', 'Missed') : null,
-    covered ? h('span.small.muted', 'Covered on other days') : null,
-    done ? h('span.badge.good', 'Done') : null,
-    !done && !s.skipped ? h('button.btn.small', { type: 'button', onclick: () => openEditor(plan.weekStart, s.id) }, icon('edit'), 'Edit') : null,
-    !done && !s.skipped ? h('button.btn.small', { type: 'button', onclick: () => openMove(plan.weekStart, s.id) }, 'Move') : null,
-    !done && !covered && !missed ? (s.skipped
-      ? h('button.btn.small', { type: 'button', onclick: () => updatePlan(plan.weekStart, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === s.id ? { ...x, skipped: false, settled: false } : x)) })) }, 'Unskip')
-      : h('button.btn.small', { type: 'button', onclick: () => doSkip(plan.weekStart, s.id) }, 'Skip')) : null,
-    !done && !s.skipped && s.date <= today && ctx.startWorkout ? h('button.btn.small.primary', { type: 'button', onclick: () => ctx.startWorkout(s.id) }, 'Start') : null);
-  const lines = open ? h('div.stack.tight.small', sessionLines(st, s),
-    s.kind !== 'cardio' && expanded.has(s.id) ? h('button.btn.ghost.small', { type: 'button', 'aria-expanded': 'true', style: { padding: 0, alignSelf: 'flex-start' }, onclick: () => { expanded.delete(s.id); ctx.rerender(); } }, 'Hide ▴') : null) : summary;
-  return h('div.card', { class: [s.kind === 'cardio' ? 'cardio' : '', s.skipped ? 'skipped' : ''].join(' ') },
-    head, lines, actions);
+  const over = !cardio && est > s.minutes;
+  const status = done ? h('span.good', 'Done') : missed ? h('span.warn', 'Missed') : covered ? 'Covered on other days' : s.skipped ? 'Skipped' : s.startTime || null;
+  const facts = [status, `${est} min`, cardio ? actName(st, s.cardio[0].activityId) : `${s.exercises.length} exercise${s.exercises.length === 1 ? '' : 's'}`];
+  const act = (ic, label, run) => h('button.act', { type: 'button', onclick: run }, icon(ic), label);
+  const acts = done || (covered && !open) ? [] : s.skipped
+    ? (covered ? [] : [act('undo', 'Unskip', () => updatePlan(plan.weekStart, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === s.id ? { ...x, skipped: false, settled: false } : x)) })))])
+    : [act('edit', 'Edit', () => openEditor(plan.weekStart, s.id)), act('move', 'Move', () => openMove(plan.weekStart, s.id)),
+      missed ? null : act('skip', 'Skip', () => doSkip(plan.weekStart, s.id))].filter(Boolean);
+  const start = !done && !s.skipped && s.date <= today && ctx.startWorkout && (isToday || open);
+  const toggle = () => { if (open) expanded.delete(s.id); else expanded.add(s.id); ctx.rerender(); };
+  return h('section.card.day', { class: [isToday ? 'today' : '', done ? 'is-done' : '', s.skipped ? 'skipped' : '', cardio ? 'is-cardio' : ''].join(' '), 'aria-label': `${fmtDate(s.date, { weekday: true })}: ${s.name}` },
+    h('button.day-head', { type: 'button', 'aria-expanded': String(open), onclick: toggle },
+      h('span.date', h('span', WEEKDAY_SHORT[weekday(s.date) - 1]), h('b.num', String(Number(s.date.slice(8))))),
+      h('span.grow', h('b.day-title', s.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))),
+      done ? h('span.tick-mark', icon('check')) : cardio ? actIcon(s.cardio[0].activityId, '.lg') : bodyFig(sessionLevels(st, s), '.small-fig'),
+      icon(open ? 'chev_u' : 'chev_d', '.go')),
+    open ? h('div.stack.tight',
+      h('p.small', { class: over ? 'warn' : 'muted' }, [`${profileOf(st, s.profileId).name}`, over ? `over your ${s.minutes} min` : `fits your ${s.minutes} min`, s.exercises?.some((e) => e.group) ? 'supersets' : null, finisher ? `${finisher.minutes} min finisher` : null].filter(Boolean).join(' · ')),
+      h('div', sessionLines(st, s))) : null,
+    start ? h('button.btn.block' + (isToday ? '.primary' : ''), { type: 'button', onclick: () => ctx.startWorkout(s.id) }, icon('play'), st.activeWorkout?.sessionId === s.id ? 'Resume' : 'Start') : null,
+    acts.length && (open || s.skipped) ? h('div.acts', acts) : null);
 }
 
 function volumeCard(st, plan) {
   const targets = E.weeklyTargets(plan.goal, plan.focus);
   const planned = E.plannedSetsByMuscle(plan);
-  const rows = MUSCLES.map((m) => {
-    const t = targets[m];
-    const v = planned[m] || 0;
-    const cls = v < t.min ? '.warn' : v > t.max ? '' : '.good';
-    const tgt = t.min === t.max ? `${t.max}` : `${t.min}–${t.max}`;
-    return h('div.vol-row', h('span', MUSCLE_LABEL[m]), bar(v, Math.max(t.max, v), { cls, label: `${MUSCLE_LABEL[m]} sets` }), h('span.num.small', `${v}/${tgt}`));
-  });
-  const card = h('div.card', h('div.card-head', h('h3', 'Weekly sets vs target'), h('span.tiny.muted', plan.focus ? 'direct sets' : '')), rows);
+  const max = Math.max(...MUSCLES.map((m) => Math.max(targets[m].max, planned[m] || 0)));
+  const card = h('section.card', { 'aria-label': 'Sets planned per muscle' },
+    h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', 'Planned this week. The tick marks your target.')),
+    h('div.vol', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], planned[m] || 0, targets[m], max))));
   if (plan.cardioTargetMin) {
     const c = E.plannedCardioMinutes(plan);
-    card.append(h('div.hr'), h('div.vol-row', h('span', 'Cardio'), bar(c, Math.max(c, plan.cardioTargetMin), { cls: '.cardio', label: 'Cardio minutes' }), h('span.num.small', `${c}/${plan.cardioTargetMin}`)));
+    card.append(h('div.hr'), h('div.vol-row.wide', h('span', 'Cardio'), bar(c, Math.max(c, plan.cardioTargetMin), { cls: '.cardio', label: 'Cardio minutes' }), h('span.num.small', h('b', String(c)), h('span.muted', ` / ${plan.cardioTargetMin}`))));
   }
-  card.append(h('p.tiny.muted', 'Targets are a guide for your goal. Muscles also get work from exercises aimed at others.'));
+  card.append(h('p.tiny.muted', 'Targets are a guide. Muscles also get work from exercises aimed at others.'));
   return card;
 }
 
@@ -192,7 +192,7 @@ function blockCard(st, wk, today, ctx) {
   const i = Math.round(daysBetween(b.startWeek, wk) / 7);
   if (i < 0 || i >= b.weeks) return null;
   return h('div.card.flat',
-    h('div.card-head', h('h3', `Block: week ${i + 1} of ${b.weeks}`), b.deloadLast ? h('span.small.muted', 'deload in the last week') : null),
+    h('div.card-head', h('h2', `Block: week ${i + 1} of ${b.weeks}`), b.deloadLast ? h('span.small.muted', 'deload in the last week') : null),
     Array.from({ length: b.weeks }, (_, k) => {
       const w = addDays(b.startWeek, 7 * k);
       const p = st.plans[w];
@@ -262,9 +262,9 @@ function openEditor(wk, id) {
     const drawTime = () => { const s = find(); const m = sessionMinutes(s); time.textContent = `${profileOf(store.get(), s.profileId).name} · about ${m} min${m > s.minutes ? `, over your ${s.minutes} min` : ` of ${s.minutes}`}`; time.className = `small ${m > s.minutes ? 'warn' : 'muted'}`; };
     const drawFin = () => fin.replaceChildren(...(find().cardio || []).map((c, ci) => h('div.step-row',
       h('span', `Finisher: ${actName(store.get(), c.activityId)}`),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Shorter', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: Math.max(5, c.minutes - 5) })); drawFin(); drawTime(); } }, '−'),
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Shorter', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: Math.max(5, c.minutes - 5) })); drawFin(); drawTime(); } }, icon('minus')),
       h('strong.num', `${c.minutes} min`),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: c.minutes + 5 })); drawFin(); drawTime(); } }, '+'))));
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => E.setCardio(p, id, ci, { minutes: c.minutes + 5 })); drawFin(); drawTime(); } }, icon('plus')))));
     body.append(time, exerciseListEditor({
       get: () => find().exercises,
       set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) })),
@@ -314,9 +314,9 @@ function cardioEditor(st, wk, s, draw) {
       onChange: (v) => { updatePlan(wk, (p) => E.setCardio(p, s.id, 0, { intensity: v })); draw(); } })),
     h('div.row.between', h('span', 'Minutes'),
       h('div.row',
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Shorter', onclick: () => { updatePlan(wk, (p) => { const q = E.setCardio(p, s.id, 0, { minutes: Math.max(10, c.minutes - 5) }); q.sessions.find((x) => x.id === s.id).minutes = Math.max(10, c.minutes - 5); return q; }); draw(); } }, '−'),
+        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Shorter', onclick: () => { updatePlan(wk, (p) => { const q = E.setCardio(p, s.id, 0, { minutes: Math.max(10, c.minutes - 5) }); q.sessions.find((x) => x.id === s.id).minutes = Math.max(10, c.minutes - 5); return q; }); draw(); } }, icon('minus')),
         h('strong.num', `${c.minutes} min`),
-        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => { const q = E.setCardio(p, s.id, 0, { minutes: c.minutes + 5 }); q.sessions.find((x) => x.id === s.id).minutes = c.minutes + 5; return q; }); draw(); } }, '+'))));
+        h('button.btn.icon.small', { type: 'button', 'aria-label': 'Longer', onclick: () => { updatePlan(wk, (p) => { const q = E.setCardio(p, s.id, 0, { minutes: c.minutes + 5 }); q.sessions.find((x) => x.id === s.id).minutes = c.minutes + 5; return q; }); draw(); } }, icon('plus')))));
 }
 
 // ---------- Rebuild helpers ----------
@@ -548,9 +548,9 @@ export function openBuilder(wk) {
 }
 
 export function dayChips(selected, onToggle, disabled = []) {
-  return h('div.row', { role: 'group', 'aria-label': 'Days' }, WEEKDAY_SHORT.map((label, i) => {
+  return h('div.day-chips', { role: 'group', 'aria-label': 'Days' }, WEEKDAY_SHORT.map((label, i) => {
     const wd = i + 1;
     return h('button.chip', { type: 'button', 'aria-pressed': String(selected.includes(wd)), disabled: disabled.includes(wd),
-      style: disabled.includes(wd) ? { opacity: 0.35 } : undefined, onclick: () => onToggle(wd) }, label);
+      onclick: () => onToggle(wd) }, label);
   }));
 }

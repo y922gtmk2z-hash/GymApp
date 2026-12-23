@@ -31,7 +31,7 @@ test('line chart maps dates and values into the viewBox', () => {
 
 test('bar chart', () => {
   const { svg, hits } = C.barChart({ bars: [{ label: 'A', y: 2 }, { label: 'B', y: 4 }], target: 3 });
-  assert.equal((svg.match(/<rect/g) || []).length, 2);
+  assert.equal((svg.match(/class="colbar/g) || []).length, 2);
   assert.ok(hits[1].py < hits[0].py);
 });
 

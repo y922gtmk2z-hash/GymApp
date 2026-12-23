@@ -43,7 +43,9 @@ export function pathD(pts) {
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const PAD = { l: 38, r: 10, t: 10, b: 22 };
+const PAD = { l: 34, r: 10, t: 10, b: 22 };
+/** Vertical guide for the value being read. */
+const CROSS = (height) => `<line class="cross" x1="0" x2="0" y1="${PAD.t}" y2="${height - PAD.b}"/>`;
 
 /**
  * Line chart over dates.
@@ -85,15 +87,20 @@ export function lineChart({ series, target = null, goal = null, from, to, width 
   const hits = [];
   series.forEach((s, si) => {
     const pts = s.points.map((p) => [X(p.x), ys(p.y)]);
-    if (s.line !== false && pts.length > 1) parts.push(`<path class="${s.cls || 's0'}" d="${pathD(pts)}"/>`);
-    if (s.dots || pts.length === 1) for (const [px, py] of pts) parts.push(`<circle class="pt${s.line === false ? '' : ' solid'}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${s.line === false ? 3 : 3.5}"/>`);
+    if (s.line !== false && pts.length > 1) {
+      if (s.area) parts.push(`<path class="area" d="${pathD(pts)}L${pts[pts.length - 1][0].toFixed(1)},${height - PAD.b}L${pts[0][0].toFixed(1)},${height - PAD.b}Z"/>`);
+      parts.push(`<path class="${s.cls || 's0'}" d="${pathD(pts)}"/>`);
+      const [ex, ey] = pts[pts.length - 1];
+      if (s.area) parts.push(`<circle class="end" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.5"/>`);
+    }
+    if (s.dots || pts.length === 1) for (const [px, py] of pts) parts.push(`<circle class="pt${s.line === false ? '' : ' solid'}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${s.line === false ? 2.5 : 3}"/>`);
     s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${s.name ? ' (' + s.name + ')' : ''}`, si }));
   });
-  const svg = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${parts.join('')}<circle class="sel" r="0" cx="0" cy="0"/></svg>`;
+  const svg = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${parts.join('')}${CROSS(height)}<circle class="sel" r="0" cx="0" cy="0"/></svg>`;
   return { svg, hits };
 }
 
-/** Column chart. bars: [{label, y, cls?}], target line optional. */
+/** Column chart. bars: [{label, y, cls?, full?}], target line optional. `full` is the longer label used when reading a value. */
 export function barChart({ bars, target = null, width = 340, height = 170, fmt = (v) => String(Math.round(v)), title = 'Chart' }) {
   if (!bars.length) return { svg: '', hits: [] };
   const all = [...bars.map((b) => b.y), 0];
@@ -111,17 +118,21 @@ export function barChart({ bars, target = null, width = 340, height = 170, fmt =
   }
   const hits = [];
   bars.forEach((b, i) => {
-    const x = PAD.l + i * bw + bw * 0.15;
+    const w = Math.min(bw - 2, 24);
+    const x = PAD.l + i * bw + (bw - w) / 2;
     const y = ys(b.y);
-    parts.push(`<rect class="colbar ${b.cls || ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" height="${Math.max(0, ys(0) - y).toFixed(1)}" rx="2"/>`);
-    if (bars.length <= 12 || i % Math.ceil(bars.length / 6) === 0) parts.push(`<text x="${(x + bw * 0.35).toFixed(1)}" y="${height - 6}" text-anchor="middle">${esc(b.label)}</text>`);
-    hits.push({ px: x + bw * 0.35, py: y, label: `${b.label}: ${fmt(b.y)}` });
+    const tall = Math.max(0, ys(0) - y);
+    const rx = Math.min(4, w / 2, tall);
+    // Rounded at the data end only, so bars sit flat on the baseline.
+    if (tall > 0) parts.push(`<path class="colbar ${b.cls || ''}" d="M${x.toFixed(1)},${ys(0).toFixed(1)}V${(y + rx).toFixed(1)}q0,${-rx.toFixed(1)} ${rx.toFixed(1)},${-rx.toFixed(1)}h${(w - 2 * rx).toFixed(1)}q${rx.toFixed(1)},0 ${rx.toFixed(1)},${rx.toFixed(1)}V${ys(0).toFixed(1)}Z"/>`);
+    if (bars.length <= 12 || i % Math.ceil(bars.length / 6) === 0) parts.push(`<text x="${(x + w / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle">${esc(b.label)}</text>`);
+    hits.push({ px: x + w / 2, py: y, label: `${b.full || b.label}: ${fmt(b.y)}` });
   });
   if (target !== null && target !== undefined) {
     const y = ys(target).toFixed(1);
     parts.push(`<line class="target" x1="${PAD.l}" x2="${width - PAD.r}" y1="${y}" y2="${y}"/>`);
   }
-  return { svg: `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}">${parts.join('')}<circle class="sel" r="0" cx="0" cy="0"/></svg>`, hits };
+  return { svg: `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}">${parts.join('')}${CROSS(height)}<circle class="sel" r="0" cx="0" cy="0"/></svg>`, hits };
 }
 
 /** Progress (0-100) from a start value toward a target, either direction. */

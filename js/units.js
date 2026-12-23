@@ -18,6 +18,11 @@ export function fmtWeight(kg, units, { unit = true } = {}) {
   return displayWeight(kg, units) + (unit ? ' ' + units : '');
 }
 
+/** Total weight lifted: whole units with thousands separators, e.g. '13,386 kg'. */
+export function fmtVolume(kg, units) {
+  return `${Math.round(fromKg(kg || 0, units)).toLocaleString('en-GB')} ${units}`;
+}
+
 /** Increment kind for an exercise from its first equipment alternative. */
 export function loadKind(ex) {
   const first = ex?.equip?.[0] || [];

@@ -55,6 +55,20 @@ export function defaultProfiles() {
 export const PATTERNS = ['h_push', 'v_push', 'h_pull', 'v_pull', 'squat', 'hinge', 'lunge', 'hip_ext', 'knee_flex', 'knee_ext',
   'elbow_flex', 'elbow_ext', 'lateral', 'rear_delt', 'fly', 'calf', 'core_flex', 'core_anti', 'hip_abd'];
 
+const BY_MUSCLE = {
+  chest: ['h_push', 'fly'], back: ['h_pull', 'v_pull'], shoulders: ['v_push', 'lateral'], triceps: ['h_push', 'elbow_ext'], biceps: ['elbow_flex', 'elbow_flex'],
+  quads: ['squat', 'knee_ext'], hamstrings: ['hinge', 'knee_flex'], glutes: ['hip_ext', 'hip_ext'], calves: ['calf', 'calf'], core: ['core_flex', 'core_flex'],
+};
+const BY_NAME = [
+  ['back', /pull-?\s?up|chin-?\s?up|pull-?\s?down/i, 'v_pull'], ['shoulders', /rear|reverse|face pull|pull-?\s?apart/i, 'rear_delt'], ['quads', /lunge|split|step-?\s?up/i, 'lunge'],
+  ['glutes', /swing|deadlift/i, 'hinge'], ['glutes', /abduct|lateral|side|clam/i, 'hip_abd'], ['core', /plank|press|bug|side|carry|hold/i, 'core_anti'], ['triceps', /dip/i, 'elbow_ext'],
+];
+
+/** The movement of a person's own exercise, worked out so nobody has to know the term. It only steers variety and swaps. */
+export function guessPattern({ name = '', primary, type }) {
+  return BY_NAME.find(([m, re]) => m === primary && re.test(name))?.[2] || BY_MUSCLE[primary]?.[type === 'compound' ? 0 : 1] || 'core_flex';
+}
+
 const X = (id, name, primary, secondary, equip, type, pattern, alternatives = []) =>
   ({ id, name, primary, secondary, equip, type, pattern, alternatives });
 const C = 'compound', I = 'isolation';
