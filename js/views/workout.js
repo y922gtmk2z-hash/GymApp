@@ -962,9 +962,9 @@ function askUnticked(n) {
   return new Promise((resolve) => {
     let done = false;
     sheet('Some sets aren\'t ticked', (close) => h('div.stack',
-      h('p', `${n} set${n > 1 ? 's have' : ' has'} a weight and reps but ${n > 1 ? 'aren\'t' : 'isn\'t'} ticked. Did you do ${n > 1 ? 'them' : 'it'}?`),
-      h('button.btn.primary', { type: 'button', onclick: () => { done = true; close(); resolve('tick'); } }, 'Yes, mark them done'),
-      h('button.btn', { type: 'button', onclick: () => { done = true; close(); resolve('skip'); } }, 'No, leave them out'),
+      h('p', `${n} set${n > 1 ? 's have' : ' has'} a weight and reps but ${n > 1 ? 'aren\'t' : 'isn\'t'} ticked. Only ticked sets are saved.`),
+      h('button.btn.primary', { type: 'button', onclick: () => { done = true; close(); resolve('skip'); } }, `Finish without ${n > 1 ? 'them' : 'it'}`),
+      h('button.btn', { type: 'button', onclick: () => { done = true; close(); resolve('tick'); } }, `I did ${n > 1 ? `all ${n}` : 'it'}, tick ${n > 1 ? 'them' : 'it'}`),
       h('button.btn.ghost', { type: 'button', onclick: () => { done = true; close(); resolve('cancel'); } }, 'Keep logging')),
     { onClose: () => { if (!done) resolve('cancel'); } });
   });
@@ -995,7 +995,7 @@ async function finish() {
     store.commit((s) => {
       s.workouts = recomputeAllPRs(s.workouts.map((x) => (x.id === saved.id ? saved : x)));
       s.activeWorkout = null; s.timer = null;
-    }, { silent: true, flush: true });
+    }, { silent: true, flush: true, finished: saved.id });
     closeOverlay();
     toast('Workout updated');
     return;
@@ -1003,7 +1003,7 @@ async function finish() {
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
     sessionId: w.sessionId, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}) };
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));
-  store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true });
+  store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true, finished: saved.id });
   closeOverlay();
   summarySheet(saved);
 }
@@ -1073,7 +1073,7 @@ export function quickCardio() {
         const w = { id: uid(), date: d.date, startedAt: null, endedAt: Date.now(), durationSec: d.minutes * 60, sessionId: sess?.id || null,
           name: sess?.name || actName(st, d.activityId), note: '', exercises: [], prs: [],
           cardio: [{ activityId: d.activityId, minutes: d.minutes, distanceKm: d.distanceKm, avgHr: d.avgHr, intensity: d.intensity, finisher: false }] };
-        store.commit((s) => { s.workouts.push(w); });
+        store.commit((s) => { s.workouts.push(w); }, { flush: true, finished: w.id });
         close();
         const r = rewardFor(gameInput(store.get(), todayFn()), w.id);
         toast([`+${r.xp} XP.`, sess ? `Counted as ${sess.name}.` : 'Cardio logged.', r.levelUp ? `Level ${r.after.level}!` : '', ...r.badges.map((b) => `Badge: ${b.title}.`)].filter(Boolean).join(' '), { ms: 5000 });

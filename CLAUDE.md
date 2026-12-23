@@ -44,6 +44,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - XP, levels, streaks and quests (`game.js`) are derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. Keep the caps: don't reward overtraining.
 - Suggestions (deload, weekly review, backup reminder) are always dismissible, never forced.
 - In-progress workouts commit with `{ flush: true }`, which also journals them synchronously to localStorage, so nothing is lost if iOS kills the app.
+- A finished workout stays in that journal until the database confirms it (`commit(fn, { flush: true, finished: id })`). If the database fails, `db.js` saves to localStorage and reads it back first next time. If saved data can't be opened, `store.init()` throws `DataUnavailable` and the app says so: never start fresh over it. Upgrades keep the old document as `before:<userId>`. Covered by `tests/store.test.js`.
 - Storage is per person: `meta` lists people, each has a `state:<userId>` document (`js/db.js`). `store.replace()` keeps the current person's id.
 - Session time estimates include `CHANGEOVER_SEC` per exercise; sessions are capped by `maxExercises()` and never keep one-set exercises.
 - `js/sample.js` builds deterministic demo data (More > Settings > Load sample data); keep it valid (`tests/schema.test.js`).

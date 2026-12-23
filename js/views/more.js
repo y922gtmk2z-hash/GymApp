@@ -2,7 +2,7 @@ import { h, segmented, toast, confirmSheet, field, numInput, sheet, empty } from
 import { makeBackup, parseBackup, summarize } from '../schema.js';
 import { saveFile, pickFile } from '../share.js';
 import * as store from '../store.js';
-import { isPersisted, backend } from '../db.js';
+import { isPersisted, backend, dropCopy } from '../db.js';
 import { backupState, workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { fmtVolume, displayWeight } from '../units.js';
 import { fmtDuration } from '../util.js';
@@ -172,7 +172,7 @@ function renderSettings(root, ctx) {
         } }, 'Load sample data'),
         h('button.btn.danger.grow', { type: 'button', onclick: async () => {
           if (!(await confirmSheet('Erase all data?', 'Everything on this device will be deleted. This can\'t be undone.', { ok: 'Erase', danger: true }))) return;
-          store.replace(defaults()); toast('All data erased');
+          store.replace(defaults()); dropCopy(store.get().user.id); toast('All data erased');
         } }, 'Erase all data')))));
 }
 

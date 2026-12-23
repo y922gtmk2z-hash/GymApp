@@ -8,23 +8,44 @@ const LEGACY_KEY = 'state';
 const META_KEY = 'meta';
 const LS_PREFIX = 'gym-pwa-';
 
+const NEWER = 'gym-pwa-newer:'; // + key: the localStorage copy is newer than the database's
+const KEPT = 'gym-pwa-kept'; // set once data has been saved on this device
+const OPEN_MS = 3000; // iOS can leave an open request hanging
+
 let dbPromise = null;
-let useLocal = false;
+
+/** The database is there but won't open. The data is safe, so never start fresh over it. */
+export class DataUnavailable extends Error {}
+
+const ls = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
 
 function openDb() {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  const p = new Promise((resolve, reject) => {
     if (!('indexedDB' in globalThis)) return reject(new Error('no indexedDB'));
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error('indexedDB blocked'));
+    const timer = setTimeout(() => reject(new Error('indexedDB did not open')), OPEN_MS);
+    const settle = (f, v) => { clearTimeout(timer); f(v); };
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { if (dbPromise === p) dbPromise = null; };
+        settle(resolve, db);
+      };
+      req.onerror = () => settle(reject, req.error);
+      req.onblocked = () => settle(reject, new Error('indexedDB blocked'));
+    } catch (e) { settle(reject, e); }
   });
-  return dbPromise;
+  dbPromise = p;
+  return p;
 }
 
-function idb(mode, fn) {
+function idbOnce(mode, fn) {
   return openDb().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, mode);
     const req = fn(tx.objectStore(STORE));
@@ -34,28 +55,57 @@ function idb(mode, fn) {
   }));
 }
 
-const lsKey = (k) => LS_PREFIX + k;
-
-async function get(key) {
-  if (!useLocal) {
-    try { return await idb('readonly', (s) => s.get(key)); } catch (e) { console.warn('IndexedDB unavailable, using localStorage', e); useLocal = true; }
+/** iOS can drop the connection while the app is in the background, so a failure gets a second go on a new one. */
+async function idb(mode, fn) {
+  try { return await idbOnce(mode, fn); } catch (e) {
+    dbPromise = null;
+    if (!('indexedDB' in globalThis)) throw e;
+    return idbOnce(mode, fn);
   }
-  try { const v = localStorage.getItem(lsKey(key)); return v ? JSON.parse(v) : undefined; } catch { return undefined; }
 }
 
-async function put(key, value) {
-  if (!useLocal) {
-    try { await idb('readwrite', (s) => s.put(value, key)); return; } catch (e) { console.warn('IndexedDB write failed, falling back', e); useLocal = true; }
+const lsKey = (k) => LS_PREFIX + k;
+
+function getLocal(key) {
+  try { const v = ls.get(lsKey(key)); return v ? JSON.parse(v) : undefined; } catch { return undefined; }
+}
+
+async function get(key) {
+  // Written while the database wasn't working, and not replaced since.
+  if (ls.get(NEWER + key)) { const v = getLocal(key); if (v !== undefined) return v; }
+  try { return await idb('readonly', (s) => s.get(key)); } catch (e) {
+    console.warn('IndexedDB unavailable, using localStorage', e);
+    const v = getLocal(key);
+    if (v === undefined && (ls.get(KEPT) || ls.get('gym-pwa-active'))) throw new DataUnavailable('Saved data could not be opened', { cause: e });
+    return v;
   }
-  try { localStorage.setItem(lsKey(key), JSON.stringify(value)); } catch (e) { console.error('Save failed', e); }
+}
+
+/** Save to the database, or to localStorage if that fails. Throws if neither worked. */
+async function put(key, value) {
+  try {
+    await idb('readwrite', (s) => s.put(value, key));
+    if (ls.get(NEWER + key)) { ls.del(NEWER + key); ls.del(lsKey(key)); }
+    lastBackend = 'IndexedDB';
+  } catch (e) {
+    console.warn('IndexedDB write failed, falling back', e);
+    if (!ls.set(lsKey(key), JSON.stringify(value))) throw new Error('Save failed', { cause: e });
+    if ('indexedDB' in globalThis) ls.set(NEWER + key, '1');
+    lastBackend = 'localStorage';
+  }
+  ls.set(KEPT, '1');
 }
 
 async function del(key) {
-  if (!useLocal) { try { await idb('readwrite', (s) => s.delete(key)); return; } catch { useLocal = true; } }
-  try { localStorage.removeItem(lsKey(key)); } catch { /* ignore */ }
+  ls.del(NEWER + key);
+  ls.del(lsKey(key));
+  try { await idb('readwrite', (s) => s.delete(key)); } catch (e) { console.warn('Delete failed', e); }
 }
 
+let lastBackend = 'IndexedDB';
+
 let meta = null;
+let metaDirty = false;
 
 async function loadMeta() {
   if (meta) return meta;
@@ -89,13 +139,30 @@ export async function save(state) {
   const m = await loadMeta();
   const id = state.user.id;
   const entry = m.users.find((u) => u.id === id);
-  let metaChanged = false;
-  if (!entry) { m.users.push({ id, name: state.user.name || '' }); metaChanged = true; }
-  else if (entry.name !== (state.user.name || '')) { entry.name = state.user.name || ''; metaChanged = true; }
-  if (m.current !== id) { m.current = id; metaChanged = true; }
+  if (!entry) { m.users.push({ id, name: state.user.name || '' }); metaDirty = true; }
+  else if (entry.name !== (state.user.name || '')) { entry.name = state.user.name || ''; metaDirty = true; }
+  if (m.current !== id) { m.current = id; metaDirty = true; }
   await put(`state:${id}`, state);
-  if (metaChanged) await put(META_KEY, m);
+  if (metaDirty) { await put(META_KEY, m); metaDirty = false; }
 }
+
+/** Keep a copy of a document as it was before an upgrade changed it. One per person. */
+export async function keepCopy(state) {
+  try { await put(`before:${state.user.id}`, state); } catch (e) { console.warn('Could not keep a copy', e); }
+}
+
+export const dropCopy = (id) => del(`before:${id}`);
+
+/** Counts saves on this device, so a second open copy can tell its data is out of date. */
+export const revision = () => ls.get('gym-pwa-rev') || '0';
+export function bumpRevision() {
+  const r = String(Number(revision()) + 1);
+  ls.set('gym-pwa-rev', r);
+  return r;
+}
+
+/** Start again as if the app had just been opened. */
+export function forget() { dbPromise = null; meta = null; metaDirty = false; }
 
 export async function people() {
   const m = await loadMeta();
@@ -107,11 +174,12 @@ export async function removeUser(id) {
   m.users = m.users.filter((u) => u.id !== id);
   if (m.current === id) m.current = m.users[0]?.id || null;
   await del(`state:${id}`);
+  await del(`before:${id}`);
   await put(META_KEY, m);
 }
 
 export function backend() {
-  return useLocal ? 'localStorage' : 'IndexedDB';
+  return lastBackend;
 }
 
 export async function requestPersist() {
