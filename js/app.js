@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { requestPersist } from './db.js';
 import { h, clear, toast } from './ui.js';
-import { fmtDuration } from './util.js';
+import { fmtDuration, isoDate } from './util.js';
 import * as today from './views/today.js';
 import * as plan from './views/plan.js';
 import * as progress from './views/progress.js';
@@ -117,6 +117,13 @@ async function boot() {
     render({ keepScroll: true });
   });
   addEventListener('hashchange', () => render());
+  // Reopened on a new day: today's session and what's been missed have changed.
+  let day = isoDate();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || day === isoDate()) return;
+    day = isoDate();
+    render({ keepScroll: true });
+  });
   render();
   workout.resumeIfActive();
   registerSW();

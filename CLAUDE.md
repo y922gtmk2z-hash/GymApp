@@ -12,7 +12,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - **No Apple Health integration.** Field names and units mirror Health for manual copying.
 
 ## Module rules
-- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/game.js`, `js/quick.js`, `js/routine.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
+- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/game.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
 - Views (`js/views/*`) render with `h()` from `js/ui.js`, read `ctx.state`, and change state only via `ctx.commit(fn)`. Use `{ silent: true }` for keystroke-level edits so the view does not re-render under the cursor.
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 
@@ -21,7 +21,11 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Shared exercise editing (picker, sets/reps/rest list) is `js/views/edit.js`; quick workout flow is `js/views/quick.js`.
 - Muscle pictures come from `bodymap.js`, drawn from each exercise's `primary`/`secondary` muscles, so new and custom exercises get one for free.
 - The workout dock's Done button logs **one set**, then starts the rest timer. Never make one tap complete an exercise.
-- `state.routine` is the user's own weekly plan. When `active`, `buildWeek` uses it as is: never trim or reorder it. "Just this week" edits touch only the plan.
+- `state.routine` is the one weekly plan. Each day is chosen by muscle (`day.muscles`), filled by `fill.js`, and named after its muscles unless `day.named`. `day.tuned` means exercises were edited by hand: never refill those. `buildWeek` uses the routine as is: never trim or reorder it. "Just this week" edits touch only the plan.
+- `buildWeek` with `days` instead of a routine is the old split generator. No screen uses it; only tests do.
+- Weeks plan themselves: views call `ensureWeek()` (`js/views/plan.js`), users never have to create one.
+- Missed, skipped, cut-short and extra work is handled by `js/adapt.js` and shown by `js/views/catchup.js`. It only proposes; changes are for that week only, undoable, and asked once (`session.settled`, `plan.counted`). Never adapt in a deload week or while a workout is running.
+- Plan setup and editing is `js/views/setup.js`. No gym jargon in names or labels (no "Upper A", "Push", "Pull").
 - XP, levels, streaks and quests (`game.js`) are derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. Keep the caps: don't reward overtraining.
 - Suggestions (deload, weekly review, backup reminder) are always dismissible, never forced.
 - In-progress workouts commit with `{ flush: true }`, which also journals them synchronously to localStorage, so nothing is lost if iOS kills the app.

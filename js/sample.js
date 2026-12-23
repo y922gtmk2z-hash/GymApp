@@ -1,5 +1,6 @@
 // Deterministic demo data: 12 weeks of training with a weight-loss phase. Pure.
 import { buildWeek } from './engine.js';
+import { fillAll, newDay, templates } from './routine.js';
 import { createGoal } from './weight.js';
 import { recomputeAllPRs } from './stats.js';
 import { LIBRARY, ACTIVITIES } from './data.js';
@@ -32,13 +33,15 @@ export function withSampleData(base, today) {
   }, start);
   s.onboarded = true;
   s.builder = { supersets: false, weeks: 1, goal: 'general', focus: defaultFocus(), days: [1, 3, 5].map((wd) => ({ weekday: wd, profileId: 'gym', minutes: 60, startTime: '18:00' })) };
+  const ctx = { goal: 'general', focus: s.builder.focus, finisher: true, library: LIBRARY, profiles: s.profiles, settings: s.settings, prefs: s.exercisePrefs };
+  s.routine = { active: true, sessions: fillAll(templates(3)[0].days.map((muscles, i) => newDay([1, 3, 5][i], { muscles })).map((d, i) => ({ ...d, id: `day${i + 1}` })), ctx) };
   s.plans = {};
   s.workouts = [];
   s.metrics = [];
   let prev = null;
   for (let i = 0; i <= weeks; i++) {
     const wk = addDays(start, 7 * i);
-    const plan = buildWeek({ weekStart: wk, goal: 'general', focus: s.builder.focus, days: s.builder.days, profiles: s.profiles,
+    const plan = buildWeek({ weekStart: wk, goal: 'general', focus: s.builder.focus, routine: s.routine, profiles: s.profiles,
       library: LIBRARY, activities: ACTIVITIES, settings: s.settings, previousPlan: prev, weightGoal: s.weightGoal, prefs: s.exercisePrefs });
     s.plans[wk] = plan;
     prev = plan;

@@ -1,13 +1,15 @@
 // Home: progress and streak, today's session, quick workout, quests, week, badges.
-import { h, bar, sheet, toast, segmented } from '../ui.js';
-import { today as todayFn, weekStart, addDays, fmtDate, daysBetween, WEEKDAY_SHORT } from '../util.js';
+import { h, bar, sheet, segmented } from '../ui.js';
+import { today as todayFn, weekStart, addDays, fmtDate, daysBetween } from '../util.js';
 import { MUSCLES } from '../data.js';
 import { XP, setGoal, liftGains } from '../game.js';
 import { milestones, nextMilestones } from '../milestones.js';
-import { weeklyTargets } from '../engine.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
-import { rebuildWeek } from './plan.js';
+import { ensureWeek } from './plan.js';
+import { setupWizard } from './setup.js';
+import { catchUpCard } from './catchup.js';
+import { muscleStatus } from '../adapt.js';
 import * as S from '../stats.js';
 import * as W from '../weight.js';
 import { fromKg, fmtBodyWeight } from '../units.js';
@@ -25,6 +27,7 @@ export function render(root, ctx) {
   const st = ctx.state;
   const today = todayFn();
   const wk = weekStart(today);
+  ensureWeek(wk);
   const plan = planFor(st, wk);
   const hi = greeting(new Date().getHours());
   ctx.setTitle(st.user.name ? `${hi}, ${st.user.name}` : hi);
@@ -39,22 +42,22 @@ export function render(root, ctx) {
 
   stack.append(playerCard(ctx, g));
 
+  const catchUp = catchUpCard();
+  if (catchUp) stack.append(catchUp);
+
   // Today's session.
   const todays = (plan?.sessions || []).filter((s) => s.date === today && !s.skipped);
   if (!plan) {
-    stack.append(h('div.card.hero', h('h2', 'No plan this week'), h('p.muted', 'Build this week\'s plan, or jump straight into a quick workout.'),
-      h('a.btn.primary.block.big', { href: '#/plan' }, 'Plan my week')));
+    stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose your days and what to train on each. It takes about a minute.'),
+      h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
   } else if (!todays.length) stack.append(restCard(ctx, plan, today));
   for (const s of todays) stack.append(sessionCard(ctx, s));
   stack.append(quickButtons(ctx), questCard(g));
 
   // One suggestion at a time; the rest are a tap away.
-  const nextWeek = planFor(st, addDays(wk, 7));
   const banners = [
     ...extras.top.map((f) => f(ctx, { today, wk })),
     weighInNudge(st, today),
-    plan && !nextWeek && today >= addDays(wk, 4) ? h('div.banner.info', h('strong', 'Plan next week'), h('span.small', st.routine?.active ? 'Your own plan is ready to go.' : 'Your settings are pre-filled from this week.'),
-      h('a.btn.small', { href: '#/plan/' + addDays(wk, 7) }, 'Plan next week')) : null,
     ...extras.bottom.map((f) => f(ctx, { today, wk })),
   ].filter(Boolean);
   if (banners.length) {
@@ -136,14 +139,25 @@ function questCard(g) {
         h('div.row.nowrap', bar(q.value, q.target, { cls: q.done ? '.good' : '.xp', label: q.title }), h('span.tiny.muted.num', `${q.value}/${q.target}`))))));
 }
 
+/** The week by muscle: done, to come, or about to be missed. */
+function muscleWeek(st, plan, g, today) {
+  const worked = MUSCLES.filter((m) => g.week.muscles[m]);
+  if (!plan) {
+    return h('div.muscle-week', bodyFig(volumeLevels(g.week.muscles), '.mid', worked.length ? `Trained this week: ${muscleText(worked, 10)}` : 'Nothing trained yet this week'),
+      h('div.stack.tight', h('strong', worked.length ? 'Muscles trained' : 'Your muscle map'), h('div.small.muted', worked.length ? `${muscleText(worked, 10)}.` : 'Fills in as you train this week.')));
+  }
+  const s = muscleStatus({ plan, workouts: st.workouts, today, exMuscle: (id) => exById(st, id)?.primary || null, activeId: st.activeWorkout?.sessionId || null });
+  const levels = {};
+  for (const [k, l] of [['done', 3], ['started', 2], ['coming', 1], ['risk', 'r']]) for (const m of s[k]) levels[m] = l;
+  const line = (cls, label, ms) => (ms.length ? h('div.small', h('i.swatch.' + cls), h('b', label), ' ', h('span.muted', muscleText(ms, 10))) : null);
+  const all = !s.coming.length && !s.risk.length && !s.started.length;
+  return h('div.muscle-week', bodyFig(levels, '.mid', ['done', 'started', 'coming', 'risk'].filter((k) => s[k].length).map((k) => `${{ done: 'Done', started: 'Started', coming: 'To come', risk: 'Missing' }[k]}: ${muscleText(s[k], 10)}`).join('. ')),
+    h('div.stack.tight', all && s.done.length ? h('strong.good', 'Every muscle done') : null, line('l3', 'Done', s.done), line('l2', 'Started', s.started), line('l1', 'To come', s.coming), line('lr', 'Missing', s.risk)));
+}
+
 function weekCard(ctx, plan, g, today, wk) {
   const st = ctx.state;
-  const worked = MUSCLES.filter((m) => g.week.muscles[m]);
-  const targets = plan && !plan.own ? weeklyTargets(plan.goal, plan.focus) : null;
-  const levels = targets ? Object.fromEntries(worked.map((m) => [m, Math.min(3, Math.max(1, Math.ceil((g.week.muscles[m] / targets[m].min) * 3)))])) : volumeLevels(g.week.muscles);
-  const kids = [h('div.card-head', h('h3', 'This week'), h('a.small', { href: '#/plan' }, plan ? 'See plan' : 'Build plan')), weekStrip(st, wk, today),
-    h('div.muscle-week', bodyFig(levels, '.mid', worked.length ? `Trained this week: ${muscleText(worked, 10)}` : 'Nothing trained yet this week'),
-      h('div.stack.tight', h('strong', worked.length ? 'Muscles trained' : 'Your muscle map'), h('div.small.muted', worked.length ? `${muscleText(worked, 10)}.` : 'Fills in as you train this week.'), worked.length ? h('div.legend', h('span', h('i.swatch.l1'), 'Started'), h('span', h('i.swatch.l3'), 'On target')) : null))];
+  const kids = [h('div.card-head', h('h3', 'This week'), h('a.small', { href: '#/plan' }, 'See plan')), weekStrip(st, wk, today), muscleWeek(st, plan, g, today)];
   if (plan?.cardioTargetMin || st.weightGoal?.active) {
     const mins = S.cardioMinutes(st.workouts, wk, addDays(wk, 6));
     const target = plan?.cardioTargetMin || 0;
@@ -223,59 +237,10 @@ function sessionCard(ctx, s) {
 function welcomeCard(ctx) {
   return h('div.card.accent',
     h('h2', 'Welcome'),
-    h('p', 'Answer three quick questions and your first week of training is planned for you. You can change everything later.'),
-    h('button.btn.primary.block', { type: 'button', onclick: () => setupWizard(ctx) }, 'Get started'),
-    h('button.btn.ghost.block', { type: 'button', onclick: () => ctx.commit((s) => { s.onboarded = true; }) }, 'Skip, I\'ll set it up myself'),
+    h('p', 'Pick your days and the muscles you want to train. Your exercises are filled in, and you can change anything.'),
+    h('button.btn.primary.block', { type: 'button', onclick: () => setupWizard({ first: true }) }, 'Set up my plan'),
+    h('button.btn.ghost.block', { type: 'button', onclick: () => ctx.commit((s) => { s.onboarded = true; }) }, 'Not now'),
     h('p.tiny.muted', 'Or look around first: More > Settings > Load sample data.'));
-}
-
-function setupWizard(ctx) {
-  const d = { name: ctx.state.user.name || '', goal: 'general', days: [1, 3, 5], minutes: 60, where: 'gym' };
-  let step = 0;
-  const body = h('div.stack');
-  const chips = (opts, isOn, onTap) => h('div.row', opts.map(([v, label]) => h('button.chip', { type: 'button', 'aria-pressed': String(isOn(v)), onclick: () => { onTap(v); draw(); } }, label)));
-  const draw = () => {
-    const steps = [
-      () => [h('h3', 'What\'s your main goal?'),
-        h('div.stack.tight', [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps'], ['general', 'General fitness', 'A bit of both, shorter rests']].map(([v, t, sub]) =>
-          h('button.list-btn', { type: 'button', 'aria-pressed': String(d.goal === v), style: d.goal === v ? { color: 'var(--accent)' } : undefined, onclick: () => { d.goal = v; draw(); } },
-            h('span', h('div.ex-name', t), h('div.small.muted', sub)), h('span', d.goal === v ? '✓' : '')))),
-        h('div.field', h('label', { for: 'wiz-name' }, 'Your name (optional)'), h('input#wiz-name', { type: 'text', value: d.name, oninput: (e) => { d.name = e.target.value; } }))],
-      () => [h('h3', 'Which days can you train?'), h('p.small.muted', 'Pick 2 to 6. Days can change week to week.'),
-        chips([1, 2, 3, 4, 5, 6, 7].map((w) => [w, WEEKDAY_SHORT[w - 1]]), (w) => d.days.includes(w), (w) => { d.days = d.days.includes(w) ? d.days.filter((x) => x !== w) : [...d.days, w].sort(); }),
-        h('h3', 'How long per session?'),
-        chips([30, 45, 60, 90].map((m) => [m, `${m} min`]), (m) => d.minutes === m, (m) => { d.minutes = m; })],
-      () => [h('h3', 'Where do you train?'),
-        chips([['gym', 'Gym'], ['home', 'Home']], (v) => d.where === v, (v) => { d.where = v; }),
-        h('p.small.muted', d.where === 'home' ? 'Home assumes dumbbells, a bench, a pull-up bar and bodyweight. Edit it in More > Equipment profiles.' : 'Gym assumes the usual equipment. You can make a Home profile for some days later.')],
-    ];
-    const valid = step !== 1 || (d.days.length >= 2 && d.days.length <= 6);
-    body.replaceChildren(h('div.stack',
-      h('div.tiny.muted', `Step ${step + 1} of 3`),
-      ...steps[step](),
-      !valid ? h('div.small.warn', 'Pick between 2 and 6 days.') : null,
-      h('div.row.between',
-        step ? h('button.btn', { type: 'button', onclick: () => { step--; draw(); } }, 'Back') : h('span'),
-        h('button.btn.primary', { type: 'button', disabled: !valid, onclick: () => { if (step < 2) { step++; draw(); } else finishSetup(ctx, d, close); } }, step < 2 ? 'Next' : 'Build my week'))));
-  };
-  draw();
-  const close = sheet('Set up', body);
-}
-
-function finishSetup(ctx, d, close) {
-  const wk = weekStart(todayFn());
-  ctx.commit((s) => {
-    s.user.name = d.name.trim();
-    s.builder = { ...s.builder, goal: d.goal, days: d.days.map((w) => ({ weekday: w, profileId: d.where, minutes: d.minutes, startTime: '18:00' })) };
-    s.game = { goals: setGoal([], wk, d.days.length), custom: false };
-    s.onboarded = true;
-  }, { silent: true });
-  const plan = rebuildWeek(wk);
-  if (!plan.sessions.some((x) => x.date >= todayFn())) {
-    rebuildWeek(addDays(wk, 7));
-    toast('This week\'s days have passed, so next week is planned too.');
-  }
-  close();
 }
 
 function weighInNudge(st, today) {
