@@ -309,8 +309,8 @@ function dockBody(st, w, next) {
       howBtn(st, e.exId),
       h('button.grow.plain', { type: 'button', 'aria-label': `${ex?.name || e.exId}. How to do it`, onclick: () => exerciseInfo(st, e.exId) }, h('div.ex-name.clip', ex?.name || e.exId),
         h('div.row.nowrap', { style: { gap: '8px' } }, h('span.small.muted', { style: { whiteSpace: 'nowrap' } }, label), h('span.pips', { 'aria-hidden': 'true' }, e.sets.map((x, k) => h('i', { class: [x.done ? 'on' : '', k === j ? 'cur' : '', x.warmup ? 'wu' : ''].join(' ') }))))),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap')),
-      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Start rest timer', onclick: timerSheet }, icon('timer'))),
+      ex ? h('button.btn.small.howto', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, 'How to') : null,
+      h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap'))),
     h('div.dock-steps',
       stepField({ label: `Weight in ${u}`, unit: ex && loadKind(ex) === 'bodyweight' ? `+${u}` : u, value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
         onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
@@ -480,6 +480,7 @@ function exerciseCard(st, w, e, i, next, label) {
     h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'RIR') : null, h('span.center', 'Done')),
     rows,
     h('div.row',
+      ex ? h('button.btn.small.howto', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, 'How to') : null,
       h('button.btn.small', { type: 'button', onclick: () => { addSet(i); render(); } }, '+ Set'),
       h('button.btn.small', { type: 'button', disabled: e.sets.length <= 1, onclick: () => commitAW((a) => { a.exercises[i].sets.pop(); }, { rerender: true }) }, '− Set'),
       h('button.btn.small', { type: 'button', onclick: () => restSheet(i), 'aria-label': `Rest ${e.restSec} seconds, change` }, icon('timer'), `${e.restSec}s`)));
@@ -564,6 +565,7 @@ function exerciseMenu(i) {
     h('button.list-btn', { type: 'button', onclick: () => { close(); setupSheet(i); } }, 'Setup notes (kept for next time)', h('span.muted', '›')),
     h('button.list-btn', { type: 'button', onclick: () => { close(); noteSheet(i); } }, 'Note for today', h('span.muted', '›')),
     h('button.list-btn', { type: 'button', onclick: () => { close(); restSheet(i); } }, 'Change rest time', h('span.muted', '›')),
+    aw().editingId ? null : h('button.list-btn', { type: 'button', onclick: () => { close(); timerSheet(); } }, 'Start rest timer', h('span.muted', '›')),
     partnerIndex(aw(), i) >= 0 ? h('button.list-btn', { type: 'button', onclick: () => { close(); commitAW((a) => { const p = partnerIndex(a, i); delete a.exercises[i].group; delete a.exercises[p].group; }, { rerender: true }); } }, 'Split superset', h('span.muted', '›'))
       : aw().exercises[i + 1] && !aw().exercises[i + 1].group && !aw().exercises[i].group ? h('button.list-btn', { type: 'button', onclick: () => { close(); commitAW((a) => { a.exercises[i].group = 'Z'; a.exercises[i + 1].group = 'Z'; a.exercises = E.cleanGroups(a.exercises); }, { rerender: true }); } }, 'Superset with the next exercise', h('span.muted', '›')) : null,
     h('button.list-btn', { type: 'button', style: { color: 'var(--bad)' }, onclick: () => { close(); commitAW((a) => { a.exercises.splice(i, 1); a.exercises = E.cleanGroups(a.exercises); focusEx = null; lastLogged = null; }, { rerender: true }); } }, 'Remove exercise')));
