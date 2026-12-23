@@ -3,19 +3,18 @@ import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
 import * as R from '../js/routine.js';
 import * as Q from '../js/quick.js';
-import * as G from '../js/game.js';
+import * as G from '../js/streak.js';
 import { exerciseSvg, bodySvg, exerciseLevels, combinedLevels, volumeLevels } from '../js/bodymap.js';
 import { ICON_NAMES, iconSvg } from '../js/icons.js';
 import { LIBRARY, ACTIVITIES, MUSCLES, EQUIPMENT, findExercise } from '../js/data.js';
 import { defaults, migrate, validate } from '../js/schema.js';
-import { nextMilestones } from '../js/milestones.js';
 import { addDays } from '../js/util.js';
+import { routineOf } from './helpers.js';
 
 const st = defaults();
 const WK = '2026-12-21';
 const NEXT = '2026-12-28';
-const args = (o = {}) => ({ weekStart: WK, goal: 'muscle', focus: st.builder.focus, days: st.builder.days, profiles: st.profiles,
-  library: LIBRARY, activities: ACTIVITIES, settings: st.settings, prefs: st.exercisePrefs, ...o });
+const args = (o = {}) => ({ weekStart: WK, goal: 'muscle', focus: st.builder.focus, library: LIBRARY, routine: routineOf(3, { weekdays: [1, 3, 5] }), ...o });
 const ex = (id) => LIBRARY.find((e) => e.id === id);
 const muscleOf = (id) => findExercise(id)?.primary;
 
@@ -60,12 +59,12 @@ test('edits saved for every week survive into the next week, exactly', () => {
   assert.equal(R.saveSession(routine, next, next.sessions[0].id).sessions.length, routine.sessions.length);
 });
 
-test('a plan from scratch works for 1 to 7 days, with deload and cardio finishers', () => {
+test('a plan from scratch works for 1 to 7 days, with deload', () => {
   const mk = (n) => ({ active: true, sessions: Array.from({ length: n }, (_, i) => R.newDay(i + 1, { name: `Day ${i + 1}`, exercises: R.list.add([], ex('squat_bb'), 'strength') })) });
   for (let n = 1; n <= 7; n++) assert.equal(E.buildWeek(args({ routine: mk(n) })).sessions.length, n);
   assert.equal(E.buildWeek(args({ routine: mk(1), deload: true })).sessions[0].exercises[0].sets, 2);
   const inactive = { ...mk(1), active: false };
-  assert.equal(E.buildWeek(args({ routine: inactive })).sessions.length, 3);
+  assert.throws(() => E.buildWeek(args({ routine: inactive })), RangeError);
 });
 
 test('moving a day once does not move it every week unless asked', () => {
@@ -73,7 +72,7 @@ test('moving a day once does not move it every week unless asked', () => {
   const moved = E.moveSession(plan, plan.sessions[0].id, addDays(WK, 1)).plan;
   const r0 = R.routineFromPlan(plan);
   assert.equal(R.saveSession(r0, moved, moved.sessions[0].id).sessions[0].weekday, 1);
-  assert.equal(R.keepDays(r0, [], plan, moved).routine.sessions[0].weekday, 2);
+  assert.equal(R.keepDays(r0, plan, moved).sessions[0].weekday, 2);
 });
 
 test('applyDay updates a planned week and respects deload', () => {
@@ -155,40 +154,34 @@ test('short on time: session shrinks to fit and keeps something to do', () => {
 });
 
 test('short on time keeps the big lifts and any priority muscle', () => {
-  const s = E.buildWeek(args()).sessions[0];
+  const s = E.buildWeek(args({ routine: { active: true, sessions: R.fillAll([R.newDay(1, { muscles: MUSCLES, minutes: 90 })], ctx) } })).sessions[0];
   const kept = E.shortenSession(s, 20, st.builder.focus).exercises.map((e) => e.muscle);
   assert.ok(kept.includes('quads') && kept.includes('back') && kept.includes('chest'), kept.join());
   assert.ok(E.shortenSession(s, 20, { ...st.builder.focus, biceps: 'priority' }).exercises.some((e) => e.muscle === 'biceps'));
 });
 
-// ---------- Game ----------
+// ---------- Weekly goal and streak ----------
 
-const wo = (date, o = {}) => ({ id: 'w' + date, date, endedAt: 1, prs: [], cardio: [], ...o,
-  exercises: [{ exId: o.ex || 'bench_bb', sets: Array.from({ length: o.sets || 5 }, () => ({ kg: 50, reps: 8, done: true, warmup: false })) }] });
-const g = (workouts, today, o = {}) => G.gameState({ workouts, metrics: [], goals: [{ from: '2000-01-03', n: 2 }], exMuscle: muscleOf, today, ...o });
+const wo = (date) => ({ id: 'w' + date, date, endedAt: 1, prs: [], cardio: [], exercises: [{ exId: 'bench_bb', sets: Array.from({ length: 5 }, () => ({ kg: 50, reps: 8, done: true, warmup: false })) }] });
+const g = (workouts, today, o = {}) => G.streakState({ workouts, goals: [{ from: '2000-01-03', n: 2 }], exMuscle: muscleOf, today, ...o });
 /** n weeks of two sessions starting at WK0. */
 const WK0 = '2026-09-07';
 const weeks = (list) => list.flatMap((i) => [wo(addDays(WK0, i * 7)), wo(addDays(WK0, i * 7 + 2))]);
 
-test('a new user starts at level 1 with nothing earned', () => {
-  const s = g([], '2026-12-22');
-  assert.deepEqual([s.xp, s.level, s.streak, s.quests.length], [0, 1, 0, 3]);
-});
-
-test('levels need steadily more XP', () => {
-  assert.deepEqual([G.levelFor(0).level, G.levelFor(119).level, G.levelFor(120).level, G.levelFor(360).level], [1, 1, 2, 3]);
+test('a new user has no streak, and a goal of three days', () => {
+  assert.deepEqual(G.streakState({ today: '2026-12-22' }), { streak: 0, best: 0, week: { goal: 3, days: 0, hit: false, away: false, muscles: {} } });
 });
 
 test('streak counts weeks that met the goal; an unfinished current week does not break it', () => {
   assert.equal(g(weeks([0, 1, 2]), addDays(WK0, 21)).streak, 3);
   assert.equal(g(weeks([0, 1, 2]), addDays(WK0, 29)).streak, 0);
+  const again = g(weeks([0, 1, 2, 4]), addDays(WK0, 31));
+  assert.deepEqual([again.streak, again.best], [1, 3]);
 });
 
-test('four good weeks earn a shield that covers one missed week', () => {
-  const four = g(weeks([0, 1, 2, 3]), addDays(WK0, 28));
-  assert.equal(four.shields, 1);
-  const after = g(weeks([0, 1, 2, 3, 5]), addDays(WK0, 38));
-  assert.deepEqual([after.streak, after.shields], [5, 0]);
+test('this week: days, whether the goal is met, and sets by muscle', () => {
+  assert.deepEqual(g(weeks([0, 1]), addDays(WK0, 9)).week, { goal: 2, days: 2, hit: true, away: false, muscles: { chest: 10 } });
+  assert.equal(g(weeks([0, 1]), addDays(WK0, 8)).week.days, 1, 'nothing after today counts');
 });
 
 test('changing the weekly goal leaves past weeks alone', () => {
@@ -196,30 +189,6 @@ test('changing the weekly goal leaves past weeks alone', () => {
   assert.equal(g(weeks([0, 1, 2]), addDays(WK0, 21), { goals }).streak, 3);
   assert.equal(G.goalFor(goals, WK0), 2);
   assert.equal(G.goalFor(goals, addDays(WK0, 21)), 5);
-});
-
-test('XP is capped so marathon sessions are not rewarded', () => {
-  const xp = (sets) => g([wo(WK0, { sets })], WK0).xp;
-  assert.equal(xp(60), xp(40));
-});
-
-test('rewardFor reports XP, badges and level-ups, and never goes negative', () => {
-  const all = weeks([0, 1]);
-  const r = G.rewardFor({ workouts: all, metrics: [], goals: [], exMuscle: muscleOf, today: addDays(WK0, 9) }, all[0].id);
-  assert.ok(r.xp > 0);
-  const first = G.rewardFor({ workouts: [all[0]], metrics: [], goals: [], exMuscle: muscleOf, today: WK0 }, all[0].id);
-  assert.ok(first.badges.some((b) => b.id === 'workouts_1'));
-});
-
-test('quests do not change during the week', () => {
-  const ids = (d) => g(weeks([0, 1, 2]), addDays(WK0, d)).quests.map((q) => q.title);
-  assert.deepEqual(ids(14), ids(20));
-});
-
-test('next badges are the nearest unearned ones', () => {
-  const n = nextMilestones({ workouts: weeks([0, 1, 2, 3]) });
-  assert.equal(n[0].id, 'workouts');
-  assert.deepEqual([n[0].value, n[0].target], [8, 10]);
 });
 
 // ---------- Schema ----------
@@ -258,14 +227,14 @@ test('days are named after their muscles', () => {
 });
 
 test('every ready-made week fills every day, in time, with the right muscles and equipment', () => {
-  for (let n = 1; n <= 7; n++) for (const t of R.templates(n)) for (const min of [30, 45, 60, 90]) for (const prof of ['gym', 'home']) for (const finisher of [false, true]) {
+  for (let n = 1; n <= 7; n++) for (const t of R.templates(n)) for (const min of [30, 45, 60, 90]) for (const prof of ['gym', 'home']) {
     assert.equal(t.days.length, n);
     assert.equal(new Set(t.days.flat()).size, MUSCLES.length, `${n} ${t.id} covers everything`);
-    const { routine } = plan(t.days.map((m, i) => [i + 1, m, min, prof]), { finisher });
+    const { routine } = plan(t.days.map((m, i) => [i + 1, m, min, prof]));
     for (const d of routine.sessions) {
       const tag = `${n} ${t.id} ${min} ${prof} ${d.name}`;
       assert.ok(d.exercises.length, tag);
-      assert.ok(E.estimateSessionSec(d) <= (min - (finisher ? 10 : 0)) * 60, tag);
+      assert.ok(E.estimateSessionSec(d) <= min * 60, tag);
       for (const e of d.exercises) {
         assert.ok(d.muscles.includes(e.muscle), tag);
         assert.ok(E.isAvailable(ex(e.exId), st.profiles.find((p) => p.id === prof)), tag);
@@ -399,16 +368,14 @@ test('muscle status and what last week left out', () => {
   assert.equal(n.sessions[2].exercises[0].muscle, 'triceps');
 });
 
-test('missed cardio can move', () => {
-  const p = { ...three(), sessions: [{ id: 'c1', kind: 'cardio', date: WK, exercises: [], cardio: [{ minutes: 30 }] }] };
-  assert.equal(A.missedCardio({ plan: p, workouts: [], today: addDays(WK, 5) }).days.length, 2);
-  assert.equal(A.missedCardio({ plan: p, workouts: [], today: WK }), null);
-});
-
 test('migrates version 3: the last plan carries over with plain names, exercises untouched', () => {
   const v3 = defaults();
   v3.version = 3;
-  const old = E.buildWeek(args({ days: [1, 2, 4, 5].map((weekday) => ({ weekday, profileId: 'gym', minutes: 60, startTime: '18:00' })) }));
+  // Version 3 weeks had no muscles or day ids, and names like these.
+  const upper = ['chest', 'back', 'shoulders', 'biceps', 'triceps'];
+  const four = plan([[1, upper], [2, LEGS], [4, upper], [5, LEGS]]).routine;
+  const old = E.buildWeek(args({ routine: four }));
+  old.sessions = old.sessions.map(({ muscles, dayId, ...x }, i) => ({ ...x, name: ['Upper A', 'Lower A', 'Upper B', 'Lower B'][i], splitKey: ['upper_a', 'lower_a', 'upper_b', 'lower_b'][i] }));
   v3.plans[WK] = old;
   v3.workouts.push({ id: 'w', date: WK, name: 'Upper A', sessionId: old.sessions[0].id, exercises: [{ exId: 'bench_bb', sets: [] }, { exId: 'row_bb', sets: [] }] }, { id: 'w2', date: WK, name: 'Garage session', exercises: [] });
   const s = migrate(JSON.parse(JSON.stringify(v3)));

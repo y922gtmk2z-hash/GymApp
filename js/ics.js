@@ -82,15 +82,14 @@ export function buildCalendar(events, { alarmMinutes = 30, now = new Date(), nam
 }
 
 /**
- * Events for a week plan. names: {exercise(id) -> name, activity(id) -> name, zone2?: [lo, hi]}
+ * Events for a week plan. names: {exercise(id) -> name, activity(id) -> name}
  */
 export function planEvents(plan, names) {
   return plan.sessions.filter((s) => !s.skipped).map((s) => {
     let description;
     if (s.kind === 'cardio') {
       const c = s.cardio[0];
-      description = `${names.activity(c.activityId)}: ${c.minutes} min, ${c.intensity === 'intervals' ? 'intervals' : 'steady (Zone 2)'}`;
-      if (names.zone2 && c.intensity !== 'intervals') description += `\nHeart rate ${names.zone2[0]}-${names.zone2[1]} bpm`;
+      description = `${names.activity(c.activityId)}: ${c.minutes} min, ${c.intensity === 'intervals' ? 'intervals' : 'steady'}`;
     } else {
       description = s.exercises.map((e) => `${names.exercise(e.exId)}: ${e.sets} x ${e.repMin}-${e.repMax}`).join('\n');
       const fin = (s.cardio || []).filter((c) => c.finisher);

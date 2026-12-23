@@ -60,7 +60,3 @@ export function addIncrement(kg, kind, units) {
 }
 
 /** Body weight to one decimal place (lifting weights use plate rounding instead). */
-export function fmtBodyWeight(kg, units) {
-  if (kg === null || kg === undefined) return '–';
-  return `${(Math.round(fromKg(kg, units) * 10) / 10).toLocaleString('en-GB')} ${units}`;
-}

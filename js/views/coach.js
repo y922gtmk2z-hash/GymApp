@@ -2,7 +2,7 @@
 import { h, sheet, toast } from '../ui.js';
 import * as store from '../store.js';
 import * as C from '../coach.js';
-import { setGoal } from '../game.js';
+import { setGoal } from '../streak.js';
 import * as T from '../trends.js';
 import { applyDeload } from '../engine.js';
 import { fmtWeight } from '../units.js';

@@ -293,22 +293,6 @@ export function moveMissed(plan, id, date) {
   return r.ok ? r.plan : plan;
 }
 
-/** The latest missed cardio session and the days it could move to. */
-export function missedCardio({ plan, workouts, today }) {
-  if (plan.deload) return null;
-  const end = addDays(plan.weekStart, 6);
-  const cardio = plan.sessions.filter((s) => s.kind === 'cardio');
-  const done = (s) => workouts.some((w) => w.sessionId === s.id);
-  const extra = workouts.filter((w) => w.date >= plan.weekStart && w.date <= end && !w.sessionId && (w.cardio || []).length).length;
-  const missed = cardio.filter((s) => s.date < today && !s.skipped && !s.settled && !done(s)).slice(extra);
-  if (!missed.length) return null;
-  const s = missed[missed.length - 1];
-  const busy = new Set(cardio.filter((x) => x !== s && !x.skipped).map((x) => x.date));
-  const days = [];
-  for (let d = today; d <= end; d = addDays(d, 1)) if (!busy.has(d)) days.push(d);
-  return days.length ? { session: s, days } : null;
-}
-
 /** Planned muscles that got no work at all in a week. Empty after a week off, when nothing stands out. */
 export function untrained(plan, workouts, exMuscle) {
   if (!plan) return [];

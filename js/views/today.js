@@ -1,8 +1,8 @@
-// Home: the week, today's session, quick workout, then the weekly goal, level and quests. Trends and badges are in Progress.
-import { h, bar, sheet, segmented, toast } from '../ui.js';
-import { today as todayFn, weekStart, addDays, fmtDate, daysBetween, clone, weekday, WEEKDAY_SHORT, fmtDuration } from '../util.js';
+// Home: the week, today's session, quick workout, then the weekly goal. Trends are in Progress.
+import { h, sheet, segmented, toast } from '../ui.js';
+import { today as todayFn, weekStart, addDays, fmtDate, clone, weekday, WEEKDAY_SHORT, fmtDuration } from '../util.js';
 import { MUSCLES, muscleGroups } from '../data.js';
-import { XP, setGoal } from '../game.js';
+import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { weekSheet, DAY } from './week.js';
@@ -16,8 +16,7 @@ import * as S from '../stats.js';
 import { fmtVolume } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { checkInSheet } from './progress.js';
-import { planFor, weekStrip, sessionLines, profileOf, sessionMinutes, workoutForSession, dayLabel, game, icon, actIcon, bodyFig, sessionLevels, muscleText, exById, actName } from './common.js';
+import { planFor, weekStrip, sessionLines, profileOf, sessionMinutes, workoutForSession, dayLabel, streakOf, icon, actIcon, bodyFig, sessionLevels, muscleText, exById, actName } from './common.js';
 
 /** Extra cards other modules add (summary, banners). Each: (ctx, {today, wk}) => Node|null */
 export const extras = { top: [], bottom: [] };
@@ -41,7 +40,7 @@ export function render(root, ctx) {
     stack.append(welcomeCard(ctx), quickButtons(ctx));
     return;
   }
-  const g = game(st, today);
+  const g = streakOf(st, today);
 
   ctx.setActions(streakPill(g));
   stack.append(weekStrip(st, wk, today, { onDay: () => (plan ? weekSheet(ctx) : ctx.navigate('plan')) }));
@@ -67,7 +66,6 @@ export function render(root, ctx) {
   // One suggestion at a time; the rest are a tap away.
   const banners = [
     ...extras.top.map((f) => f(ctx, { today, wk })),
-    weighInNudge(st, today),
     ...extras.bottom.map((f) => f(ctx, { today, wk })),
   ].filter(Boolean);
   if (banners.length) {
@@ -79,7 +77,7 @@ export function render(root, ctx) {
     }
   }
 
-  stack.append(weekCard(ctx, plan, g, today, wk), levelCard(g));
+  stack.append(weekCard(ctx, plan, g, today));
 }
 
 // ---------- Home cards ----------
@@ -100,8 +98,8 @@ function dayRing(days, goal) {
   return h('div.ring', { class: pct >= 1 ? 'full' : '', html: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}"/>${days ? `<circle class="v" cx="32" cy="32" r="${r}" stroke-dasharray="${pct * c} ${c}" transform="rotate(-90 32 32)"/>` : ''}</svg><div><b>${days}/${goal}</b><span>days</span></div>` });
 }
 
-const streakPill = (g) => h('button.streak', { type: 'button', class: g.streak ? 'on' : '', 'aria-label': `${g.streak} week streak${g.shields ? `, ${g.shields} shield${g.shields > 1 ? 's' : ''}` : ''}. How it works`, onclick: () => rulesSheet(g) },
-  icon('flame'), h('b.num', String(g.streak)), g.shields ? h('span.shields', Array.from({ length: g.shields }, () => icon('shield'))) : null);
+const streakPill = (g) => h('button.streak', { type: 'button', class: g.streak ? 'on' : '', 'aria-label': `${g.streak} week streak. How it works`, onclick: () => rulesSheet(g) },
+  icon('flame'), h('b.num', String(g.streak)));
 
 /** Training days against the weekly goal, and what that does for the streak. */
 function goalRow(ctx, g) {
@@ -121,12 +119,9 @@ function goalSheet(ctx, g) {
 }
 
 function rulesSheet(g) {
-  const row = (label, v) => h('div.row.between', h('span', label), h('strong.num', v));
-  sheet('Streak and XP', h('div.stack',
-    h('p', h('strong', `${g.streak}-week streak. `), g.best > g.streak ? `Your best is ${g.best}. ` : '', 'A week counts when you hit your weekly goal, so rest days never break it.'),
-    h('p', 'Every 4 good weeks earns a shield, up to 2. A shield covers one missed week. Going away or ill? Pause your plan from the Plan page and the week doesn\'t count at all.'),
-    h('div.card.flat', row('Training day', `${XP.trainingDay} XP`), row('Each working set', `${XP.set} XP`), row('Each cardio minute', `${XP.cardioMin} XP`), row('Personal record', `${XP.pr} XP`), row('Planned session done', `${XP.planned} XP`), row('Weekly goal met', `${XP.weekGoal} XP`), row('Other quests', `${XP.quest} XP each`)),
-    h('p.small.muted', `Sets count up to ${XP.setCap} per workout and cardio up to ${XP.cardioCap} minutes a day, so doing far too much earns nothing extra.`)));
+  sheet(`${g.streak}-week streak`, h('div.stack',
+    h('p', 'A week counts when you hit your weekly goal, so rest days never break it.', g.best > g.streak ? ` Your best is ${g.best}.` : ''),
+    h('p', 'Going away or ill? Pause your plan from the Plan page and the week doesn\'t count at all.')));
 }
 
 function quickButtons(ctx) {
@@ -146,21 +141,6 @@ function restCard(ctx, plan, today) {
     switchButton(ctx, plan, today));
 }
 
-/** Level and this week's quests: one card, because quests are how XP is earned. */
-function levelCard(g) {
-  const ic = { days: 'plan', sets: 'check', pr: 'trophy', muscles: 'target', cardio: 'heart', legs: 'walk', checkin: 'progress' };
-  return h('section.card', { 'aria-label': 'Level and quests' },
-    h('div.level',
-      h('span.level-badge.num', { 'aria-hidden': 'true' }, String(g.level)),
-      h('div.grow.stack.tight',
-        h('div.row.between.nowrap', h('h2', `Level ${g.level} · ${g.title}`), h('span.small.muted.num', `${(g.need - g.into).toLocaleString('en-GB')} XP to go`)),
-        h('div.xp-bar', { role: 'progressbar', 'aria-label': 'XP to next level', 'aria-valuemin': '0', 'aria-valuemax': String(g.need), 'aria-valuenow': String(g.into) }, h('i', { style: { width: `${(g.into / g.need) * 100}%` } })))),
-    h('div.quests', g.quests.map((q) => h('div.quest', { class: q.done ? 'done' : '' },
-      h('span.quest-ic', icon(q.done ? 'check' : ic[q.id])),
-      h('div.grow', h('div.row.between.nowrap', h('span', q.title), h('span.xp-tag.num', `+${q.xp} XP`)),
-        q.done ? null : h('div.row.nowrap', bar(q.value, q.target, { cls: '.xp', label: q.title }), h('span.tiny.muted.num', `${q.value}/${q.target}`)))))));
-}
-
 /** The week by muscle: done, to come, or about to be missed. */
 function muscleWeek(st, plan, g, today) {
   const worked = MUSCLES.filter((m) => g.week.muscles[m]);
@@ -177,19 +157,10 @@ function muscleWeek(st, plan, g, today) {
     h('div.stack.tight', all && s.done.length ? h('strong.good', 'Every muscle done') : null, line('ld', 'Done', s.done), line('ls', 'Started', s.started), line('l2', 'To come', s.coming), line('lr', 'Missing', s.risk)));
 }
 
-function weekCard(ctx, plan, g, today, wk) {
+function weekCard(ctx, plan, g, today) {
   const st = ctx.state;
-  const kids = [h('div.card-head', h('h2', 'This week'), h('a.link-btn.small', { href: '#/plan' }, 'See plan')), goalRow(ctx, g), muscleWeek(st, plan, g, today)];
-  if (plan?.cardioTargetMin || st.weightGoal?.active) {
-    const mins = S.cardioMinutes(st.workouts, wk, addDays(wk, 6));
-    const target = plan?.cardioTargetMin || 0;
-    kids.push(h('div.vol-row.wide', h('span', 'Cardio'), bar(mins, Math.max(target, mins, 1), { cls: '.cardio', label: 'Cardio minutes this week' }), h('span.num.small', `${mins}/${target} min`)));
-    const steps = st.metrics.filter((m) => Number.isFinite(m.stepsAvg)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    const stepT = plan?.stepTarget || st.weightGoal?.levels?.steps;
-    if (stepT) kids.push(h('div.vol-row.wide', h('span', 'Steps/day'), bar(steps?.stepsAvg || 0, stepT, { cls: steps && steps.stepsAvg >= stepT ? '.good' : '', label: 'Average daily steps' }),
-      h('span.num.small', `${steps ? Math.round(steps.stepsAvg / 100) / 10 + 'k' : '–'}/${stepT / 1000}k`)));
-  }
-  return h('section.card', { 'aria-label': 'This week' }, kids);
+  return h('section.card', { 'aria-label': 'This week' },
+    h('div.card-head', h('h2', 'This week'), h('a.link-btn.small', { href: '#/plan' }, 'See plan')), goalRow(ctx, g), muscleWeek(st, plan, g, today));
 }
 
 /** Not enough time today: cut the session down, keep the most important work. */
@@ -299,14 +270,4 @@ function welcomeCard(ctx) {
         store.replace(demo);
         toast('Showing example data. Erase it in More > Settings.', { ms: 6000 });
       } }, 'See an example')));
-}
-
-function weighInNudge(st, today) {
-  if (!st.weightGoal?.active) return null;
-  const s = S.metricSeries(st.metrics, 'weightKg');
-  const last = s[s.length - 1];
-  if (last && daysBetween(last.x, today) < 3) return null;
-  return h('div.banner.info', h('strong', 'Time for a weigh-in'),
-    h('span.small', last ? `Last weigh-in ${fmtDate(last.x)}. The trend needs 3 or more a week.` : 'Log your weight to start the trend.'),
-    h('div.row', h('button.btn.small.primary', { type: 'button', onclick: () => checkInSheet() }, 'Check in')));
 }

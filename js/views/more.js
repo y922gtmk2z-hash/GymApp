@@ -85,7 +85,6 @@ const SECTIONS = [
   { id: 'profiles', group: 'Training', label: 'Equipment', title: 'Equipment profiles', icon: 'bolt', tone: 'xp', hint: (st) => st.profiles.map((p) => p.name).join(', ') },
   { id: 'settings', group: 'App', label: 'Settings', icon: 'gear', tone: 'muted', hint: (st) => `${st.settings.units}, ${st.settings.theme} theme, rest times, plates` },
   { id: 'backup', group: 'App', label: 'Backup', icon: 'cloud', tone: 'cardio', hint: (st) => backupHint(st), warn: (st) => backupDue(st) },
-  { id: 'people', group: 'App', label: 'People', icon: 'people', tone: 'streak', hint: () => 'Share this device, with separate data' },
 ];
 
 const backupAge = (st) => (st.lastExportAt ? daysBetween(isoDate(new Date(st.lastExportAt)), today()) : null);
@@ -103,7 +102,7 @@ export function render(root, ctx) {
   const section = SECTIONS.find((s) => s.id === sub);
   if (!section) return renderMenu(root, ctx);
   ctx.setTitle(section.title || section.label, { back: '#/more' });
-  ({ people: renderPeople, workouts: renderWorkouts, library: renderLibrary, profiles: renderProfiles, settings: renderSettings, backup: renderBackup })[section.id](root, ctx);
+  ({ workouts: renderWorkouts, library: renderLibrary, profiles: renderProfiles, settings: renderSettings, backup: renderBackup })[section.id](root, ctx);
 }
 
 function renderMenu(root, ctx) {
@@ -129,11 +128,7 @@ function renderSettings(root, ctx) {
     onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { today: today(), type })); }); } });
   root.append(h('div.stack.roomy',
     group('You',
-      field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) })),
-      h('div.grid2',
-        field('Height (cm)', numInput({ value: ctx.state.user.heightCm ?? '', label: 'Height in centimetres', onInput: (v) => quiet((st) => { st.user.heightCm = parseNum(v); }) }), 'Checks weight targets'),
-        field('Birth year', numInput({ value: ctx.state.user.birthYear ?? '', decimal: false, label: 'Birth year',
-          onInput: (v) => quiet((st) => { const n = parseNum(v); st.user.birthYear = n && n > 1900 ? Math.round(n) : null; }) }), 'For heart-rate zones'))),
+      field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) }))),
     group('Display',
       h('div.field', h('span.lab', 'Theme'),
         segmented({ label: 'Theme', value: s.theme, options: [{ value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }],
@@ -160,9 +155,7 @@ function renderSettings(root, ctx) {
       })))),
     group('Plan',
       field('Calendar alert (minutes before)', numInput({ value: s.alarmMinutes, decimal: false, label: 'Calendar alert, minutes before',
-        onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.alarmMinutes = Math.round(n); }); } })),
-      field('Daily step cap', numInput({ value: s.stepCap, decimal: false, label: 'Daily step cap',
-        onInput: (v) => { const n = parseNum(v); if (n && n >= 2000) quiet((st) => { st.settings.stepCap = Math.round(n); if (st.weightGoal) st.weightGoal.stepCap = Math.round(n); }); } }), 'Weight-loss step targets never go above this.')),
+        onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.alarmMinutes = Math.round(n); }); } }))),
     group('Data on this device',
       h('p.small.muted', 'Example data is 12 weeks of training and check-ins. Both options replace your data, so export a backup first.'),
       h('div.row.nowrap.even',
@@ -254,7 +247,6 @@ function profileInUse(st, id) {
   const t = today();
   if (st.builder.days.some((d) => d.profileId === id)) return true;
   if (st.routine?.sessions.some((d) => d.profileId === id)) return true;
-  if (st.weightGoal?.cardioDays?.some((d) => d.profileId === id)) return true;
   return Object.values(st.plans).some((p) => p.sessions.some((s) => s.profileId === id && s.date >= t));
 }
 
@@ -427,37 +419,4 @@ function repeatWorkout(ctx, w) {
   const st = store.get();
   const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
   ctx.startWorkout(null, { quick: { kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
-}
-
-
-// ---------- People ----------
-
-function renderPeople(root, ctx) {
-  const body = h('div.stack', h('p.muted', 'Loading…'));
-  root.append(body);
-  store.people().then(({ current, users }) => {
-    const st = store.get();
-    body.replaceChildren(
-      h('p.small.muted', 'Each person has their own plans, workouts, check-ins and settings. Backups are per person.'),
-      h('div.card', users.map((u) => h('div.exercise-item',
-        h('div.grow', h('div.ex-name', u.name || 'Unnamed', u.id === current ? h('span.badge.good', { style: { marginLeft: '6px' } }, 'You') : null)),
-        u.id !== current ? h('button.btn.small', { type: 'button', onclick: async () => {
-          if (st.activeWorkout) { toast('Finish or discard the workout in progress first'); return; }
-          await store.switchUser(u.id); toast(`Switched to ${u.name || 'Unnamed'}`); ctx.navigate('today');
-        } }, 'Switch') : null,
-        u.id !== current ? h('button.btn.small.danger', { type: 'button', 'aria-label': `Delete ${u.name}`, onclick: async () => {
-          if (!(await confirmSheet(`Delete ${u.name || 'this person'}?`, 'All of their data on this device is deleted. This can\'t be undone.', { ok: 'Delete', danger: true }))) return;
-          await store.deletePerson(u.id); ctx.rerender();
-        } }, 'Delete') : null))),
-      h('button.btn.block', { type: 'button', onclick: () => {
-        if (st.activeWorkout) { toast('Finish or discard the workout in progress first'); return; }
-        let name = '';
-        sheet('Add a person', (close) => h('div.stack',
-          field('Name', h('input', { type: 'text', 'data-autofocus': 'true', autocomplete: 'off', oninput: (e) => { name = e.target.value; } })),
-          h('button.btn.primary', { type: 'button', onclick: async () => {
-            if (!name.trim()) { toast('Enter a name'); return; }
-            close(); await store.addPerson(name.trim()); toast(`Welcome, ${name.trim()}`); ctx.navigate('today');
-          } }, 'Add and switch')));
-      } }, icon('plus'), 'Add a person'));
-  });
 }

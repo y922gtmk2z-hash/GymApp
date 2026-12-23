@@ -82,7 +82,7 @@ test('the plan gets the lift first, twice a week and in heavier sets, inside the
 test('test week turns the first session into singles that build to the goal', () => {
   const s = withSampleData(defaults(), today);
   const g = goal({ from: addDays(today, -70), by: addDays(wk, 6) });
-  const plan = buildWeek({ weekStart: wk, goal: 'general', focus: s.builder.focus, routine: s.routine, profiles: s.profiles, library: LIBRARY, settings: s.settings });
+  const plan = buildWeek({ weekStart: wk, goal: 'general', focus: s.builder.focus, routine: s.routine, library: LIBRARY });
   const has = plan.sessions.find((x) => x.exercises?.some((e) => e.exId === benchId)) || plan.sessions.find((x) => x.exercises?.some((e) => e.muscle === 'chest'));
   const p = G.applyGoals(plan, [g], { library: LIBRARY });
   const it = p.sessions.find((x) => x.id === has.id).exercises[0];

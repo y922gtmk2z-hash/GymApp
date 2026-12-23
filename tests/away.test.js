@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Aw from '../js/away.js';
 import * as E from '../js/engine.js';
-import { gameState } from '../js/game.js';
+import { streakState } from '../js/streak.js';
 import { backupState } from '../js/stats.js';
 import { muscleStatus, propose } from '../js/adapt.js';
 import { withSampleData } from '../js/sample.js';
@@ -81,10 +81,10 @@ test('sessions on days away are set aside, then come back', () => {
   assert.deepEqual(strip(Aw.applyAway(off, [])), strip(plan));
 });
 
-test('a week away keeps the streak without using a shield', () => {
+test('a week away keeps the streak', () => {
   const day = (i, d) => ({ id: `${i}-${d}`, date: addDays('2026-01-05', 7 * i + d), endedAt: 1, exercises: [], cardio: [{ minutes: 20 }] });
   const ws = [0, 1, 3].flatMap((i) => [day(i, 0), day(i, 2)]);
-  const g = (away) => gameState({ workouts: ws, goals: [{ from: '2000-01-03', n: 2 }], away, today: '2026-01-30' });
+  const g = (away) => streakState({ workouts: ws, goals: [{ from: '2000-01-03', n: 2 }], away, today: '2026-01-30' });
   assert.equal(g([]).streak, 1);
   assert.equal(g([{ from: '2026-01-19', to: '2026-01-25' }]).streak, 3);
   assert.equal(g([{ from: '2026-01-19', to: '2026-01-20' }]).streak, 1, 'two days off is not a week away');

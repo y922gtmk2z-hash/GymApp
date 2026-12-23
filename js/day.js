@@ -1,16 +1,7 @@
 // Adjusting to the day: a lighter session when you feel rough, a new weight when a set surprises, and why each number is what it is. Pure.
 import { addIncrement, loadKind, roundDownToIncrement } from './units.js';
 import { isWorking } from './stats.js';
-import { addDays, clone } from './util.js';
-
-export const FEELS = [{ id: 'rough', label: 'Rough' }, { id: 'ok', label: 'OK' }, { id: 'great', label: 'Great' }];
-const SHORT_SLEEP = 6;
-
-/** Hours slept, if it was logged since yesterday and was short. */
-export function shortSleep(metrics, today) {
-  const m = metrics.filter((x) => x.date >= addDays(today, -1) && x.date <= today && Number.isFinite(x.sleepHrs)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  return m && m.sleepHrs < SHORT_SLEEP ? m.sleepHrs : null;
-}
+import { clone } from './util.js';
 
 /** A rough day: about 10% less weight and one set fewer. Sets already done, and test days, stay as they are. */
 export function ease(entries, exOf, units) {

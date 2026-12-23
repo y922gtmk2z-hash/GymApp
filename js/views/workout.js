@@ -13,10 +13,9 @@ import * as D from '../day.js';
 import { goalTitle } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLE_LABEL, STRENGTH_EQUIPMENT } from '../data.js';
-import { rewardFor } from '../game.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment } from '../units.js';
-import { today as todayFn, addDays, uid, fmtDuration, fmtDate, parseNum, clone, weekStart } from '../util.js';
-import { activities, exName, actName, exById, profileOf, zone2For, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, gameInput, dragGrip } from './common.js';
+import { today as todayFn, addDays, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
+import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip } from './common.js';
 import { exercisePicker, swapPicker } from './edit.js';
 import { doExport } from './more.js';
 
@@ -129,7 +128,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
 }
 
 function newCardio(c = {}) {
-  return { activityId: c.activityId || 'walk', minutes: c.minutes ?? 20, distanceKm: null, avgHr: null, intensity: c.intensity || 'steady',
+  return { activityId: c.activityId || 'walk', minutes: c.minutes ?? 20, intensity: c.intensity || 'steady',
     finisher: !!c.finisher, done: false, timerStart: null, interval: c.intensity === 'intervals' ? { work: 30, rest: 30, rounds: 10, startedAt: null } : null };
 }
 
@@ -299,26 +298,20 @@ function render() {
 
 // ---------- How today feels ----------
 
-/** Before the first set: one tap for how you feel. Rough makes the session lighter, and can be undone until you start. */
+/** Before the first set: one tap makes a rough day's session lighter. It can be undone until you start. */
 function feelCard(st, w) {
-  if (w.editingId || w.deload || w.feelAsked || w.exercises.some((e) => e.sets.some((s) => s.done)) || !w.exercises.some((e) => e.suggestion)) return null;
+  if (w.editingId || w.deload || w.exercises.some((e) => e.sets.some((s) => s.done)) || !w.exercises.some((e) => e.suggestion)) return null;
   if (w.feel === 'rough') {
     return h('div.banner.info.feel', { role: 'status' }, h('strong', 'Lighter today'), h('span.small', 'About 10% less weight and one set fewer each. It won\'t slow your progress next time.'),
       h('div.row', h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises = a.before; delete a.before; delete a.feel; }, { rerender: true }) }, 'Undo')));
   }
   if (w.feel) return null;
-  const slept = D.shortSleep(st.metrics, w.date);
-  return h('section.card.feel', { 'aria-label': 'How do you feel today?' },
-    h('h3', 'How do you feel today?'), slept ? h('p.small.muted', `You logged ${slept} hours' sleep. If you feel it, tap Rough for a lighter session.`) : null,
-    h('div.chip-grid', D.FEELS.map((f) => h('button.chip', { type: 'button', onclick: () => {
-      commitAW((a, s) => {
-        a.feel = f.id;
-        if (f.id !== 'rough') return;
-        a.before = clone(a.exercises);
-        a.exercises = D.ease(a.exercises, (id) => exById(s, id), s.settings.units);
-      }, { rerender: true });
-      if (f.id === 'great') toast('Good. If a set feels easy, you\'ll be offered more weight.');
-    } }, f.label))));
+  return h('div.row.between.nowrap.feel', h('span.small.muted', 'Feeling rough today?'),
+    h('button.btn.small', { type: 'button', onclick: () => commitAW((a, s) => {
+      a.feel = 'rough';
+      a.before = clone(a.exercises);
+      a.exercises = D.ease(a.exercises, (id) => exById(s, id), s.settings.units);
+    }, { rerender: true }) }, 'Make it lighter'));
 }
 
 /** A set went far better or worse than planned: offer a new weight for the ones left. */
@@ -405,7 +398,7 @@ function dockBody(st, w, next) {
         } }, icon('check'), 'Cardio done'));
     }
     if (!w.exercises.length && !w.cardio.length) return h('div.dock-main', h('button.done-btn', { type: 'button', onclick: addExerciseSheet }, icon('plus'), 'Add an exercise'));
-    return h('div.dock-main', h('div.dock-head', icon('trophy', '.xl'), h('div.grow', h('div.ex-name', 'All sets done'), h('div.small.muted', 'Great work. Save it to collect your XP.'))),
+    return h('div.dock-main', h('div.dock-head', icon('trophy', '.xl'), h('div.grow', h('div.ex-name', 'All sets done'), h('div.small.muted', 'Great work.'))),
       h('button.done-btn', { type: 'button', onclick: finish }, 'Finish workout'));
   }
   const [i, j] = next;
@@ -855,7 +848,6 @@ function addExerciseSheet() {
 }
 
 function cardioCard(st, c, i) {
-  const z2 = zone2For(st, todayFn());
   const running = !!c.timerStart;
   const iv = c.intensity === 'intervals' ? (c.interval || { work: 30, rest: 30, rounds: 10, startedAt: null }) : null;
   const ivField = (key, label) => field(label, numInput({ value: iv[key], decimal: false, label, onInput: (v) => commitAW((a) => {
@@ -867,7 +859,7 @@ function cardioCard(st, c, i) {
     h('select', { 'aria-label': 'Activity', onchange: (ev) => commitAW((a) => { a.cardio[i].activityId = ev.target.value; }, { rerender: true }) },
       activities(st).map((a) => h('option', { value: a.id, selected: a.id === c.activityId }, a.name))),
     segmented({ small: true, label: 'Intensity', value: c.intensity, options: [{ value: 'steady', label: 'Steady' }, { value: 'intervals', label: 'Intervals' }], onChange: (v) => commitAW((a) => { a.cardio[i].intensity = v; }, { rerender: true }) }),
-    c.intensity === 'steady' ? h('div.tiny.muted', z2 ? `Zone 2: ${z2[0]}–${z2[1]} bpm` : 'Conversational pace (RPE 3–4)') : null,
+    c.intensity === 'steady' ? h('div.tiny.muted', 'Easy enough to hold a conversation') : null,
     iv ? h('div.card.flat',
       iv.startedAt ? h('div.center', h('div.big-num', { 'data-interval': String(i) }, ''), h('div.small.muted', { 'data-interval-sub': String(i) }, ''))
         : h('div.grid3', ivField('work', 'Work (s)'), ivField('rest', 'Rest (s)'), ivField('rounds', 'Rounds')),
@@ -880,10 +872,7 @@ function cardioCard(st, c, i) {
           x.interval.startedAt = null;
         } else x.interval.startedAt = Date.now();
       }, { rerender: true }) }, iv.startedAt ? 'Stop interval timer' : `Start interval timer (${Math.round((iv.rounds * iv.work + (iv.rounds - 1) * iv.rest) / 60)} min)`)) : null,
-    h('div.grid3',
-      field('Minutes', numInput({ value: c.minutes ?? '', decimal: false, label: 'Minutes', onInput: (v) => commitAW((a) => { a.cardio[i].minutes = parseNum(v); }) })),
-      field('Distance km', numInput({ value: c.distanceKm ?? '', label: 'Distance in kilometres', onInput: (v) => commitAW((a) => { a.cardio[i].distanceKm = parseNum(v); }) })),
-      field('Avg HR', numInput({ value: c.avgHr ?? '', decimal: false, label: 'Average heart rate', onInput: (v) => commitAW((a) => { a.cardio[i].avgHr = parseNum(v); }) }))),
+    field('Minutes', numInput({ value: c.minutes ?? '', decimal: false, label: 'Minutes', onInput: (v) => commitAW((a) => { a.cardio[i].minutes = parseNum(v); }) })),
     h('div.row.between',
       !iv ? h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => {
         const x = a.cardio[i];
@@ -1050,21 +1039,9 @@ function prText(p, u) {
   return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${p.reps} reps at ${fmtWeight(p.kg, u)}`}`;
 }
 
-const BADGE_ICON = { consistency: 'medal', strength: 'trophy', cardio: 'heart', body: 'target' };
-
-/** Points earned by a workout, as something worth looking at. */
-function rewardCard(r) {
-  const fill = h('i', { style: { width: r.levelUp ? '0%' : `${(r.before.into / r.before.need) * 100}%` } });
-  requestAnimationFrame(() => setTimeout(() => { fill.style.width = `${(r.after.into / r.after.need) * 100}%`; }, 250));
-  const wk = r.after.week;
-  return h('div.reward',
-    r.levelUp ? h('div.confetti', { 'aria-hidden': 'true' }, Array.from({ length: 18 }, (_, i) => h('i', { style: { left: `${(i * 37) % 100}%`, animationDelay: `${(i % 6) * 90}ms`, background: ['var(--accent)', 'var(--xp)', 'var(--good)', 'var(--streak)'][i % 4] } }))) : null,
-    h('div.reward-xp', `+${r.xp} XP`),
-    h('div.small', r.levelUp ? h('strong', `Level up! You're level ${r.after.level}: ${r.after.title}`) : `Level ${r.after.level} ${r.after.title} · ${r.after.need - r.after.into} XP to go`),
-    h('div.xp-bar', fill),
-    wk ? h('div.small.muted', wk.hit ? `Weekly goal met: ${wk.days} of ${wk.goal} days. ${r.after.streak}-week streak.` : `${wk.days} of ${wk.goal} days this week. ${wk.goal - wk.days} to go.`) : null,
-    [...r.quests.map((q) => ['target', `Quest done: ${q.title}`]), ...r.badges.map((b) => [BADGE_ICON[b.kind] || 'medal', `New badge: ${b.title}`])]
-      .map(([ic, t]) => h('div.reward-line', icon(ic), t)));
+/** The week so far, after a workout. */
+function weekLine({ streak, week: w }) {
+  return w.hit ? `Weekly goal met: ${w.days} of ${w.goal} days.${streak > 1 ? ` ${streak} weeks in a row.` : ''}` : `${w.days} of ${w.goal} days this week.`;
 }
 
 function summarySheet(w) {
@@ -1075,7 +1052,7 @@ function summarySheet(w) {
   const best = bestPRsByLift(w.prs);
   const since = st.lastExportAt ? st.workouts.filter((x) => (x.endedAt || 0) > new Date(st.lastExportAt).getTime()).length : st.workouts.length;
   sheet('Workout saved', (close) => h('div.stack',
-    rewardCard(rewardFor(gameInput(st, todayFn()), w.id)),
+    h('p.muted', weekLine(streakOf(st, todayFn()))),
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,
@@ -1092,31 +1069,22 @@ function summarySheet(w) {
 
 export function quickCardio() {
   const st = store.get();
-  const d = { date: todayFn(), activityId: 'walk', minutes: 30, distanceKm: null, avgHr: null, intensity: 'steady' };
-  sheet('Log cardio', (close) => {
-    const planned = () => Object.values(store.get().plans).flatMap((p) => p.sessions)
-      .find((s) => s.kind === 'cardio' && s.date === d.date && !s.skipped && !store.get().workouts.some((w) => w.sessionId === s.id));
-    return h('div.stack',
-      h('p.small.muted', 'For cardio you tracked elsewhere, for example on your Apple Watch.'),
-      field('Date', h('input', { type: 'date', value: d.date, max: todayFn(), onchange: (e) => { d.date = e.target.value; } })),
-      field('Activity', h('select', { onchange: (e) => { d.activityId = e.target.value; } }, activities(st).map((a) => h('option', { value: a.id }, a.name)))),
-      segmented({ label: 'Intensity', value: 'steady', options: [{ value: 'steady', label: 'Steady' }, { value: 'intervals', label: 'Intervals' }], onChange: (v) => { d.intensity = v; } }),
-      h('div.grid3',
-        field('Minutes', numInput({ value: d.minutes, decimal: false, label: 'Minutes', onInput: (v) => { d.minutes = parseNum(v); } })),
-        field('Distance km', numInput({ value: '', label: 'Distance in kilometres', onInput: (v) => { d.distanceKm = parseNum(v); } })),
-        field('Avg HR', numInput({ value: '', decimal: false, label: 'Average heart rate', onInput: (v) => { d.avgHr = parseNum(v); } }))),
-      h('button.btn.primary.big', { type: 'button', onclick: () => {
-        if (!(d.minutes > 0)) { toast('Enter the minutes'); return; }
-        const sess = planned();
-        const w = { id: uid(), date: d.date, startedAt: null, endedAt: Date.now(), durationSec: d.minutes * 60, sessionId: sess?.id || null,
-          name: sess?.name || actName(st, d.activityId), note: '', exercises: [], prs: [],
-          cardio: [{ activityId: d.activityId, minutes: d.minutes, distanceKm: d.distanceKm, avgHr: d.avgHr, intensity: d.intensity, finisher: false }] };
-        store.commit((s) => { s.workouts.push(w); }, { flush: true, finished: w.id });
-        close();
-        const r = rewardFor(gameInput(store.get(), todayFn()), w.id);
-        toast([`+${r.xp} XP.`, sess ? `Counted as ${sess.name}.` : 'Cardio logged.', r.levelUp ? `Level ${r.after.level}!` : '', ...r.badges.map((b) => `Badge: ${b.title}.`)].filter(Boolean).join(' '), { ms: 5000 });
-      } }, 'Save'));
-  });
+  const d = { date: todayFn(), activityId: 'walk', minutes: 30, intensity: 'steady' };
+  sheet('Log cardio', (close) => h('div.stack',
+    h('p.small.muted', 'For cardio you tracked elsewhere, for example on your Apple Watch.'),
+    field('Date', h('input', { type: 'date', value: d.date, max: todayFn(), onchange: (e) => { d.date = e.target.value; } })),
+    field('Activity', h('select', { onchange: (e) => { d.activityId = e.target.value; } }, activities(st).map((a) => h('option', { value: a.id }, a.name)))),
+    segmented({ label: 'Intensity', value: 'steady', options: [{ value: 'steady', label: 'Steady' }, { value: 'intervals', label: 'Intervals' }], onChange: (v) => { d.intensity = v; } }),
+    field('Minutes', numInput({ value: d.minutes, decimal: false, label: 'Minutes', onInput: (v) => { d.minutes = parseNum(v); } })),
+    h('button.btn.primary.big', { type: 'button', onclick: () => {
+      if (!(d.minutes > 0)) { toast('Enter the minutes'); return; }
+      const w = { id: uid(), date: d.date, startedAt: null, endedAt: Date.now(), durationSec: d.minutes * 60, sessionId: null,
+        name: actName(st, d.activityId), note: '', exercises: [], prs: [],
+        cardio: [{ activityId: d.activityId, minutes: d.minutes, intensity: d.intensity, finisher: false }] };
+      store.commit((s) => { s.workouts.push(w); }, { flush: true, finished: w.id });
+      close();
+      toast('Cardio logged');
+    } }, 'Save')));
 }
 
 /** Resume a workout left open (e.g. after iOS closed the app). */

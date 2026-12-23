@@ -79,18 +79,9 @@ export function moveDay(routine, id, wd) {
 /** Sessions that are on a different day than before. */
 export const movedSessions = (before, after) => after.sessions.filter((s) => before.sessions.some((b) => b.id === s.id && b.date !== s.date));
 
-/** Make a week's moves permanent: {routine, cardioDays}. */
-export function keepDays(routine, cardioDays, before, after) {
-  let r = routine;
-  const cd = clone(cardioDays || []);
-  const cardio = [];
-  for (const s of movedSessions(before, after)) {
-    if (s.kind === 'lift') { r = moveDay(r, dayIdOf(s), weekday(s.date)); continue; }
-    const c = cd.find((x) => x.weekday === weekday(before.sessions.find((b) => b.id === s.id).date));
-    if (c) cardio.push([c, weekday(s.date)]);
-  }
-  for (const [c, wd] of cardio) c.weekday = wd;
-  return { routine: r, cardioDays: cd.filter((c, i) => cd.findIndex((x) => x.weekday === c.weekday) === i).sort((a, b) => a.weekday - b.weekday) };
+/** Make a week's moves permanent. */
+export function keepDays(routine, before, after) {
+  return movedSessions(before, after).filter((s) => s.kind === 'lift').reduce((r, s) => moveDay(r, dayIdOf(s), weekday(s.date)), routine);
 }
 
 /** Problems that stop a routine being used. */
@@ -113,15 +104,14 @@ export const dayCap = (appearances) => (appearances <= 1 ? 12 : Math.max(3, Math
 
 /**
  * Exercises for one day from its muscles, time and place.
- * others: the plan's other days. ctx: {goal, focus, supersets, finisher, library, profiles, settings, prefs}
- * finisher: leave room for a cardio finisher.
+ * others: the plan's other days. ctx: {goal, focus, supersets, library, profiles, settings, prefs}
  */
 export function fillDay(day, others, ctx) {
   const profile = ctx.profiles.find((p) => p.id === day.profileId) || ctx.profiles[0];
   const load = {};
   for (const d of others) for (const e of d.exercises) load[e.muscle] = (load[e.muscle] || 0) + e.sets;
   const { exercises, warnings } = fillSession({
-    ...ctx, minutes: day.minutes - (ctx.finisher ? Math.max(10, Math.min(15, Math.round(day.minutes * 0.2))) : 0), muscles: day.muscles, equipment: profile.equipment, shuffle: day.shuffle || 0,
+    ...ctx, minutes: day.minutes, muscles: day.muscles, equipment: profile.equipment, shuffle: day.shuffle || 0,
     load, avoid: others.flatMap((d) => d.exercises.map((e) => e.exId)), slots: maxExercises(day.minutes, ctx.supersets), maxSets: 4,
     capOf: (m) => dayCap(1 + others.filter((d) => d.muscles.includes(m)).length),
   });

@@ -9,15 +9,6 @@ const exOf = (id) => LIBRARY.find((e) => e.id === id);
 const set = (kg, reps, o = {}) => ({ kg, reps, done: false, warmup: false, ...o });
 const entry = (o = {}) => ({ exId: ex.id, repMin: 6, repMax: 10, restSec: 30, suggestion: { kg: 100, reps: [8, 8, 8, 8], reason: 'reps' }, sets: [set(50, 5, { warmup: true }), set(100, 8), set(100, 8), set(100, 8), set(100, 8)], ...o });
 
-test('short sleep counts only when it was just logged', () => {
-  const m = (date, sleepHrs) => [{ date, sleepHrs }];
-  assert.equal(D.shortSleep(m('2026-03-11', 5.2), '2026-03-11'), 5.2);
-  assert.equal(D.shortSleep(m('2026-03-10', 5.2), '2026-03-11'), 5.2);
-  assert.equal(D.shortSleep(m('2026-03-08', 5.2), '2026-03-11'), null);
-  assert.equal(D.shortSleep(m('2026-03-11', 7.5), '2026-03-11'), null);
-  assert.equal(D.shortSleep([], '2026-03-11'), null);
-});
-
 test('a rough day takes 10% and one set off, once', () => {
   const src = entry();
   const [e] = D.ease([src], exOf, 'kg');

@@ -3,7 +3,7 @@ import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 6;
+export const VERSION = 7;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -17,7 +17,7 @@ export function defaultFocus() {
 export function defaults() {
   return {
     version: VERSION,
-    user: { id: uid(), name: '', heightCm: null, birthYear: null },
+    user: { id: uid(), name: '' },
     settings: {
       units: 'kg',
       theme: 'dark',
@@ -25,7 +25,6 @@ export function defaults() {
       restOverrides: {},
       alarmMinutes: 30,
       weekStartsOn: 1,
-      stepCap: 10000,
       logEffort: false,
       autoWarmups: true,
       barKg: 20,
@@ -38,9 +37,8 @@ export function defaults() {
     exerciseNotes: {},
     routine: null, // the user's own weekly plan, see routine.js
     quick: { minutes: 30, muscles: ['chest', 'back', 'quads'], equipment: null, goal: 'general', supersets: false },
-    game: { goals: [], custom: false }, // weekly training-day goals, see game.js
+    game: { goals: [], custom: false }, // weekly training-day goals, see streak.js
     block: null,
-    milestonesSeen: [],
     onboarded: false,
     builder: {
       supersets: false,
@@ -59,7 +57,6 @@ export function defaults() {
     timer: null,
     metrics: [],
     targets: {},
-    weightGoal: null,
     dismissed: {},
     away: [],
     resting: [],
@@ -96,7 +93,6 @@ MIGRATIONS[1] = (s) => {
   out.exercisePrefs = s.exercisePrefs || { exclude: [], favourite: [] };
   out.exerciseNotes = s.exerciseNotes || {};
   out.block = s.block ?? null;
-  out.milestonesSeen = s.milestonesSeen || [];
   out.onboarded = s.onboarded ?? (Object.keys(s.plans || {}).length > 0 || (s.workouts || []).length > 0);
   out.profiles = (s.profiles || []).map((p) => ({ weights: { dumbbellMaxKg: null, kettlebellMaxKg: null }, ...p }));
   return out;
@@ -158,6 +154,17 @@ MIGRATIONS[4] = (s) => {
 MIGRATIONS[5] = (s) => {
   const where = new Map(Object.values(s.plans || {}).flatMap((p) => (p.sessions || []).map((x) => [x.id, x.profileId || null])));
   return { ...s, version: 6, workouts: (s.workouts || []).map((w) => ('place' in w ? w : { ...w, place: where.get(w.sessionId) ?? null })) };
+};
+
+// Version 7: the weight-loss programme is gone. Cardio it had planned and nobody did goes with it, so nothing is
+// left to miss. The target becomes a line on the weight chart. What was logged, and the old settings, stay as they are.
+MIGRATIONS[6] = (s) => {
+  const done = new Set([...(s.workouts || []).map((w) => w.sessionId), s.activeWorkout?.sessionId].filter(Boolean));
+  const tidy = ({ cardioTargetMin, stepTarget, warnings, deficits, ...p }) => ({ ...p,
+    sessions: (p.sessions || []).filter((x) => x.kind !== 'cardio' || done.has(x.id)).map((x) => (x.kind === 'cardio' || done.has(x.id) || !x.cardio?.length ? x : { ...x, cardio: [] })) });
+  const target = s.weightGoal?.active ? s.weightGoal.targetKg : null;
+  return { ...s, version: 7, plans: Object.fromEntries(Object.entries(s.plans || {}).map(([k, p]) => [k, tidy(p)])),
+    targets: { ...(target ? { 'metric:weightKg': target } : {}), ...(s.targets || {}) } };
 };
 
 export function migrate(input) {
@@ -238,7 +245,6 @@ export function validate(s) {
   if (!isObj(s.game) || !Array.isArray(s.game.goals)) err('game must be an object with goals');
   if (s.block !== null && !isObj(s.block)) err('block must be an object or null');
   if (s.settings && !Array.isArray(s.settings.plates)) err('settings.plates must be a list');
-  if (s.weightGoal !== null && s.weightGoal !== undefined && !isObj(s.weightGoal)) err('weightGoal must be an object or null');
   return errors;
 }
 

@@ -63,13 +63,13 @@ test('sample data is a valid state', async () => {
   const { withSampleData } = await import('../js/sample.js');
   const s = withSampleData(defaults(), '2026-11-19');
   assert.deepEqual(validate(s), []);
-  assert.ok(s.workouts.length > 30 && s.metrics.length > 30 && s.weightGoal.active);
+  assert.ok(s.workouts.length > 30 && s.metrics.length > 30);
 });
 
 test('migrates a version 1 document to version 2', () => {
   const v1 = defaults();
   v1.version = 1;
-  for (const k of ['exercisePrefs', 'exerciseNotes', 'block', 'milestonesSeen', 'onboarded']) delete v1[k];
+  for (const k of ['exercisePrefs', 'exerciseNotes', 'block', 'onboarded']) delete v1[k];
   delete v1.settings.plates; delete v1.settings.logEffort;
   v1.profiles = v1.profiles.map(({ weights, ...p }) => p);
   v1.workouts.push({ id: 'w', date: '2026-11-01', exercises: [] });
@@ -80,4 +80,28 @@ test('migrates a version 1 document to version 2', () => {
   assert.equal(s.onboarded, true, 'existing users skip first-run setup');
   assert.ok(s.profiles.every((p) => p.weights));
   assert.deepEqual(validate(s), []);
+});
+
+test('version 7 drops planned cardio nobody did, keeps what was logged, and turns the weight goal into a target', () => {
+  const v6 = defaults();
+  v6.version = 6;
+  v6.user.heightCm = 180;
+  v6.weightGoal = { active: true, targetKg: 78, startKg: 85 };
+  v6.metrics = [{ id: 'm', date: '2026-11-16', weightKg: 85, sleepHrs: 7, hrvMs: 50 }];
+  const fin = [{ activityId: 'walk', minutes: 10, finisher: true }];
+  const s = (id, kind, cardio = fin) => ({ id, kind, date: '2026-11-16', exercises: [], cardio });
+  v6.plans = { '2026-11-16': { weekStart: '2026-11-16', cardioTargetMin: 60, stepTarget: 7000, warnings: ['Cardio is short'], sessions: [s('done', 'lift'), s('todo', 'lift'), s('now', 'lift'), s('c-done', 'cardio'), s('c-todo', 'cardio')] } };
+  v6.workouts = ['done', 'c-done'].map((id) => ({ id: 'w' + id, date: '2026-11-16', sessionId: id, exercises: [], cardio: [{ activityId: 'run', minutes: 20, distanceKm: 4, avgHr: 140 }] }));
+  v6.activeWorkout = { sessionId: 'now' };
+  const before = JSON.stringify(v6);
+  const out = migrate(v6);
+  assert.deepEqual(validate(out), []);
+  const p = out.plans['2026-11-16'];
+  assert.deepEqual(p.sessions.map((x) => [x.id, x.cardio.length]), [['done', 1], ['todo', 0], ['now', 1], ['c-done', 1]]);
+  for (const k of ['cardioTargetMin', 'stepTarget', 'warnings']) assert.ok(!(k in p), k);
+  assert.equal(out.targets['metric:weightKg'], 78);
+  const was = JSON.parse(before);
+  for (const k of ['workouts', 'metrics', 'weightGoal', 'user']) assert.deepEqual(out[k], was[k], `${k} untouched`);
+  assert.equal(JSON.stringify(v6), before, 'the old document is left alone');
+  assert.equal(migrate({ ...v6, targets: { 'metric:weightKg': 80 } }).targets['metric:weightKg'], 80, 'a target already set wins');
 });

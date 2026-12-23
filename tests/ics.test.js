@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCalendar, escapeText, foldLine, floating, planEvents, CRLF } from '../js/ics.js';
-import { buildWeek } from '../js/engine.js';
-import { LIBRARY, ACTIVITIES, defaultProfiles } from '../js/data.js';
-import { defaultFocus } from '../js/schema.js';
+import { LIBRARY, ACTIVITIES } from '../js/data.js';
+import { weekOf } from './helpers.js';
 
 const now = new Date('2026-11-18T09:30:00Z');
 const ev = { uid: 's-2026-11-16-full_a@gym-pwa', date: '2026-11-16', startTime: '18:00', minutes: 60, summary: 'Gym: Full A', description: 'Bench: 3 x 6-10\nRow: 3 x 6-10', sequence: 2 };
@@ -50,21 +49,16 @@ test('end time rolls over midnight', () => {
   assert.equal(floating('2026-12-31', '23:30', 90), '20270101T010000');
 });
 
-test('plan events: stable UIDs across exports, skipped excluded, cardio included', () => {
-  const profiles = defaultProfiles();
-  const args = { weekStart: '2026-11-16', goal: 'muscle', focus: defaultFocus(), profiles, library: LIBRARY, activities: ACTIVITIES,
-    days: [1, 3, 5].map((wd) => ({ weekday: wd, profileId: 'gym', minutes: 60, startTime: '07:15' })),
-    weightGoal: { active: true, startDate: '2026-11-16', startCardioMin: 60, rampEnded: false, levels: { cardioMin: 150, steps: 8000 }, finishers: false,
-      cardioDays: [{ weekday: 6, minutes: 60, profileId: 'gym', startTime: '09:00' }] } };
-  const plan = buildWeek(args);
-  const names = { exercise: (id) => LIBRARY.find((e) => e.id === id).name, activity: (id) => ACTIVITIES.find((a) => a.id === id).name, zone2: [120, 135] };
+test('plan events: stable UIDs across exports, skipped excluded, finished cardio still described', () => {
+  const plan = weekOf({ weekdays: [1, 3, 5] });
+  plan.sessions[0].startTime = '07:15';
+  plan.sessions.push({ id: 'c-1', kind: 'cardio', date: '2026-11-21', name: 'Cardio', startTime: '09:00', minutes: 30, exercises: [], cardio: [{ activityId: 'walk', minutes: 30, intensity: 'steady' }] });
+  const names = { exercise: (id) => LIBRARY.find((e) => e.id === id).name, activity: (id) => ACTIVITIES.find((a) => a.id === id).name };
   const a = planEvents(plan, names);
-  const b = planEvents(buildWeek(args), names);
-  assert.deepEqual(a.map((e) => e.uid), b.map((e) => e.uid));
+  assert.deepEqual(a.slice(0, 3).map((e) => e.uid), planEvents(weekOf(), names).map((e) => e.uid));
   assert.equal(a.length, 4);
-  assert.ok(a[0].description.includes('Barbell bench press'));
-  const cardio = a.find((e) => e.summary.startsWith('Cardio'));
-  assert.match(cardio.description, /120-135 bpm/);
+  assert.ok(a[0].description.includes(names.exercise(plan.sessions[0].exercises[0].exId)));
+  assert.match(a[3].description, /30 min, steady/);
   plan.sessions[1].skipped = true;
   assert.equal(planEvents(plan, names).length, 3);
   const ics = buildCalendar(a, { now });

@@ -1,6 +1,6 @@
 // Which lifts are going up, stuck or slipping, and whether a change to the plan worked. Pure.
 import { exerciseHistory } from './engine.js';
-import { epley, E1RM_MAX_REPS } from './stats.js';
+import { e1rmSeries, epley, E1RM_MAX_REPS } from './stats.js';
 import { addDays, daysBetween } from './util.js';
 
 export const DEEP_DAYS = 56;
@@ -32,6 +32,26 @@ export function liftTrend(exId, workouts, today) {
   const top = best(v);
   const first = [...v].reverse().find((x) => x.y >= top * 0.99);
   return { exId, pct, now: best(now), weeks: Math.floor(daysBetween(first.date, today) / 7), state: pct >= 1.5 ? 'up' : pct <= -4 ? 'down' : 'flat' };
+}
+
+const liftsSince = (workouts, from, today) => [...new Set(workouts.filter((w) => w.date >= from && w.date <= today).flatMap((w) => (w.exercises || []).map((e) => e.exId)))];
+
+/** Lifts that improved most over the last `weeks` weeks: [{exId, from, to, pct, series}]. */
+export function liftGains(workouts, today, weeks = 8, max = 3) {
+  const from = addDays(today, -7 * weeks);
+  const recent = workouts.filter((w) => w.date >= from && w.date <= today);
+  return liftsSince(workouts, from, today).map((exId) => {
+    const s = e1rmSeries(exId, recent);
+    if (s.length < 3) return null;
+    const last = Math.max(s[s.length - 1].y, s[s.length - 2].y);
+    return { exId, from: s[0].y, to: last, pct: ((last - s[0].y) / s[0].y) * 100, series: s };
+  }).filter((g) => g && g.pct >= 1).sort((a, b) => b.pct - a.pct).slice(0, max);
+}
+
+/** Lifts still being trained that haven't improved for three weeks or more, longest first: [{exId, state, weeks, ...}]. */
+export function stalledLifts(workouts, today, max = 2) {
+  return liftsSince(workouts, addDays(today, -RECENT), today).map((id) => liftTrend(id, workouts, today))
+    .filter((t) => t && t.state !== 'up' && t.weeks >= 3).sort((a, b) => b.weeks - a.weeks).slice(0, max);
 }
 
 // ---------- Trials ----------

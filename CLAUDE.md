@@ -12,7 +12,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - **No Apple Health integration.** Field names and units mirror Health for manual copying.
 
 ## Module rules
-- `js/engine.js`, `js/weight.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/milestones.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/game.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js`, `js/away.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/record.js`, `js/figure.js`, `js/howto.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
+- `js/engine.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/streak.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js`, `js/away.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/figure.js`, `js/howto.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
 - Views (`js/views/*`) render with `h()` from `js/ui.js`, read `ctx.state`, and change state only via `ctx.commit(fn)`. Use `{ silent: true }` for keystroke-level edits so the view does not re-render under the cursor.
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 
@@ -27,7 +27,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Time off: `state.away` ranges set sessions aside (`session.away`), so nothing there is ever missed; a week with 3+ days away is skipped by the streak. `suggestNext()` needs `today` and `dates` to ease weights back after 14+ days off.
 - An exercise being rested (`state.resting`) is replaced in planned weeks only, with the original kept as `was`. The routine keeps the original. Use `prefsOf()` for anything that suggests exercises, so rested ones never appear.
 - `state.routine` is the one weekly plan. Each day is chosen by muscle (`day.muscles`), filled by `fill.js`, and named after its muscles unless `day.named`. `day.tuned` means exercises were edited by hand: never refill those. `buildWeek` uses the routine as is: never trim or reorder it. "Just this week" edits touch only the plan.
-- `buildWeek` with `days` instead of a routine is the old split generator. No screen uses it; only tests do.
+- Only the plan decides what's planned: `buildWeek()` adds no cardio, steps or finishers. Cardio is logged, never scheduled; finished cardio sessions can still be in past weeks. Tests build weeks with `tests/helpers.js`.
 - Learned changes to the plan come from `js/coach.js` (rules) and `js/views/coach.js` (screens). Every suggestion shows its evidence and exactly what would change, is asked at most once a week, and stays quiet for 8 weeks after a no. Never add one that acts by itself, and never state it as certain. Change the weekly plan with `applyEdits()` / `changePlan()`. Changes to what's trained can be tried first (`trial` weeks): `state.coach.trials` holds the edits that undo it, one trial runs at a time, and `js/trends.js` judges it.
 - Strength goals (`state.liftGoals`, `js/goals.js`): milestones, lighter weeks and the test day are derived from the goal, never stored. The first active goal with `plan: true` sets the lighter weeks (`plan.forGoal`); ending or moving a goal re-plans the weeks ahead. Test-day sets carry `test`, so `exerciseHistory()` ignores them when suggesting weights.
 - Lighter sessions (rough days, lighter weeks) mark their sets `eased`, like `test`, so `exerciseHistory()` skips them and the next weight carries on from the usual one. A new `suggestNext()` reason needs `REASON_TEXT` and an explanation in `js/day.js`.
@@ -35,19 +35,20 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Something that hurts uses `painAlternatives()`, never `suggestAlternatives()`: same muscle, different movement. `resting.use: null` means go without.
 - Weeks plan themselves: views call `ensureWeek()` (`js/views/plan.js`), users never have to create one.
 - Missed, skipped, cut-short and extra work is handled by `js/adapt.js` and shown by `js/views/catchup.js`. It only proposes; changes are for that week only, undoable, and asked once (`session.settled`, `plan.counted`). Never adapt in a deload week or while a workout is running.
-- Visual system lives in `styles.css` tokens. One role per colour: blue = act or planned, green = done, violet = cardio, gold = rewards, orange = streak, amber = needs a look, red = destructive. Never reuse one for decoration. Aim for one filled primary button per screen.
+- Visual system lives in `styles.css` tokens. One role per colour: blue = act or planned, green = done, violet = cardio, gold = records, orange = streak, amber = needs a look, red = destructive. Never reuse one for decoration. Aim for one filled primary button per screen.
 - Icons come from `icon()` (`js/icons.js`), never text glyphs like × or ›. Sub-pages set their title and back button with `ctx.setTitle()`. Sheets, focus and what's reachable go through `sheet()`/`syncLayers()` in `js/ui.js`.
 - Text sizes are in `rem`: `applyTextSize()` in `js/app.js` scales the root to the iPhone's text size and sets `.big-text` from 1.2x. Check new layouts at 1.5x.
-- Home is for today and this week. Trends, records and badges belong in Progress.
+- Home is for today and this week. Trends and records belong in Progress.
 - Class names are global: check a tone or state name isn't already a component before reusing it.
 - Exercises, in the plan and during a workout, are reordered by their `.grip` with `dragToReorder()` (`js/ui.js`). Keep the Up/Down buttons and arrow keys working too: dragging can't be the only way.
 - Moving workouts between days: `.slots` of fixed days with `dragToSlot()` (`js/ui.js`), in `js/views/week.js` (this week, from Home) and `setup.js` (every week). Rules are `moveTo()` (`js/adapt.js`) and `moveDay()`/`keepDays()` (`js/routine.js`): a free day takes the workout, a taken one swaps, nothing else shifts. Past, away and finished days are locked.
 - Plan setup and editing is `js/views/setup.js`. No gym jargon in names or labels (no "Upper A", "Push", "Pull").
-- XP, levels, streaks and quests (`game.js`) are derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. Keep the caps: don't reward overtraining.
-- Suggestions (deload, weekly review, backup reminder) are always dismissible, never forced.
+- One streak and no other game (`streak.js`), derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. `state.game` holds those goals; the name is from when there was more.
+- Removed on purpose, don't bring back unasked: XP, badges, the weight-loss phase, year and month reviews, several people, metrics beyond weight and waist (`BRIEF.md` 7f). Old values stay in the data and the CSV exports, so never strip them.
+- Suggestions (deload, backup reminder) are always dismissible, never forced.
 - In-progress workouts commit with `{ flush: true }`, which also journals them synchronously to localStorage, so nothing is lost if iOS kills the app.
 - A finished workout stays in that journal until the database confirms it (`commit(fn, { flush: true, finished: id })`). If the database fails, `db.js` saves to localStorage and reads it back first next time. If saved data can't be opened, `store.init()` throws `DataUnavailable` and the app says so: never start fresh over it. Upgrades keep the old document as `before:<userId>`. Covered by `tests/store.test.js`.
-- Storage is per person: `meta` lists people, each has a `state:<userId>` document (`js/db.js`). `store.replace()` keeps the current person's id.
+- Each document is `state:<userId>` and `meta` says which is current (`js/db.js`). One person per device now, but keep the format. `store.replace()` keeps the current id.
 - Session time estimates include `CHANGEOVER_SEC` per exercise; sessions are capped by `maxExercises()` and never keep one-set exercises.
 - `js/sample.js` builds deterministic demo data (More > Settings > Load sample data); keep it valid (`tests/schema.test.js`).
 

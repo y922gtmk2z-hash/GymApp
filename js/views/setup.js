@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL, LEGS } from '../data.js';
-import { setGoal } from '../game.js';
+import { setGoal } from '../streak.js';
 import { today as todayFn, weekStart, addDays, clone, WEEKDAY_SHORT } from '../util.js';
 import { bodyFig, dayGrip, exIcon, icon, planCtx, profileOf } from './common.js';
 import { exerciseListEditor } from './edit.js';
@@ -127,13 +127,11 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
 
   const draw = () => {
     r.sessions.sort((a, b) => a.weekday - b.weekday);
-    const wg = store.get().weightGoal;
-    const cardio = (w) => wg?.active && wg.cardioDays?.find((c) => c.weekday === w);
     const slots = h('div.slots', { role: 'list' }, DAY.map((name, i) => {
       const d = r.sessions.find((x) => x.weekday === i + 1);
       return h('div.slot', { role: 'listitem', class: d?.id === openId ? 'open' : '' }, h('div.slot-day', h('span', WEEKDAY_SHORT[i])),
-        h('div.slot-body', d ? dayCard(d) : h('button.slot-rest', { type: 'button', 'aria-label': `${name}: ${cardio(i + 1) ? 'cardio' : 'rest day'}. Add a workout`, onclick: () => addDay(i + 1) },
-          h('span.grow', cardio(i + 1) ? `Cardio, ${cardio(i + 1).minutes} min` : 'Rest'), icon('plus'))));
+        h('div.slot-body', d ? dayCard(d) : h('button.slot-rest', { type: 'button', 'aria-label': `${name}: rest day. Add a workout`, onclick: () => addDay(i + 1) },
+          h('span.grow', 'Rest'), icon('plus'))));
     }));
     dragToSlot(slots, (item, i) => move(item.dataset.id, i + 1));
     body.replaceChildren(

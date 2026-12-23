@@ -130,10 +130,6 @@ export async function load() {
   return (await get(`state:${m.current}`)) || null;
 }
 
-export async function loadUser(id) {
-  return (await get(`state:${id}`)) || null;
-}
-
 /** Save a state document and keep the people list in step with its name. */
 export async function save(state) {
   const m = await loadMeta();
@@ -163,20 +159,6 @@ export function bumpRevision() {
 
 /** Start again as if the app had just been opened. */
 export function forget() { dbPromise = null; meta = null; metaDirty = false; }
-
-export async function people() {
-  const m = await loadMeta();
-  return { current: m.current, users: [...m.users] };
-}
-
-export async function removeUser(id) {
-  const m = await loadMeta();
-  m.users = m.users.filter((u) => u.id !== id);
-  if (m.current === id) m.current = m.users[0]?.id || null;
-  await del(`state:${id}`);
-  await del(`before:${id}`);
-  await put(META_KEY, m);
-}
 
 export function backend() {
   return lastBackend;

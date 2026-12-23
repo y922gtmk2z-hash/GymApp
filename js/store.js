@@ -128,43 +128,6 @@ export function replace(next) {
   for (const f of subs) f(state);
 }
 
-// ---------- People ----------
-
-export const people = () => db.people();
-
-/** Switch to another person's data. */
-export async function switchUser(id) {
-  persist.flush();
-  await db.save(state);
-  let next = await db.loadUser(id);
-  if (!next) throw new Error('That person has no data');
-  next = migrate(next);
-  state = next;
-  pending.clear();
-  writeJournal();
-  await db.save(state); // marks them current
-  for (const f of subs) f(state);
-}
-
-/** Add a person with fresh data and switch to them. */
-export async function addPerson(name) {
-  persist.flush();
-  await db.save(state);
-  const fresh = defaults();
-  fresh.user.name = name;
-  state = fresh;
-  pending.clear();
-  writeJournal();
-  await db.save(state);
-  for (const f of subs) f(state);
-}
-
-export async function deletePerson(id) {
-  if (id === state.user.id) throw new Error('Switch to someone else first');
-  await db.removeUser(id);
-  await db.save(state);
-}
-
 export function subscribe(f) {
   subs.add(f);
   return () => subs.delete(f);
