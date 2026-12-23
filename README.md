@@ -15,6 +15,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 More things you can do:
 
 - **Do a different workout:** tap **Switch** on Home to swap today's workout with another from this week's plan.
+- **Add a muscle:** Plan > tap a day > **Edit** > **Add a muscle** puts two exercises for it on the end, for that week or every week.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Supersets and blocks:** in Plan > Goals, pair exercises to fit more into short sessions, and set a 4–6 week block with a deload in the last week. Export several weeks to Calendar at once.
 - **Rest:** 30 seconds after every set to start with. Tap the countdown to change it, for every exercise or just that one. Your plan follows.

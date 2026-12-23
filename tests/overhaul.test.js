@@ -101,6 +101,21 @@ test('list edits keep ranges valid and split supersets that are no longer neighb
   assert.equal(ids(R.list.moveTo(xs, 0, 9)), ids(xs));
 });
 
+test('one more muscle: two new exercises on the end, nothing else touched', () => {
+  const [mon, wed, fri] = E.buildWeek(args()).sessions;
+  const c = { ...ctx, prefs: {}, profile: st.profiles.find((p) => p.id === 'gym') };
+  const more = R.extraMuscle(wed, 'shoulders', [mon, fri], c);
+  assert.deepEqual(more.map((e) => [e.muscle, e.sets]), [['shoulders', 3], ['shoulders', 3]]);
+  const elsewhere = [mon, fri].flatMap((s) => s.exercises.map((e) => e.exId));
+  assert.ok(more.every((e) => !elsewhere.includes(e.exId) && !e.group));
+  const s = R.setExercises(wed, [...wed.exercises, ...more]);
+  assert.ok(s.muscles.includes('shoulders') && s.name !== wed.name, s.name);
+  assert.deepEqual(R.extraMuscle(wed, 'shoulders', [], { ...c, deload: true }).map((e) => e.sets), [2, 2], 'lighter weeks stay light');
+  const no = R.extraMuscle(wed, 'shoulders', [], { ...c, prefs: { exclude: [more[0].exId] } });
+  assert.ok(no.every((e) => e.exId !== more[0].exId), 'never-use exercises stay out');
+  assert.deepEqual(R.extraMuscle(wed, 'shoulders', [], { ...c, library: LIBRARY.filter((e) => e.primary !== 'shoulders') }), []);
+});
+
 test('routineErrors flags empty days and clashes', () => {
   assert.equal(R.routineErrors({ sessions: [] }).length, 1);
   assert.equal(R.routineErrors({ sessions: [R.newDay(1), R.newDay(1)] }).length, 3);

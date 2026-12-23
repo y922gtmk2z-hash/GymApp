@@ -154,6 +154,17 @@ export function setMuscles(day, muscles, others, ctx) {
   return { ...next, exercises, splitKey: splitKeyFor(exercises) };
 }
 
+/**
+ * Two exercises for one more muscle, to go after what's already in the session. Nothing there is changed or trimmed.
+ * others: the week's other sessions, so a different exercise is picked where there's a choice. Returns [] if this equipment has none.
+ */
+export function extraMuscle(session, muscle, others, { profile, deload = false, prefs = {}, ...ctx }) {
+  const ids = (s) => (s.exercises || []).map((e) => e.exId);
+  const { exercises } = fillSession({ ...ctx, minutes: 60, muscles: [muscle], equipment: profile.equipment, supersets: false, slots: 2, maxSets: 3,
+    avoid: others.flatMap(ids), prefs: { ...prefs, exclude: [...(prefs.exclude || []), ...ids(session)] } });
+  return deload ? applyDeload({ sessions: [{ exercises }] }).sessions[0].exercises : exercises;
+}
+
 /** Store hand-edited exercises. The day's muscles, and so its name, follow what was added or removed. */
 export function setExercises(day, exercises) {
   const before = musclesIn(day.exercises);

@@ -207,6 +207,7 @@ export function replanFrom(from) {
 function openEditor(wk, id) {
   const find = () => store.get().plans[wk]?.sessions.find((x) => x.id === id);
   const s0 = find();
+  const others = () => store.get().plans[wk].sessions.filter((x) => x.id !== id && x.kind === 'lift' && !x.skipped);
   const before = JSON.stringify(s0);
   const body = h('div.stack');
   const st = store.get();
@@ -216,6 +217,8 @@ function openEditor(wk, id) {
     get: () => find().exercises,
     set: (xs) => updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? R.setExercises(x, xs) : x)) })),
     profile: profileOf(st, s0.profileId), goal: st.plans[wk].goal, onDraw: drawTime,
+    extra: (m) => { const now = store.get(); return R.extraMuscle(find(), m, others(), { ...planCtx(now, now.plans[wk].goal), profile: profileOf(now, s0.profileId), deload: !!now.plans[wk].deload }); },
+    when: (ms) => Object.fromEntries(ms.map((m) => [m, others().filter((s) => (s.date >= todayFn() || workoutForSession(store.get(), s.id)) && s.exercises.some((e) => e.muscle === m)).map((s) => WEEKDAY_SHORT[weekday(s.date) - 1]).join(', ')])),
   }), h('div.sheet-foot', h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done')));
   const close = sheet(s0.name, body, { onClose: () => {
     const s = find();

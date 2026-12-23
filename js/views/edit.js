@@ -70,11 +70,21 @@ function stepRow(label, value, onStep, step = 1) {
     h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: more`, onclick: () => onStep(step) }, icon('plus')));
 }
 
+/** Pick one more muscle for a session. when: {muscle: 'Fri'} says where else this week it's trained. */
+export function musclePicker({ muscles, when = {}, onPick }) {
+  const elsewhere = muscles.some((m) => when[m]);
+  sheet('Add a muscle', (close) => h('div.stack',
+    h('p.small.muted', `Adds two exercises to the end.${elsewhere ? ' Days show when else you train it this week.' : ''}`),
+    h('div.muscle-grid', muscles.map((m) => h('button.mf', { type: 'button', onclick: () => { close(); onPick(m); } },
+      exIcon({ primary: m }), h('span', MUSCLE_LABEL[m], when[m] ? h('small.block.muted', when[m]) : null))))));
+}
+
 /**
  * Editable exercise list. get() returns the list, set(list) stores it. The caller owns the data.
  * onDraw runs after each change (e.g. to refresh a time estimate).
+ * extra(muscle) returns exercises for one more muscle; when(muscles) says where else they're trained. Without extra, there's no Add a muscle.
  */
-export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
+export function exerciseListEditor({ get, set, profile, goal, onDraw, extra = null, when = () => ({}) }) {
   const el = h('div.stack.tight');
   let open = -1;
   const settings = () => store.get().settings;
@@ -90,9 +100,17 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
     const pairs = (xs) => xs.filter((e) => e.group).length;
     if (pairs(after) < pairs(before)) toast('Superset split', { action: 'Undo', onAction: () => apply(before, wasOpen) });
   };
+  const addMuscle = (m) => {
+    const before = get();
+    const more = extra(m);
+    if (!more.length) { toast(`No other ${MUSCLE_LABEL[m].toLowerCase()} exercises for this equipment`); return; }
+    apply([...before, ...more], -1);
+    toast(`${MUSCLE_LABEL[m]} added: ${more.map((e) => exName(store.get(), e.exId)).join(', ')}`, { action: 'Undo', onAction: () => apply(before, -1) });
+  };
   const draw = () => {
     const st = store.get();
     const xs = get();
+    const rest = extra ? MUSCLES.filter((m) => !xs.some((e) => e.muscle === m)) : [];
     const labels = supersetLabels(xs);
     el.replaceChildren(...xs.map((e, i) => {
       const isOpen = i === open;
@@ -121,6 +139,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
               toast(`${ex?.name || 'Exercise'} removed`, { action: 'Undo', onAction: () => apply(xs, -1) });
             } }, 'Remove'))) : null);
     }),
+    rest.length ? h('button.btn.block', { type: 'button', onclick: () => musclePicker({ muscles: rest, when: when(rest), onPick: addMuscle }) }, icon('plus'), 'Add a muscle') : null,
     h('button.btn.block', { type: 'button', onclick: () => exercisePicker({ title: 'Add exercises', profile, multi: true, onPick: (ex) => apply(L.add(get(), ex, goal, settings()), -1) }) }, icon('plus'), 'Add exercises'));
     onDraw?.();
   };
