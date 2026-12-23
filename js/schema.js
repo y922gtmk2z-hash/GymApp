@@ -3,7 +3,10 @@ import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 4;
+export const VERSION = 5;
+
+/** Rest between sets, in seconds, until someone changes it. */
+export const DEFAULT_REST = 30;
 
 export const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 
@@ -18,7 +21,7 @@ export function defaults() {
     settings: {
       units: 'kg',
       theme: 'dark',
-      restDefaults: { compound: null, isolation: null },
+      restDefaults: { compound: DEFAULT_REST, isolation: DEFAULT_REST },
       restOverrides: {},
       alarmMinutes: 30,
       weekStartsOn: 1,
@@ -58,6 +61,10 @@ export function defaults() {
     targets: {},
     weightGoal: null,
     dismissed: {},
+    away: [],
+    resting: [],
+    liftGoals: [], // see goals.js
+    coach: { log: [], trials: [] },
     lastExportAt: null,
     lastDeloadWeek: null,
   };
@@ -123,6 +130,26 @@ MIGRATIONS[3] = (s) => {
     out.routine = last ? routineFromPlan(last) : null;
   } else out.routine.sessions.forEach(rename);
   for (const d of out.routine?.sessions || []) d.tuned = true;
+  return out;
+};
+
+// Version 5: rests start at 30 seconds instead of depending on the goal. Rests set by hand stay.
+MIGRATIONS[4] = (s) => {
+  const BY_GOAL = { muscle: { compound: 120, isolation: 75 }, strength: { compound: 180, isolation: 90 }, general: { compound: 90, isolation: 60 } };
+  const out = JSON.parse(JSON.stringify({ ...s, version: 5 }));
+  const chosen = s.settings?.restDefaults || {};
+  const now = { compound: chosen.compound ?? DEFAULT_REST, isolation: chosen.isolation ?? DEFAULT_REST };
+  out.settings = { ...out.settings, restDefaults: now };
+  const fix = (xs, goal) => {
+    for (const e of xs || []) {
+      const type = e.type || findExercise(e.exId, s.customExercises || [])?.type || 'isolation';
+      const saved = s.settings?.restOverrides?.[e.exId];
+      if (saved) e.restSec = saved;
+      else if ([BY_GOAL[goal]?.[type], chosen[type]].includes(e.restSec)) e.restSec = now[type];
+    }
+  };
+  for (const d of out.routine?.sessions || []) fix(d.exercises, s.builder?.goal);
+  for (const p of Object.values(out.plans || {})) for (const x of p.sessions || []) fix(x.exercises, p.goal);
   return out;
 };
 
@@ -195,6 +222,10 @@ export function validate(s) {
   if (!isObj(s.exerciseNotes)) err('exerciseNotes must be an object');
   if (s.routine !== null && (!isObj(s.routine) || !Array.isArray(s.routine.sessions)
     || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !(d.weekday >= 1 && d.weekday <= 7) || !Array.isArray(d.exercises)))) err('routine must be null or a list of days');
+  for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
+  for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');
+  for (const g of Array.isArray(s.liftGoals) ? s.liftGoals : (err('liftGoals must be a list'), [])) if (typeof g?.exId !== 'string' || !isDate(g.from) || !isDate(g.by) || !Number.isFinite(g.start) || !Number.isFinite(g.target)) err('liftGoals needs an exercise, numbers and dates');
+  if (!isObj(s.coach) || !Array.isArray(s.coach.log) || !Array.isArray(s.coach.trials)) err('coach must have log and trials lists');
   if (!isObj(s.quick) || !Array.isArray(s.quick.muscles)) err('quick must be an object with muscles');
   if (!isObj(s.game) || !Array.isArray(s.game.goals)) err('game must be an object with goals');
   if (s.block !== null && !isObj(s.block)) err('block must be an object or null');

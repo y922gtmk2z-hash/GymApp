@@ -70,9 +70,10 @@ A free, offline-first iPhone app (installable PWA) that:
    - 1-4 sets = 1 exercise; 5-8 = 2; 9+ = 3, maximum 4 sets per exercise.
    - Compounds first. Rotate exercises between appearances for variety (Strength mode keeps the main lift constant).
 5. **Rep ranges and rest by goal:**
-   - Muscle: compounds 6-10 reps with 120s rest; isolations 10-15 reps with 75s rest.
-   - Strength: compounds 3-6 reps with 180s rest; isolations 6-10 reps with 90s rest.
-   - General: compounds 8-12 reps with 90s rest; isolations 10-15 reps with 60s rest.
+   - Muscle: compounds 6-10 reps; isolations 10-15 reps.
+   - Strength: compounds 3-6 reps; isolations 6-10 reps.
+   - General: compounds 8-12 reps; isolations 10-15 reps.
+   - Rest is 30s for everything until changed. The countdown changes it, for one exercise or all, and the plan follows.
 6. **Time budget:** estimate session time (about 40s per set plus rest, plus 5 min warm-up). If over the chosen length, remove sets from the lowest-focus muscles first. **[R2]** When a session has a cardio finisher, the finisher's minutes come off the budget before the lifting is fitted.
 7. Order each session as compounds first, then isolations, with core and calves last.
 8. **Re-balance** whenever I swap an exercise, move a session or skip a day.
@@ -100,7 +101,7 @@ A free, offline-first iPhone app (installable PWA) that:
 - **[R2] Cardio entries:** a workout can hold cardio entries (activity, minutes, optional distance in km, optional average heart rate in bpm, intensity: steady or intervals). Start a planned cardio session from Today, log a finisher at the end of a lifting session, or quick-log a cardio entry after the fact (for example, a walk tracked on the Apple Watch). Fields match the Apple Watch workout summary so figures can be copied across.
 
 ### 4.6 Rest timer
-- Starts automatically when a set is ticked, using the exercise's rest time. Quick chips (60/90/120/180s) and a manual start.
+- Starts automatically when a set is ticked, using the exercise's rest time. Quick chips (30/45/60/90/120/180s) and a manual start.
 - Sticky bar with countdown, +15s / -15s, skip.
 - **Timestamp-based** (stores end time, never counts ticks), so it stays accurate when the screen locks or the app is backgrounded.
 - On finish: audible beep via WebAudio (unlock audio on the first user tap), strong visual flash, and `navigator.vibrate` where available (not supported on iOS Safari).
@@ -238,6 +239,16 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **Pick another workout:** Home can swap today's workout for any other in this week's plan, or train on a rest day. The two swap days, for this week only, with undo. Finished workouts can be repeated as an extra. From today's exercise list you can also start with any exercise.
 - **How-tos:** every built-in exercise has start and finish diagrams in the flat muscle-map style with worked muscles lit, four short steps and one thing to avoid. Cardio activities have steps and their icon. Custom exercises show muscles and the user's setup notes.
 - A how-to is one tap from wherever an exercise appears, including mid-workout and when choosing or swapping. It works offline.
+
+## 7d. [R6] A plan that learns (2026-12-23)
+- **Rest timers:** 30 seconds unless changed. Change this rest, this exercise or every exercise from the countdown.
+- **Time off:** book it or say so afterwards. Nothing there is missed, streaks hold, and weights ease back in after two weeks or more.
+- **This hurts:** rests an exercise and swaps in another for as long as needed.
+- **Plan suggestions:** missed days, workouts running long, repeated swaps, stuck muscles, stuck lifts, slipping lifts and goals falling behind. Each shows its evidence and exactly what would change. At most one a week, quiet for 8 weeks after a no, and nothing changes without a yes.
+- **Trials:** try a change for 4 to 6 weeks, see whether it worked, then keep it or go back.
+- **Strength goals:** up to three, each with milestones, lighter weeks and a test day.
+- **On the day:** a rough day makes the session lighter without setting back the next one. A set far off the plan offers a new weight. "Why?" explains any weight.
+- **Your record:** monthly review, year in review, this time last year, lifetime totals. In Progress, with a dismissible nudge on Home.
 
 ## 8. Out of scope (v1)
 AI coach, accounts or sync, PT/client features, Apple Health integration, push notifications, social features, nutrition tracking. **[R2]** Also out: calorie counting, calorie-burn estimates, meal plans, and progress photos.

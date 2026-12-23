@@ -74,7 +74,7 @@ export function muscleStatus(args) {
   const s = weekState(args);
   const active = args.plan.sessions.find((x) => x.id === args.activeId);
   const coming = new Set([...s.upcoming, ...(active ? [active] : [])].flatMap((x) => musclesIn(x.exercises)));
-  const all = new Set([...args.plan.sessions.filter((x) => x.kind !== 'cardio').flatMap((x) => musclesIn(x.exercises)), ...(args.plan.lost || []), ...Object.keys(s.done)]);
+  const all = new Set([...args.plan.sessions.filter((x) => x.kind !== 'cardio' && !x.away).flatMap((x) => musclesIn(x.exercises)), ...(args.plan.lost || []), ...Object.keys(s.done)]);
   const out = { done: [], started: [], coming: [], risk: [] };
   for (const m of MUSCLES) {
     if (!all.has(m)) continue;

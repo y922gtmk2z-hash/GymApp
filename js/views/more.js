@@ -3,12 +3,13 @@ import { makeBackup, parseBackup, summarize } from '../schema.js';
 import { saveFile, pickFile } from '../share.js';
 import * as store from '../store.js';
 import { isPersisted, backend } from '../db.js';
-import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
+import { backupState, workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { fmtVolume, displayWeight } from '../units.js';
 import { fmtDuration } from '../util.js';
 import { exName, actName, exById, exIcon, actIcon, icon, howBtn, exerciseInfo, activityInfo, bodyFig, sessionLevels } from './common.js';
 import { muscleFilter } from './edit.js';
 import { withSampleData } from '../sample.js';
+import { setRest } from '../routine.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
@@ -88,9 +89,12 @@ const SECTIONS = [
 ];
 
 const backupAge = (st) => (st.lastExportAt ? daysBetween(isoDate(new Date(st.lastExportAt)), today()) : null);
-const backupDue = (st) => (st.workouts.length > 0 || st.metrics.length > 0) && (backupAge(st) === null || backupAge(st) >= 30);
+const backupNow = (st) => backupState(st, st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null, today());
+const backupDue = (st) => backupNow(st).due;
 function backupHint(st) {
   const d = backupAge(st);
+  const n = backupNow(st).workouts;
+  if (n && (d === null || d > 0)) return `${n} workout${n > 1 ? 's' : ''} not backed up`;
   return d === null ? 'Not backed up yet' : d === 0 ? 'Backed up today' : `Backed up ${d} day${d > 1 ? 's' : ''} ago`;
 }
 
@@ -121,6 +125,8 @@ function renderSettings(root, ctx) {
   const quiet = (fn) => ctx.commit((st) => { fn(st); }, { silent: true });
   const group = (title, ...kids) => h('section.stack.tight', { 'aria-label': title }, h('h2.group', title), h('div.card', ...kids));
   const toggle = (label, hint, on, fn) => h('label.check.switch', h('span.grow', label, h('span.small.muted.block', hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => quiet((st) => fn(st, e.target.checked)) }));
+  const restInput = (type, label) => numInput({ value: s.restDefaults[type] ?? '', decimal: false, label: `Rest for ${label} in seconds`,
+    onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { today: today(), type })); }); } });
   root.append(h('div.stack.roomy',
     group('You',
       field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) })),
@@ -139,10 +145,9 @@ function renderSettings(root, ctx) {
       toggle('Add warm-up sets', 'To the first big lift of a planned session', s.autoWarmups !== false, (st, v) => { st.settings.autoWarmups = v; }),
       toggle('Log effort', 'Reps you had left per set. Fine-tunes weight jumps', !!s.logEffort, (st, v) => { st.settings.logEffort = v; }),
       h('div.grid2',
-        field('Rest, big lifts (s)', numInput({ value: s.restDefaults.compound ?? '', decimal: false, placeholder: 'By goal', label: 'Default rest for big lifts in seconds',
-          onInput: (v) => quiet((st) => { st.settings.restDefaults.compound = parseNum(v); }) })),
-        field('Rest, small lifts (s)', numInput({ value: s.restDefaults.isolation ?? '', decimal: false, placeholder: 'By goal', label: 'Default rest for small lifts in seconds',
-          onInput: (v) => quiet((st) => { st.settings.restDefaults.isolation = parseNum(v); }) })))),
+        field('Rest, big lifts (s)', restInput('compound', 'big lifts')),
+        field('Rest, small lifts (s)', restInput('isolation', 'small lifts'))),
+      h('p.small.muted', 'Used across your plan straight away. During a workout, tap the countdown to change it.')),
     group('Barbell and plates',
       field('Barbell weight (kg)', numInput({ value: s.barKg ?? 20, label: 'Barbell weight in kilograms',
         onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.barKg = n; }); } }), 'In lb mode a 45 lb bar and standard lb plates are used.'),
@@ -181,7 +186,7 @@ function renderBackup(root, ctx) {
     h('div.card',
       h('h2', 'Export'),
       h('p.muted.small', 'Saves everything (plans, workouts, check-ins, settings) as a JSON file. Keep a copy in Files or iCloud Drive.'),
-      h('p.small', last ? `Last export: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Never exported.'),
+      h('p.small', last ? `Last export: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Never exported.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
       h('button.btn.primary.block', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup')),
     h('div.card',
       h('h2', 'Spreadsheet export'),
@@ -406,13 +411,22 @@ function workoutSheet(ctx, id) {
     (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
       h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))))),
     w.note ? h('p.small', w.note) : null,
-    h('div.sheet-foot', h('div.row.nowrap',
+    h('div.sheet-foot',
+      w.exercises.length ? h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); repeatWorkout(ctx, w); } }, icon('play'), 'Do this again') : null,
+      h('div.row.nowrap.even',
       h('button.btn.danger.big', { type: 'button', onclick: async () => {
         if (!(await confirmSheet('Delete workout?', 'This can\'t be undone.', { ok: 'Delete', danger: true }))) return;
         ctx.commit((s) => { s.workouts = recomputeAllPRs(s.workouts.filter((x) => x.id !== id)); });
         close(); toast('Workout deleted');
       } }, 'Delete'),
-      h('button.btn.primary.big.grow', { type: 'button', onclick: () => { close(); ctx.editWorkout(id); } }, icon('edit'), 'Edit workout')))));
+      h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.editWorkout(id); } }, icon('edit'), 'Edit workout')))));
+}
+
+/** Start a past workout again. Weights come from the latest history, not from that day. */
+function repeatWorkout(ctx, w) {
+  const st = store.get();
+  const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
+  ctx.startWorkout(null, { quick: { kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
 }
 
 

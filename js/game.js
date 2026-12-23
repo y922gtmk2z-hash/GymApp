@@ -1,6 +1,7 @@
 // Points, levels, weekly streaks and quests. Pure: everything is worked out from logged history,
 // so editing or deleting a workout always gives the right answer.
 import { isWorking, bestPRsByLift, e1rmSeries } from './stats.js';
+import { isAwayWeek } from './away.js';
 import { milestones } from './milestones.js';
 import { addDays, daysBetween, weekStart } from './util.js';
 
@@ -74,8 +75,8 @@ function questsFor(wk, goal, s, priorCount, priorSets) {
   ].map((q) => ({ ...q, value: Math.min(q.value, q.target), done: q.value >= q.target }));
 }
 
-/** Everything the home screen shows. args: {workouts, metrics, goals, exMuscle(id), today} */
-export function gameState({ workouts = [], metrics = [], goals = [], exMuscle = () => null, today }) {
+/** Everything the home screen shows. args: {workouts, metrics, goals, exMuscle(id), away, today} */
+export function gameState({ workouts = [], metrics = [], goals = [], away = [], exMuscle = () => null, today }) {
   const ws = workouts.filter((w) => w.date <= today).sort(byDate);
   const thisWk = weekStart(today);
   const firstWk = ws.length ? weekStart(ws[0].date) : thisWk;
@@ -111,14 +112,14 @@ export function gameState({ workouts = [], metrics = [], goals = [], exMuscle = 
     if (hit) {
       streak++; hits++;
       if (hits % SHIELD_EVERY === 0) shields = Math.min(MAX_SHIELDS, shields + 1);
-    } else if (wk !== thisWk && streak > 0) {
+    } else if (wk !== thisWk && streak > 0 && !isAwayWeek(away, wk)) { // a week away is neither good nor missed
       if (shields > 0) shields--; // a missed week is covered; the streak is kept, not extended
       else { streak = 0; hits = 0; }
     }
     best = Math.max(best, streak);
     prior += list.length;
     if (s.sets) priorSets.push(s.sets);
-    if (wk === thisWk) { quests = qs; current = { goal, days: s.days.size, hit, muscles: s.muscles, sets: s.sets, cardio: s.cardio, prs: s.prs }; }
+    if (wk === thisWk) { quests = qs; current = { goal, days: s.days.size, hit, away: !hit && isAwayWeek(away, wk), muscles: s.muscles, sets: s.sets, cardio: s.cardio, prs: s.prs }; }
   }
   return { xp, ...levelFor(xp), title: titleFor(levelFor(xp).level), streak, best, shields, quests, week: current };
 }

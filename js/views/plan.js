@@ -13,6 +13,11 @@ import * as R from '../routine.js';
 import * as A from '../adapt.js';
 import { exerciseListEditor } from './edit.js';
 import { editPlan, setupWizard } from './setup.js';
+import { coachCard, trialNote } from './coach.js';
+import { awayRow } from './away.js';
+import { applyAway, applyResting, awayDays } from '../away.js';
+import { applyGoals, isLightWeek } from '../goals.js';
+import { goalsCard } from './goals.js';
 import { catchUpCard, catchUpSheet, hasCatchUp } from './catchup.js';
 import {
   library, activities, exName, actName, exById, profileOf, planFor, sessionMinutes, sessionLines,
@@ -51,14 +56,14 @@ export function render(root, ctx) {
   }
   const stack = h('div.stack');
   root.append(stack);
-  if (wk === weekStart(today)) { const c = catchUpCard(); if (c) stack.append(c); }
+  if (wk === weekStart(today)) { const c = catchUpCard(); const k = c ? null : coachCard(ctx, { today }); const t = trialNote(st); if (c || k) stack.append(c || k); if (t) stack.append(t); }
   if (plan.adapted && wk === weekStart(today)) stack.append(h('div.banner.info', h('span.small', 'Changed for this week only. Next week is back to your usual plan.'),
     h('button.btn.small', { type: 'button', onclick: () => { store.commit((s) => { for (const x of s.plans[wk].sessions) if (x.date < today && !workoutForSession(s, x.id)) x.settled = true; s.plans[wk].adapted = false; }, { silent: true }); rebuildWeek(wk); toast('Back to your usual week'); } }, 'Undo changes')));
   if (plan.first?.length) stack.append(h('p.small.muted', `${muscleText(plan.first)} ${plan.first.length > 1 ? 'come' : 'comes'} first this week, after missing out last week.`));
 
   const bc = blockCard(st, wk, today, ctx);
   if (bc) stack.append(bc);
-  if (plan.deload) stack.append(h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), 'Fewer sets and lower weights, to recover.')));
+  if (plan.deload) stack.append(h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), plan.forGoal ? 'Fewer sets and lower weights, so your goal lift can climb after it.' : 'Fewer sets and lower weights, to recover.')));
 
   stack.append(h('div.days', plan.sessions.map((s) => sessionCard(st, plan, s, today, ctx))));
   for (const w of plan.warnings || []) stack.append(h('div.note', icon('help'), h('span', w)));
@@ -66,7 +71,9 @@ export function render(root, ctx) {
     h('div', h('h2', 'My plan'), h('p.small.muted.sub', ['Repeats every week', `${goalLabel(plan.goal)} goal`, plan.stepTarget ? `${plan.stepTarget.toLocaleString('en-GB')} steps a day` : null].filter(Boolean).join(' · '))),
     h('div.row.nowrap.even',
       h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? editPlan() : setupWizard()) }, icon('edit'), 'Edit plan'),
-      h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals'))));
+      h('button.btn.grow', { type: 'button', onclick: () => (st.routine?.active ? openBuilder(wk) : setupWizard()) }, icon('target'), 'Goals')),
+    st.routine?.active ? awayRow(today) : null));
+  if (st.routine?.active) stack.append(goalsCard(st, today));
   stack.append(volumeCard(st, plan));
 }
 
@@ -83,9 +90,9 @@ function sessionCard(st, plan, s, today, ctx) {
   const isToday = s.date === today;
   const finisher = (s.cardio || []).find((c) => c.finisher);
   const missed = !done && !s.skipped && s.date < today;
-  const covered = s.skipped && s.settled && plan.adapted;
+  const covered = s.skipped && s.settled && (plan.adapted || s.away);
   const over = !cardio && est > s.minutes;
-  const status = done ? h('span.good', 'Done') : missed ? h('span.warn', 'Missed') : covered ? 'Covered on other days' : s.skipped ? 'Skipped' : s.startTime || null;
+  const status = done ? h('span.good', 'Done') : s.test && !s.skipped ? h('span.accent-text', 'Test day') : missed ? h('span.warn', 'Missed') : s.away ? 'Away' : covered ? 'Covered on other days' : s.skipped ? 'Skipped' : s.startTime || null;
   const facts = [status, `${est} min`, cardio ? actName(st, s.cardio[0].activityId) : `${s.exercises.length} exercise${s.exercises.length === 1 ? '' : 's'}`];
   const act = (ic, label, run) => h('button.act', { type: 'button', onclick: run }, icon(ic), label);
   const acts = done || (covered && !open) ? [] : s.skipped
@@ -329,20 +336,25 @@ export function rebuildWeek(wk, { fresh = false, silent = false } = {}) {
   const st = store.get();
   const today = todayFn();
   const existing = st.plans[wk];
+  const light = isLightWeek(st.liftGoals, wk);
   const plan = E.buildWeek({
     ...planCtx(st), weekStart: wk, activities: activities(st), routine: st.routine, previousPlan: existing || null,
-    deload: !!existing?.deload || st.lastDeloadWeek === wk, weightGoal: st.weightGoal?.active ? st.weightGoal : null,
+    deload: light || (!!existing?.deload && !existing.forGoal) || (st.lastDeloadWeek === wk && !existing?.forGoal), weightGoal: st.weightGoal?.active ? st.weightGoal : null,
   });
   if (fresh) plan.sessions = plan.sessions.filter((s) => s.date >= today || existing?.sessions.some((x) => x.id === s.id));
   for (const s of plan.sessions) {
     const was = existing?.sessions.find((x) => x.id === s.id);
-    if (!was || (existing.adapted && was.settled)) continue;
+    if (!was || was.away || (existing.adapted && was.settled)) continue;
     if (was.skipped) s.skipped = true;
     if (was.settled) s.settled = true;
   }
   if (existing?.counted) plan.counted = existing.adapted ? [] : existing.counted;
   if (existing?.opened) plan.opened = true;
-  const kept = keepFinished(existing, plan, st);
+  if (light) plan.forGoal = true;
+  const isDone = (id) => st.workouts.some((w) => w.sessionId === id);
+  const rested = applyResting(plan, st.resting, { ...planCtx(st), today });
+  const ready = applyAway(applyGoals(rested, st.liftGoals, { library: library(st), isDone }), st.away, isDone);
+  const kept = keepFinished(existing, ready, st);
   store.commit((s) => { s.plans[wk] = kept; }, { silent });
   return kept;
 }
@@ -356,7 +368,8 @@ export function ensureWeek(wk) {
   if (wk !== thisWk || st.plans[wk].opened) return;
   store.commit((s) => {
     const started = s.workouts.some((w) => w.date >= wk) || s.activeWorkout;
-    const left = started || s.plans[wk].deload ? [] : A.untrained(s.plans[addDays(wk, -7)], s.workouts, (id) => exById(s, id)?.primary);
+    const left = started || s.plans[wk].deload || awayDays(s.away, addDays(wk, -7)) ? [] : A.untrained(s.plans[addDays(wk, -7)], s.workouts, (id) => exById(s, id)?.primary);
+    if (s.plans[wk].forGoal) s.lastDeloadWeek = wk;
     s.plans[wk] = { ...(left.length ? A.bringForward(s.plans[wk], left) : s.plans[wk]), opened: true };
   }, { silent: true });
 }

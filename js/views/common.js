@@ -9,6 +9,7 @@ import { gameState } from '../game.js';
 import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
 import { estimateSessionSec } from '../engine.js';
 import { zone2 } from '../weight.js';
+import { restingIds } from '../away.js';
 import { metricSeries } from '../stats.js';
 import { addDays, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
 
@@ -19,9 +20,12 @@ export const actName = (st, id) => findActivity(id, st.customActivities)?.name |
 export const exById = (st, id) => findExercise(id, st.customExercises);
 export const profileOf = (st, id) => st.profiles.find((p) => p.id === id) || st.profiles[0];
 
+/** Exercises never to suggest: ones the person ruled out, and ones being rested. */
+export const prefsOf = (st) => ({ ...st.exercisePrefs, exclude: [...st.exercisePrefs.exclude, ...restingIds(st.resting)] });
+
 /** What filling a day needs to know about this person. */
 export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets, finisher: !!(st.weightGoal?.active && st.weightGoal.finishers),
-  library: library(st), profiles: st.profiles, settings: st.settings, prefs: st.exercisePrefs });
+  library: library(st), profiles: st.profiles, settings: st.settings, prefs: prefsOf(st) });
 
 // ---------- Pictures ----------
 
@@ -45,6 +49,9 @@ export function muscleText(muscles, max = 4) {
 
 export const equipText = (equip) => (equip?.length ? equip.map((alt) => alt.map((t) => EQUIPMENT_LABEL[t]).join(' + ')).join(' or ') : 'No equipment');
 
+/** Extra buttons for the exercise sheet, added by other modules. Each: (st, exId, close) => Node|null */
+export const infoExtras = [];
+
 /** How to do an exercise: start and finish pictures, steps, and what it works. `action`: optional {label, run}. */
 export function exerciseInfo(st, exId, { action = null } = {}) {
   const ex = exById(st, exId);
@@ -62,6 +69,7 @@ export function exerciseInfo(st, exId, { action = null } = {}) {
         h('div.small', h('i.swatch.l3'), h('b', 'Main muscle'), ' ', h('span.muted', MUSCLE_LABEL[ex.primary])),
         ex.secondary?.length ? h('div.small', h('i.swatch.l1'), h('b', 'Also works'), ' ', h('span.muted', ex.secondary.map((m) => MUSCLE_LABEL[m]).join(', '))) : null,
         h('div.small', h('b', 'Equipment'), ' ', h('span.muted', equipText(ex.equip))))),
+    infoExtras.map((f) => f(st, exId, close)),
     action ? h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); action.run(); } }, action.label)) : null));
 }
 
@@ -81,8 +89,16 @@ export function activityInfo(st, id) {
 /** An exercise's picture as a button that opens its how-to. */
 export const howBtn = (st, exId, cls = '', opts) => h('button.icon-btn.how', { type: 'button', 'aria-label': `How to do ${exName(st, exId)}`, onclick: () => exerciseInfo(store.get(), exId, opts) }, exIcon(exById(st, exId), cls));
 
+/** Handle for dragToReorder(). onStep(-1|1) moves it with the arrow keys. */
+export const dragGrip = (name, i, n, onStep) => h('button.grip', { type: 'button', 'aria-label': `Reorder ${name}, ${i + 1} of ${n}. Drag, or use the up and down arrow keys`, onkeydown: (ev) => {
+  const d = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
+  if (!d || i + d < 0 || i + d >= n) return;
+  ev.preventDefault();
+  onStep(d);
+} }, icon('grip'));
+
 /** Inputs for the points, streak and quest rules. */
-export const gameInput = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal, goals: st.game.goals, exMuscle: (id) => exById(st, id)?.primary || null, today });
+export const gameInput = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, weightGoal: st.weightGoal, goals: st.game.goals, away: st.away, exMuscle: (id) => exById(st, id)?.primary || null, today });
 export const game = (st, today) => gameState(gameInput(st, today));
 
 export function latestMetric(st, key) {
@@ -120,7 +136,7 @@ export function weekStrip(st, wk, today, { onDay } = {}) {
       });
       const adhoc = st.workouts.some((w) => w.date === date && !w.sessionId);
       if (adhoc) dots.push(h('span.dot.done'));
-      const label = `${date === today ? 'Today, ' : ''}${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (workoutForSession(st, s.id) ? ' (done)' : s.skipped ? ' (skipped)' : date < today ? ' (missed)' : '')).join(', ') : adhoc ? 'extra workout' : 'rest'}`;
+      const label = `${date === today ? 'Today, ' : ''}${WEEKDAY_SHORT[i]} ${fmtDate(date)}: ${sessions.length ? sessions.map((s) => s.name + (workoutForSession(st, s.id) ? ' (done)' : s.away ? ' (away)' : s.skipped ? ' (skipped)' : date < today ? ' (missed)' : '')).join(', ') : adhoc ? 'extra workout' : 'rest'}`;
       return h(onDay ? 'button.d' : 'div.d', { type: onDay ? 'button' : undefined, role: onDay ? undefined : 'img', class: date === today ? 'today' : date < today ? 'past' : '', 'aria-label': label, onclick: onDay ? () => onDay(date) : undefined },
         h('span', WEEKDAY_SHORT[i][0]),
         h('strong', String(Number(date.slice(8)))),
@@ -145,7 +161,7 @@ export function sessionLines(st, s, { action = null } = {}) {
   const labels = supersetLabels(s.exercises);
   const rows = s.exercises.map((e, i) => h('button.ex-line.tap', { type: 'button', 'aria-label': `${exName(st, e.exId)}, ${e.sets} sets of ${e.repMin} to ${e.repMax}. How to do it`, onclick: () => exerciseInfo(st, e.exId, { action: action?.(e.exId) }) }, exIcon(exById(st, e.exId), '.sm'),
     h('span.grow', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' }, title: 'Superset' }, labels[i]) : null, exName(st, e.exId)),
-    h('span.muted.num', `${e.sets} × ${e.repMin}–${e.repMax}`)));
+    h('span.muted.num', e.test ? 'Test day' : `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`)));
   for (const c of (s.cardio || []).filter((x) => x.finisher)) rows.push(cardioLine(c, h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), `${c.minutes} min`));
   return rows;
 }

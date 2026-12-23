@@ -257,6 +257,7 @@ main {
 .link-btn.bad { color: var(--bad); }
 .icon-btn { background: none; border: 0; padding: 0; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 14px; flex: none; }
 .plain, .ex-line.tap { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+button.grow.plain { min-height: 44px; }
 /* A row of equal secondary actions: icon over label. */
 .acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 4px; border: 0; border-radius: var(--r-md); background: var(--fill); font-size: .82rem; font-weight: 600; cursor: pointer; white-space: nowrap; transition: transform .12s ease; }
@@ -598,6 +599,18 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .badge-tile.locked .badge-ic { background: none; box-shadow: inset 0 0 0 2px var(--line); color: var(--muted); }
 .catchup { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .catchup > .row > .ic { color: var(--accent); }
+.link-btn.why { align-self: flex-start; margin: -11px 0 -11px auto; padding: 0 0 0 6px; font-size: .88rem; }
+.card.feel { gap: 10px; }
+/* A goal week by week. */
+.week-line { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.week-line:last-child { border-bottom: 0; }
+.week-line > .num { white-space: nowrap; }
+.week-line > .num.wrap { white-space: normal; text-align: right; }
+/* Matches a goal's dashed line on a chart. */
+.goal-key { display: inline-block; width: 18px; height: 0; border-top: 2px dashed var(--warn); vertical-align: middle; margin-right: 8px; }
+.accent-text { color: var(--accent); }
+/* What a suggestion would change, line by line. */
+.changes { list-style: none; margin: 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; background: var(--fill); border-radius: var(--r-md); font-size: .92rem; }
 .points { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .points li { display: flex; align-items: center; gap: 12px; }
 .points b, .points .small { display: block; }
@@ -667,6 +680,12 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .tick { display: grid; place-items: center; width: 100%; height: var(--tap); border-radius: var(--r-md); border: 0; background: var(--fill); cursor: pointer; color: var(--muted); }
 .tick.on { background: var(--good); color: var(--good-ink); }
 .ex-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); cursor: pointer; min-height: 64px; transition: transform .12s ease; }
+.big-text .dates { grid-template-columns: 1fr; }
+/* The row is one button plus a drag handle. */
+.ex-list { display: flex; flex-direction: column; gap: 10px; }
+.ex-tap { flex: 1; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.ex-row .grip { margin: 0 -8px 0 -6px; }
+.sorting > .card.sortable > :not(:first-child) { display: none; }
 .ex-row.complete { background: transparent; box-shadow: none; }
 .ex-row.complete .ex-name { color: var(--muted); }
 .setup { display: flex; align-items: center; gap: 6px; color: var(--accent); }
@@ -702,6 +721,9 @@ button.streak.on .ic:first-child svg { fill: color-mix(in srgb, var(--streak) 30
 .rest { margin: 0 -14px; padding: 0 14px; }
 .rest.run, .rest.over { position: relative; padding-top: 14px; padding-bottom: 8px; background: color-mix(in srgb, var(--accent) 20%, var(--card-2)); }
 .rest.over { padding-bottom: 12px; background: var(--good); color: var(--good-ink); }
+.rest-edit { display: block; text-align: left; min-height: 48px; }
+.rest-edit > span { display: block; }
+.rest-label b { color: var(--text); text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; }
 .rest-label { font-size: .8rem; font-weight: 650; color: color-mix(in srgb, var(--text) 78%, transparent); }
 .rest .count { font-size: 3rem; line-height: 1; font-weight: 750; letter-spacing: -.03em; font-variant-numeric: tabular-nums; min-width: 4ch; }
 .rest .count.small-count { font-size: 1.5rem; letter-spacing: -.01em; }

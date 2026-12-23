@@ -185,7 +185,7 @@ function planEditor(r, { goal = store.get().builder.goal, name = null, onBack = 
           h('span.grow', h('b', 'Day, time and place'), h('div.small.muted', `${DAY[d.weekday - 1]} ${d.startTime} · ${d.minutes} min · ${profileOf(st, d.profileId).name}`)), icon(more ? 'chev_u' : 'chev_d', '.go')),
         more ? h('div.stack',
           dayChips([d.weekday], (w) => { d.weekday = w; draw(); }, [1, 2, 3, 4, 5, 6, 7].filter((w) => w !== d.weekday && !free.includes(w))),
-          segmented({ small: true, label: 'Time available', value: d.minutes, options: MINUTES.map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => refill({ minutes: v }) }),
+          segmented({ small: true, label: 'Time available', value: d.minutes, options: [...new Set([...MINUTES, d.minutes])].sort((a, b) => a - b).map((m) => ({ value: m, label: `${m} min` })), onChange: (v) => refill({ minutes: v }) }),
           h('div.grid2',
             field('Where', h('select', { onchange: (e) => refill({ profileId: e.target.value }) }, st.profiles.map((p) => h('option', { value: p.id, selected: p.id === d.profileId }, p.name)))),
             field('Start time', h('input', { type: 'time', value: d.startTime, onchange: (e) => { d.startTime = e.target.value || d.startTime; } }))),

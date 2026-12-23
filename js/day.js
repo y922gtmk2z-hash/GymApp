@@ -1,0 +1,89 @@
+// Adjusting to the day: a lighter session when you feel rough, a new weight when a set surprises, and why each number is what it is. Pure.
+import { addIncrement, loadKind, roundDownToIncrement } from './units.js';
+import { isWorking } from './stats.js';
+import { addDays, clone } from './util.js';
+
+export const FEELS = [{ id: 'rough', label: 'Rough' }, { id: 'ok', label: 'OK' }, { id: 'great', label: 'Great' }];
+const SHORT_SLEEP = 6;
+
+/** Hours slept, if it was logged since yesterday and was short. */
+export function shortSleep(metrics, today) {
+  const m = metrics.filter((x) => x.date >= addDays(today, -1) && x.date <= today && Number.isFinite(x.sleepHrs)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  return m && m.sleepHrs < SHORT_SLEEP ? m.sleepHrs : null;
+}
+
+/** A rough day: about 10% less weight and one set fewer. Sets already done, and test days, stay as they are. */
+export function ease(entries, exOf, units) {
+  return entries.map((entry) => {
+    if (entry.test || !entry.suggestion || entry.eased) return entry;
+    const e = clone(entry);
+    const kind = loadKind(exOf(e.exId));
+    const less = (kg) => (kg ? roundDownToIncrement(kg * 0.9, kind, units) : kg);
+    const open = (s) => !s.done;
+    if (e.sets.filter((s) => !s.warmup).length > 2) {
+      const last = e.sets.map((s, i) => (open(s) && !s.warmup ? i : -1)).filter((i) => i >= 0).pop();
+      if (last !== undefined) e.sets.splice(last, 1);
+    }
+    const easier = (r) => (r ? Math.max(1, Math.round(r * 0.8)) : r);
+    // With no weight to take off, do fewer reps.
+    e.sets = e.sets.map((s) => (!open(s) ? s : s.kg ? { ...s, kg: less(s.kg) } : { ...s, reps: easier(s.reps) }));
+    const { kg, reps } = e.suggestion;
+    e.suggestion = { ...e.suggestion, kg: less(kg), reps: kg ? reps : reps.map(easier), reason: 'rough' };
+    e.eased = true;
+    return e;
+  });
+}
+
+/**
+ * The set just done was far better or worse than planned: a weight for the ones left, or null.
+ * Returns {dir: 'up'|'down', kg, reps, diff}. Asked once per exercise.
+ */
+export function surprise(entry, j, ex, units, maxKg = null) {
+  const s = entry.sets[j];
+  if (!s || entry.test || entry.asked || !isWorking(s) || !s.kg || !ex) return null;
+  const left = entry.sets.filter((x, k) => k > j && !x.done && !x.warmup);
+  if (!left.length || !left.some((x) => x.kg === s.kg)) return null;
+  const kind = loadKind(ex);
+  if (s.reps >= entry.repMax + 2 || (s.reps >= entry.repMax && s.rir >= 4)) {
+    const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units));
+    return kg > s.kg ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
+  }
+  if (s.reps <= entry.repMin - 2) {
+    const kg = roundDownToIncrement(s.kg * 0.9, kind, units);
+    return kg > 0 && kg < s.kg ? { dir: 'down', kg, reps: entry.repMin, diff: entry.repMin - s.reps } : null;
+  }
+  return null;
+}
+
+/** Use a new weight for the sets still to do. */
+export function retune(entry, j, { kg, reps }) {
+  const e = clone(entry);
+  e.sets = e.sets.map((s, k) => (k > j && !s.done && !s.warmup ? { ...s, kg, reps } : s));
+  return { ...e, asked: true };
+}
+
+// ---------- Why this? ----------
+
+const WHY = {
+  increase: 'You reached the top of your rep range on every set last time, so the weight goes up one step and the reps start again from the bottom.',
+  increase_easy: 'You reached the top of your rep range with plenty left, so the weight goes up two steps.',
+  reps: 'You\'re inside your rep range but not at the top yet. Same weight, one more rep on each set. Reach the top on every set and the weight goes up.',
+  repeat: 'Some sets fell short of the bottom of your rep range last time. Same weight until every set gets there.',
+  short_rest: 'Your rests got shorter recently, which costs a few reps at first. Same weight while you get used to it.',
+  stall: 'Two sessions in a row fell short, so it drops about 10%. A short step back usually gets things moving again.',
+  deload: 'This is a lighter week, so it\'s about 10% down. Next week carries on from where you were.',
+  top_hard: 'You reached the top of your range, but with nothing left. One more session here before the weight goes up.',
+  reps_only: 'You\'re at the top of your range and there\'s no weight to add here, so aim for an extra rep.',
+  max_weight: 'You\'re using the heaviest weight in this gym\'s list, so it adds reps instead.',
+  rebuild: 'You\'re building back after a break. Strength returns faster than it was built, so the steps are bigger until you\'re back where you were.',
+  rough: 'You said today feels rough, so it\'s about 10% lighter with a set less. Next time carries on from your usual weight.',
+  test: 'Test day. The singles build up from about 90% of your best, so the last one is your best shot. Stop if your form goes.',
+  test_reps: 'Test day. One all-out set, then another try if you want it.',
+};
+
+/** Why the weight is what it is, in a sentence or two. */
+export function whyWeight(sug, days = null) {
+  if (!sug) return 'There\'s no history for this one yet. Pick a weight you can control for every rep. From next time the app works it out from what you did.';
+  if (sug.reason === 'layoff') return `It's been ${sug.days || days || 14} days since you last did this, so it starts lighter. If it goes well you'll be back to your old weight within a few sessions.`;
+  return WHY[sug.reason] || '';
+}

@@ -1,7 +1,7 @@
 // Rest timer. Timestamp-based: stores the end time, never counts ticks.
 // Pure maths at the top (Node-tested); audio/vibration helpers below touch browser APIs only when called.
 
-export const QUICK_CHIPS = [60, 90, 120, 180];
+export const QUICK_CHIPS = [30, 45, 60, 90, 120, 180];
 
 export function startTimer(durationSec, exId = null, now = Date.now()) {
   return { startedAt: now, endAt: now + durationSec * 1000, durationSec, exId, alerted: false };
@@ -19,6 +19,12 @@ export const isOver = (timer, now = Date.now()) => !!timer && remaining(timer, n
 export function adjust(timer, deltaSec, now = Date.now()) {
   const endAt = Math.max(now, timer.endAt + deltaSec * 1000);
   return { ...timer, endAt, durationSec: Math.max(0, timer.durationSec + deltaSec), alerted: endAt > now ? false : timer.alerted };
+}
+
+/** Change the full length of a running rest. Time already rested still counts. */
+export function retime(timer, sec, now = Date.now()) {
+  const endAt = Math.max(now, timer.startedAt + sec * 1000);
+  return { ...timer, endAt, durationSec: sec, alerted: endAt > now ? false : timer.alerted };
 }
 
 export function display(sec) {

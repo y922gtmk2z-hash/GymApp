@@ -6,7 +6,7 @@ import { estimateSessionSec } from '../engine.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, EQUIPMENT_LABEL } from '../data.js';
 import { today as todayFn, clone } from '../util.js';
-import { library, exById, exIcon, exName, bodyFig, sessionLevels, icon, supersetLabels, howBtn } from './common.js';
+import { library, exById, exIcon, exName, bodyFig, sessionLevels, icon, supersetLabels, howBtn, prefsOf } from './common.js';
 import { swapPicker } from './edit.js';
 import { startWorkout } from './workout.js';
 
@@ -42,7 +42,7 @@ export function quickSheet() {
 
   const build = () => {
     const s = store.get();
-    const { session, warnings } = Q.buildQuick({ ...d, library: library(s), settings: s.settings, prefs: s.exercisePrefs });
+    const { session, warnings } = Q.buildQuick({ ...d, library: library(s), settings: s.settings, prefs: prefsOf(s) });
     if (!session) { toast(warnings[0]); return; }
     store.commit((x) => { x.quick = { minutes: d.minutes, muscles: [...d.muscles], equipment: [...d.equipment], goal: d.goal, supersets: d.supersets }; }, { silent: true });
     session.goal = d.goal;

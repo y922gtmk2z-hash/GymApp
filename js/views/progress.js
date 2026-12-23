@@ -9,6 +9,9 @@ import { MUSCLES, MUSCLE_LABEL } from '../data.js';
 import { fromKg, toKg, fmtWeight, fmtBodyWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, planFor, icon, exIcon, volRow } from './common.js';
+import { goalProgressCard, goalSheet, goalTitle } from './goals.js';
+import { recordCard } from './record.js';
+import { activeGoals, MAX_GOALS } from '../goals.js';
 import { liftGains } from '../game.js';
 import { milestones, nextMilestones, activityByDay } from '../milestones.js';
 
@@ -304,6 +307,7 @@ function renderLifts(stack, ctx) {
     return;
   }
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
+  for (const g of activeGoals(st.liftGoals)) stack.append(goalProgressCard(st, g, today));
   const gains = gainsCard(ctx, today);
   if (gains) stack.append(gains);
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
@@ -312,7 +316,7 @@ function renderLifts(stack, ctx) {
   const pts = C.filterRange(series, from, today).map((p) => ({ x: p.x, y: fromKg(p.y, units) }));
   const key = `lift:${ui.lift}:e1rm`;
   const target = st.targets[key];
-  const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, fmt: (v) => String(round(v, 1)), title: 'Estimated max chart' });
+  const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, fmt: (v) => String(round(v, 1)), title: 'Estimated max chart', goal: goalLine(st, 'kg') });
   const bests = S.exerciseBests(ui.lift, st.workouts);
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === ui.lift).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
   stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
@@ -321,12 +325,27 @@ function renderLifts(stack, ctx) {
     chartBox(chart),
     rangePicker(ctx),
     h('p.tiny.muted', 'Est. max (1RM) is the most you could probably lift once, worked out from your best set of 12 reps or fewer.'),
-    targetBlock(ctx, key, { start: series[0]?.y ?? null, current: series[series.length - 1]?.y ?? null, def: { weight: true }, label: 'Est. max', fmt: (v) => fmtWeight(v, units) })));
+    goalLink(st, target)));
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
     prs.length ? h('div', prs.slice(0, ui.allPrs ? prs.length : 6).map((p) => h('div.line',
       icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${p.reps} reps at ${fmtWeight(p.kg, units)}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. Your first session sets the baseline.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
+}
+
+/** The path from where a goal started to its number, for the lift on show. */
+function goalLine(st, kind) {
+  const g = activeGoals(st.liftGoals).find((x) => x.exId === ui.lift && x.kind === kind);
+  const v = (kg) => (kind === 'reps' ? kg : fromKg(kg, st.settings.units));
+  return g ? [{ x: g.from, y: v(g.start) }, { x: g.by, y: v(g.target) }] : null;
+}
+
+/** Under a lift's chart: its goal, or a way to set one. */
+function goalLink(st, target) {
+  const g = activeGoals(st.liftGoals).find((x) => x.exId === ui.lift);
+  if (g) return h('p.small.muted', h('span.goal-key', { 'aria-hidden': 'true' }), `Dashed line: ${goalTitle(st, g)} by ${fmtDate(g.by, { year: true })}`);
+  if (activeGoals(st.liftGoals).length >= MAX_GOALS || st.resting.some((r) => r.exId === ui.lift && !r.back)) return null;
+  return h('button.btn.block', { type: 'button', onclick: () => goalSheet({ exId: ui.lift, target: target ?? null }) }, icon('target'), 'Set a goal for this lift');
 }
 
 function spark(series) {
@@ -360,10 +379,10 @@ function renderRepsLift(stack, ctx, ids) {
   stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
     liftButton(ctx, ids),
     h('div.tiles', tile(String(best), 'Best reps in a set'), tile(String(series.length), 'Sessions')),
-    chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: 'Best reps chart' })),
+    chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: 'Best reps chart', goal: goalLine(st, 'reps') })),
     rangePicker(ctx),
     h('p.tiny.muted', 'Bodyweight exercise: progress is your best set each session.'),
-    targetBlock(ctx, key, { start: series[0]?.y ?? null, current: series[series.length - 1]?.y ?? null, def: { unit: 'reps' }, label: 'Reps', fmt: (v) => `${v} reps` })));
+    goalLink(st, target)));
 }
 
 // ---------- Consistency and badges ----------
@@ -473,5 +492,5 @@ function renderVolume(stack, ctx) {
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
   const curPlan = planFor(st, wk) || Object.values(st.plans).sort((a, b) => (a.weekStart < b.weekStart ? 1 : -1))[0];
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
-  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), badgesCard(st, ctx));
+  stack.append(summaryCard(st, planFor(st, wk), today, wk), trendCard(ctx, curPlan, today, weeks), musclesCard(ctx, sets, curPlan, today, weeks), consistencyCard(st, today), recordCard(st, today), badgesCard(st, ctx));
 }

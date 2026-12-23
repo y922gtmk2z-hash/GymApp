@@ -636,17 +636,20 @@ export function exerciseHistory(exId, workouts, { before = null, excludeId = nul
     if (excludeId && w.id === excludeId) continue;
     if (before && w.date > before) continue;
     for (const e of w.exercises || []) {
-      if (e.exId !== exId) continue;
+      if (e.exId !== exId || e.test || e.eased) continue; // test days and lighter sessions say nothing about normal sets
       const sets = workingSets(e);
-      if (sets.length) out.push({ date: w.date, endedAt: w.endedAt || 0, workoutId: w.id, sets, repMin: e.repMin, repMax: e.repMax });
+      if (sets.length) out.push({ date: w.date, endedAt: w.endedAt || 0, workoutId: w.id, sets, repMin: e.repMin, repMax: e.repMax, restSec: e.restSec });
     }
   }
   return out.sort((a, b) => (a.date === b.date ? b.endedAt - a.endedAt : a.date < b.date ? 1 : -1));
 }
 
+/** Much shorter rests than a session or two ago: fewer reps are expected at first. */
+const restsCut = (history) => history.slice(2, 4).some((h) => h.restSec >= (history[0].restSec || Infinity) * 1.5);
+
 /** Two most recent sessions each had at least half their working sets below repMin. */
 export function isStalled(history, repMin) {
-  if (history.length < 2) return false;
+  if (history.length < 2 || restsCut(history)) return false;
   return history.slice(0, 2).every((h) => {
     const min = h.repMin ?? repMin;
     const below = h.sets.filter((s) => s.reps < min).length;
@@ -654,12 +657,42 @@ export function isStalled(history, repMin) {
   });
 }
 
+// ---------- Time off ----------
+
+/** Days without lifting before weights start lower. */
+export const LAYOFF_DAYS = 14;
+const REBUILD_DAYS = 42;
+const layoffCut = (days) => (days >= 56 ? 0.3 : days >= 28 ? 0.2 : 0.1);
+
+/** Dates of workouts with lifting in them, oldest first. */
+export const liftDates = (workouts) => [...new Set(workouts.filter((w) => (w.exercises || []).some((e) => workingSets(e).length)).map((w) => w.date))].sort();
+
+/** Longest stretch without lifting between two dates. */
+function longestGap(dates, from, to) {
+  let at = from;
+  let max = 0;
+  for (const d of [...dates.filter((x) => x > from && x < to), to]) { max = Math.max(max, daysBetween(at, d)); at = d; }
+  return max;
+}
+
 /**
  * Suggest the next weight and reps for an exercise.
  * planned: {sets, repMin, repMax}. Returns null with no history, else {kg, reps[], reason}.
+ * today and dates (liftDates) let it ease back in after time off. dates: [] looks at this exercise alone.
  */
-export function suggestNext(ex, history, planned, units = 'kg', { deload = false, maxKg = null } = {}) {
-  if (!history?.length) return null;
+export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null } = {}) {
+  if (!fullHistory?.length) return null;
+  let history = fullHistory;
+  let before = null; // the last session before a break we're still building back from
+  if (today && dates) {
+    const off = longestGap(dates, history[0].date, today);
+    if (off >= LAYOFF_DAYS) return afterLayoff(ex, history[0], planned, units, off);
+    const k = history.findIndex((h, i) => i > 0 && longestGap(dates, h.date, history[i - 1].date) >= LAYOFF_DAYS);
+    if (k > 0) {
+      if (daysBetween(history[k - 1].date, today) <= REBUILD_DAYS) before = history[k];
+      history = history.slice(0, k);
+    }
+  }
   const last = history[0].sets;
   const kind = loadKind(ex);
   const kg = Math.max(...last.map((s) => s.kg || 0));
@@ -673,6 +706,12 @@ export function suggestNext(ex, history, planned, units = 'kg', { deload = false
   if (isStalled(history, repMin)) return { kg: roundDownToIncrement(kg * 0.9, kind, units), reps: repsArr(() => repMin), reason: 'stall' };
   const allTop = top.length === last.length ? last.every((s) => s.reps >= repMax) : top.every((s) => s.reps >= repMax);
   const allMin = top.every((s) => s.reps >= repMin);
+  // Strength comes back faster than it was built: climb in bigger steps until the old weight.
+  const old = before ? Math.max(...before.sets.map((s) => s.kg || 0)) : 0;
+  if (allMin && old > kg) {
+    const half = roundDownToIncrement(kg + (old - kg) / 2, kind, units);
+    return { kg: Math.min(old, Math.max(half, addIncrement(kg, kind, units))), reps: repsArr(() => repMin), reason: 'rebuild' };
+  }
   // Effort (reps in reserve), when logged: a set taken to failure holds the weight; every set
   // with 3+ in reserve earns a double step.
   const rirs = top.map((s) => s.rir).filter((r) => Number.isFinite(r));
@@ -689,7 +728,18 @@ export function suggestNext(ex, history, planned, units = 'kg', { deload = false
     return { kg: next, reps: repsArr(() => repMin), reason: logged && Math.min(...rirs) >= 3 ? 'increase_easy' : 'increase' };
   }
   if (allMin) return { kg, reps: repsArr((r) => Math.min(repMax, r + 1)), reason: 'reps' };
-  return { kg, reps: repsArr((r) => r), reason: 'repeat' };
+  return { kg, reps: repsArr((r) => r), reason: restsCut(history) ? 'short_rest' : 'repeat' };
+}
+
+function afterLayoff(ex, last, planned, units, days) {
+  const cut = layoffCut(days);
+  const kind = loadKind(ex);
+  const kg = Math.max(...last.sets.map((s) => s.kg || 0));
+  const top = last.sets.filter((s) => (s.kg || 0) === kg);
+  const reps = (i) => Math.min(planned.repMax, (top[i] ?? top[top.length - 1]).reps);
+  const nSets = planned?.sets || last.sets.length;
+  return { kg: roundDownToIncrement(kg * (1 - cut), kind, units), days,
+    reps: Array.from({ length: nSets }, (_, i) => (kg ? Math.max(planned.repMin, reps(i)) : Math.max(1, Math.round(reps(i) * (1 - cut))))), reason: 'layoff' };
 }
 
 export const REASON_TEXT = {
@@ -701,6 +751,12 @@ export const REASON_TEXT = {
   reps_only: 'Top of range: add reps, load or a harder variation',
   top_hard: 'Top of range but at your limit: repeat once more',
   increase_easy: 'Felt easy: a bigger jump this time',
+  layoff: 'After a break: start lighter, then build back up',
+  rebuild: 'Building back up to where you were',
+  short_rest: 'Shorter rests cost a few reps at first: repeat this weight',
+  test: 'Test day: build up in singles, resting a few minutes. Use safety bars or a spotter',
+  test_reps: 'Test day: one all-out set. Stop when your form goes',
+  rough: 'Lighter today, because you feel rough',
   max_weight: 'Heaviest weight you have: add reps instead',
 };
 

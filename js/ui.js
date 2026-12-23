@@ -186,8 +186,9 @@ export function dragToReorder(list, onDrop) {
     const rows = [...list.children].filter((r) => r.classList.contains('sortable'));
     const row = grip.closest('.sortable');
     const from = rows.indexOf(row);
-    const scroller = list.closest('.sheet-body');
-    const foot = scroller?.querySelector('.sheet-foot');
+    const scroller = list.closest('.sheet-body, #overlay');
+    const foot = scroller?.querySelector('.sheet-foot, .dock');
+    const head = scroller?.querySelector('.ov-head');
     const before = { top: row.getBoundingClientRect().top, h: list.offsetHeight, scroll: scroller?.scrollTop };
     list.classList.add('sorting'); // also folds an open row, so every row is a similar height
     row.classList.add('lifted');
@@ -230,12 +231,13 @@ export function dragToReorder(list, onDrop) {
       if (scroller) {
         const box = scroller.getBoundingClientRect();
         const bottom = foot ? Math.min(box.bottom, foot.getBoundingClientRect().top) : box.bottom;
-        const past = y < box.top + 56 ? y - box.top - 56 : y > bottom - 56 ? y - bottom + 56 : 0;
+        const roof = head ? head.getBoundingClientRect().bottom : box.top;
+        const past = y < roof + 56 ? y - roof - 56 : y > bottom - 56 ? y - bottom + 56 : 0;
         // Picked up at the edge: wait until it leaves, or is pushed further towards it.
         if (!past || (y - e.clientY) * past > 0 && Math.abs(y - e.clientY) > 8) canScroll = true;
         // Never past the list itself: there's nowhere to drop beyond it.
         const b = list.getBoundingClientRect();
-        if (canScroll && ((past < 0 && b.top + boxes[0].top < box.top) || (past > 0 && b.top + last.top + last.h > bottom))) {
+        if (canScroll && ((past < 0 && b.top + boxes[0].top < roof) || (past > 0 && b.top + last.top + last.h > bottom))) {
           scroller.scrollTop += Math.max(-12, Math.min(12, past / 5));
           place();
         }

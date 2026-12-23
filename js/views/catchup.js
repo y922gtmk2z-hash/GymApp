@@ -3,6 +3,7 @@ import { h, sheet, toast } from '../ui.js';
 import * as store from '../store.js';
 import * as A from '../adapt.js';
 import { today as todayFn, weekStart, weekday, addDays, clone } from '../util.js';
+import { isAway } from '../away.js';
 import { bodyFig, exById, icon, muscleText, planCtx, sessionLevels, sessionLines } from './common.js';
 
 const DAY = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -15,9 +16,11 @@ function suggestion() {
   const plan = st.plans[weekStart(today)];
   if (!plan || !st.routine || st.activeWorkout) return null;
   const p = A.propose({ ...planCtx(st), goal: plan.goal, plan, workouts: st.workouts, today, exMuscle: (id) => exById(st, id)?.primary || null });
-  if (p) return { p };
+  const here = (d) => !isAway(st.away, d);
+  if (p) return { p: { ...p, days: p.days.filter(here) } };
   const c = A.missedCardio({ plan, workouts: st.workouts, today });
-  return c ? { c } : null;
+  const days = c?.days.filter(here) || [];
+  return days.length ? { c: { ...c, days } } : null;
 }
 
 export const hasCatchUp = () => !!suggestion();

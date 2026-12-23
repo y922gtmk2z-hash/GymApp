@@ -4,7 +4,7 @@ import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
-import { library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText } from './common.js';
+import { library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, dragGrip } from './common.js';
 
 /** Muscle filter chips with pictures. Single choice; '' = all. */
 export function muscleFilter(value, onChange) {
@@ -20,7 +20,7 @@ export function muscleFilter(value, onChange) {
 /** Pick exercises. With `multi`, the sheet stays open so several can be added. */
 export function exercisePicker({ title = 'Add exercise', profile, onPick, multi = false }) {
   const st = store.get();
-  const excl = new Set(st.exercisePrefs.exclude);
+  const excl = new Set(prefsOf(st).exclude);
   const fav = new Set(st.exercisePrefs.favourite);
   const avail = E.availableExercises(library(st), profile).filter((e) => !excl.has(e.id)).sort((a, b) => fav.has(b.id) - fav.has(a.id));
   sheet(title, (close) => {
@@ -56,7 +56,7 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
 export function swapPicker({ exId, profile, onPick, used = [] }) {
   const st = store.get();
   const fav = new Set(st.exercisePrefs.favourite);
-  const alts = E.suggestAlternatives(exId, profile, library(st), st.exercisePrefs).filter((e) => !used.includes(e.id));
+  const alts = E.suggestAlternatives(exId, profile, library(st), prefsOf(st)).filter((e) => !used.includes(e.id));
   sheet(`Instead of ${exName(st, exId)}`, (close) => alts.length
     ? h('div', alts.map((ex, i) => h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => { close(); onPick(ex); } },
       h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name), h('div.small.muted', i === 0 ? h('b.good', 'Closest match · ') : null, equipText(ex.equip))), icon('chev_r', '.go')))))
@@ -104,13 +104,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw }) {
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
               h('div.small.muted.num', `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`} · rest ${e.restSec}s`)),
             icon(isOpen ? 'chev_u' : 'chev_d', '.go')),
-          xs.length > 1 ? h('button.grip', { type: 'button', 'aria-label': `Reorder ${ex?.name || e.exId}, ${i + 1} of ${xs.length}. Drag, or use the up and down arrow keys`, onkeydown: (ev) => {
-            const d = { ArrowUp: -1, ArrowDown: 1 }[ev.key];
-            if (!d) return;
-            ev.preventDefault();
-            reorder(i, i + d);
-            el.querySelectorAll('.grip')[Math.max(0, Math.min(xs.length - 1, i + d))]?.focus();
-          } }, icon('grip')) : null),
+          xs.length > 1 ? dragGrip(ex?.name || e.exId, i, xs.length, (d) => { reorder(i, i + d); el.querySelectorAll('.grip')[i + d]?.focus(); }) : null),
         isOpen ? h('div.edit-body',
           stepRow('Sets', String(e.sets), (d) => apply(L.patch(xs, i, { sets: e.sets + d }))),
           stepRow('Reps from', String(e.repMin), (d) => apply(L.patch(xs, i, { repMin: e.repMin + d }))),
