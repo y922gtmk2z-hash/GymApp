@@ -8,6 +8,7 @@ import { addDays, daysBetween, fmtDate, today as todayFn, weekStart, WEEKDAY_SHO
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as A from '../adapt.js';
+import { moveToPlace } from '../place.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 import { editPlan, setupWizard } from './setup.js';
 import { openMove } from './week.js';
@@ -267,12 +268,26 @@ export function editSession(wk, id, { startWith = null, onMove = null, onClose =
     onClose?.();
     const s = find();
     if (!s || JSON.stringify(s.exercises) === start) return;
-    const oneOff = s.adapted || store.get().plans[wk].deload;
+    const oneOff = s.adapted || s.usual || store.get().plans[wk].deload;
     toast('Saved for this week', oneOff ? {} : { action: 'Every week', ms: 7000, onAction: () => {
       const undo = keepEveryWeek(wk, id);
       toast('Your plan now uses this every week', { action: 'Undo', ms: 7000, onAction: undo });
     } });
   } });
+}
+
+const placeCtx = (st, plan) => ({ ...planCtx(st, plan.goal), resting: st.resting, today: todayFn(), deload: !!plan.deload });
+
+/** Do a planned workout somewhere else today, or back where it was planned. */
+export function changePlace(wk, id, to) {
+  const st = store.get();
+  const plan = st.plans[wk];
+  const place = profileOf(st, to);
+  const r = moveToPlace(plan.sessions.find((x) => x.id === id), to, plan.sessions.filter((x) => x.id !== id && x.kind === 'lift' && !x.skipped), placeCtx(st, plan));
+  if (!r) { toast(`Nothing here works with your ${place.name} equipment. Check it in Settings.`, { ms: 5000 }); return; }
+  updatePlan(wk, (p) => ({ ...p, sessions: p.sessions.map((x) => (x.id === id ? r.session : x)) }));
+  toast(!r.session.usual ? 'Back to your usual exercises' : [r.swapped ? `${r.swapped} exercise${r.swapped > 1 ? 's' : ''} swapped for ${place.name.toLowerCase()}.` : 'Every exercise works there.',
+    r.missing.length ? `Nothing there for ${muscleText(r.missing).toLowerCase()}.` : null].filter(Boolean).join(' '));
 }
 
 /** Use this week's version of a workout every week. Returns an undo. */
@@ -318,6 +333,11 @@ export function rebuildWeek(wk, { fresh = false, silent = false } = {}) {
   const isDone = (id) => st.workouts.some((w) => w.sessionId === id);
   const rested = applyResting(plan, st.resting, { ...planCtx(st), today });
   const ready = applyAway(applyGoals(rested, st.liftGoals, { library: library(st), isDone }), st.away, isDone);
+  // One that was moved somewhere else stays there.
+  ready.sessions = ready.sessions.map((s) => {
+    const was = existing?.sessions.find((x) => x.id === s.id);
+    return was?.usual && s.date >= today && !s.test ? moveToPlace(s, was.profileId, ready.sessions.filter((x) => x.id !== s.id && x.kind === 'lift'), placeCtx(st, ready))?.session || s : s;
+  });
   const kept = keepFinished(existing, ready, st);
   store.commit((s) => { s.plans[wk] = kept; }, { silent });
   return kept;

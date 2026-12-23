@@ -12,7 +12,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - **No Apple Health integration.** Field names and units mirror Health for manual copying.
 
 ## Module rules
-- `js/engine.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/streak.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js`, `js/away.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/figure.js`, `js/howto.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
+- `js/engine.js`, `js/stats.js`, `js/schema.js`, `js/ics.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/streak.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/adapt.js`, `js/away.js`, `js/place.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/figure.js`, `js/howto.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
 - Views (`js/views/*`) render with `h()` from `js/ui.js`, read `ctx.state`, and change state only via `ctx.commit(fn)`. Use `{ silent: true }` for keystroke-level edits so the view does not re-render under the cursor.
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 
@@ -25,6 +25,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) bef
 - Doing another planned workout today goes through `doToday()` (`js/adapt.js`): it swaps days for this week only, so nothing counts as missed.
 - The workout dock's Done button logs **one set**, then starts the rest timer. Never make one tap complete an exercise.
 - Rests are `DEFAULT_REST` (30s) until changed. Change them only through `setRest()` (`js/routine.js`), so settings, the plan and planned weeks never disagree.
+- Doing a planned workout somewhere else goes through `moveToPlace()` (`js/place.js`): same session id, day, muscles and sets, for that day only. The planned version is kept as `session.usual`, so going back is exact. Never offer it for a test day, and never save a session with `usual` to the routine.
 - Time off: `state.away` ranges set sessions aside (`session.away`), so nothing there is ever missed; a week with 3+ days away is skipped by the streak. `suggestNext()` needs `today` and `dates` to ease weights back after 14+ days off.
 - An exercise being rested (`state.resting`) is replaced in planned weeks only, with the original kept as `was`. The routine keeps the original. Use `prefsOf()` for anything that suggests exercises, so rested ones never appear.
 - `state.routine` is the one weekly plan. Each day is chosen by muscle (`day.muscles`), filled by `fill.js`, and named after its muscles unless `day.named`. `day.tuned` means exercises were edited by hand: never refill those. `buildWeek` uses the routine as is: never trim or reorder it. "Just this week" edits touch only the plan.

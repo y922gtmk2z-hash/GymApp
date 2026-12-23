@@ -7,7 +7,7 @@ import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { weekSheet, DAY } from './week.js';
-import { editSession, ensureWeek } from './plan.js';
+import { changePlace, editSession, ensureWeek } from './plan.js';
 import { setupWizard } from './setup.js';
 import { awayCard, wasAwayBanner } from './away.js';
 import { catchUpCard, catchUpSheet } from './catchup.js';
@@ -220,12 +220,13 @@ function sessionCard(ctx, s) {
   const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
   const lifted = done ? S.workoutVolume(done) : null;
   const facts = (done
-    ? [done.durationSec ? fmtDuration(done.durationSec) : null, lifted.sets ? `${lifted.sets} sets` : null, lifted.volume ? fmtVolume(lifted.volume, st.settings.units) : null]
+    ? [done.durationSec ? fmtDuration(done.durationSec) : null, lifted.sets ? `${lifted.sets} set${lifted.sets > 1 ? 's' : ''}` : null, lifted.volume ? fmtVolume(lifted.volume, st.settings.units) : null]
     : [`${mins} min`, cardio ? actName(st, s.cardio[0].activityId) : `${s.exercises.length} exercises`, s.test ? 'Test day' : null]).filter(Boolean).join(' · ');
   const acts = [
     cardio ? null : done ? act('list', 'Exercises', 'See exercises', () => exercisesSheet(ctx, s))
       : act('edit', 'Edit', 'Edit muscles and exercises', () => (resume ? ctx.editMuscles() : editSession(weekStart(s.date), s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }))),
     !cardio && !done && !resume && mins > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => shortSheet(ctx, s)) : null,
+    !cardio && !done && !resume && !s.test && st.profiles.length > 1 ? placeAct(st, s, act) : null,
   ].filter(Boolean);
   return h('section.card.hero', { class: [cardio ? 'cardio' : '', done ? 'is-done' : ''].join(' '), 'aria-label': `Today: ${s.name}` },
     h('div.hero-top',
@@ -235,6 +236,20 @@ function sessionCard(ctx, s) {
       cardio ? h('span.hero-ic', actIcon(s.cardio[0].activityId, '.xl')) : bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     done ? null : h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : cardio ? 'Start cardio' : 'Start workout'),
     acts.length ? h('div.acts.plain-acts', acts) : null);
+}
+
+const atPlace = (name) => (/^home$/i.test(name) ? 'At home' : /^gym$/i.test(name) ? 'At the gym' : `At ${name}`);
+
+/** Not where it was planned today: same workout, with what's there. One tap when there's only one other place. */
+function placeAct(st, s, act) {
+  const go = (p) => changePlace(weekStart(s.date), s.id, p.id);
+  const others = st.profiles.filter((p) => p.id !== s.profileId);
+  const usual = s.usual && others.find((p) => p.id === s.usual.profileId);
+  const one = others.length === 1 ? others[0] : null;
+  if (one) return act(one.id === 'home' ? 'home' : 'dumbbell', atPlace(one.name), `${atPlace(one.name)} today? Swap to exercises you can do there`, () => go(one));
+  return act('home', 'Place', 'Somewhere else today? Swap to exercises you can do there', () => sheet('Where are you today?', (close) => h('div.stack.tight',
+    h('p.small.muted', 'Same muscles, with exercises you can do there. It still counts as today\'s workout.'),
+    (usual ? [usual, ...others.filter((p) => p !== usual)] : others).map((p) => h('button.btn.big.block', { type: 'button', onclick: () => { close(); go(p); } }, atPlace(p.name))))));
 }
 
 // ---------- First-run setup ----------

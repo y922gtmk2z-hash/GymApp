@@ -3,7 +3,7 @@ import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 7;
+export const VERSION = 8;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -167,6 +167,9 @@ MIGRATIONS[6] = (s) => {
     targets: { ...(target ? { 'metric:weightKg': target } : {}), ...(s.targets || {}) } };
 };
 
+// Version 8: a planned session can be done somewhere else for the day (`usual`, see place.js). Nothing older has one.
+MIGRATIONS[7] = (s) => ({ ...s, version: 8 });
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -213,6 +216,7 @@ export function validate(s) {
   else for (const [wk, p] of Object.entries(s.plans)) {
     if (!isDate(wk)) err(`plans key ${wk} is not a date`);
     if (!p || !Array.isArray(p.sessions)) err(`plans[${wk}].sessions must be a list`);
+    else if (p.sessions.some((x) => x?.usual !== undefined && (typeof x.usual?.profileId !== 'string' || !Array.isArray(x.usual.exercises) || !Array.isArray(x.usual.missing)))) err(`plans[${wk}] has a malformed session`);
   }
   if (Array.isArray(s.workouts)) s.workouts.forEach((w, i) => {
     if (!w || typeof w.id !== 'string' || !isDate(w.date)) { err(`workouts[${i}] needs id and date`); return; }

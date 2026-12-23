@@ -264,6 +264,10 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - Saved for this week as you go. "Every week" is offered afterwards, not asked.
 - On the week list, tapping a workout edits it; Move is inside, for anyone not dragging.
 
+## 7j. [R12] At home today (2026-12-23)
+- One tap on today's workout switches it to the other place's equipment. What can be done there stays; the rest becomes the closest exercise for the same muscle. With three or more places it asks which.
+- It counts as the planned workout, applies to that day only, and going back restores it exactly.
+
 ## 7i. [R11] Three tabs (2026-12-23)
 - Home, Plan and Progress. "More" is gone: settings, exercises, equipment and backup are behind the gear, top right, with a dot when an update is ready.
 - Progress opens on goals and lifts, then training (with past workouts), then weight. Strength goals moved here from Plan.

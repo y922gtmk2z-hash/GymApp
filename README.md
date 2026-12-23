@@ -14,6 +14,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 
 More things you can do:
 
+- **Training at home today?** Tap **At home** on today's workout. Exercises you can't do there are swapped for the same muscle, and it still counts as the planned workout. Tap again to go back. It uses the equipment under Settings > Equipment.
 - **Do something else:** tap **Something else** on Home to swap in another workout from your week, make a quick one, or log cardio.
 - **Change what you train:** tap **Edit** on today's workout (or the pencil during one, or any workout in your week). Its muscles are highlighted: tap to add one or take it out, and the exercises follow. It's for this week unless you choose **Every week**.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
