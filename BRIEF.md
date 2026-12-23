@@ -291,6 +291,7 @@ Training days vary each week, so workouts no longer have one.
 ## 7l. [R14] Fewer workouts, and rest days (2026-12-23)
 - How many workouts are in the plan is up to the user, and separate from how often they train. Setup suggests three for anyone training five days or more. "Choose" on Plan cuts the list down in one go.
 - Once every workout has been done, the next day is a rest day on Home, with "Train anyway". The weekly goal leaves room for it.
+- The rest day can be seen coming: Home says "Workout 2 of 3" and lists it under "Then", Plan shows it where it falls in the order, and finishing the last workout says it's next.
 - A workout done today is marked "Done today" in Plan and is never "Next" until tomorrow, even after dragging it to the top or making a new plan.
 - Home shows everything done today: planned, quick and cardio. Tap one for its details. Quick workout starts from Home in one tap. After finishing, Home offers two things: the next session, or a quick workout. "Something else" is only there before training.
 - Home has no blank half: the main card lists its exercises, or the best sets once it's done, the next workout follows, and the week shows its days.

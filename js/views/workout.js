@@ -5,7 +5,7 @@ import * as E from '../engine.js';
 import * as T from '../timer.js';
 import * as L from '../loading.js';
 import * as R from '../routine.js';
-import { lastDone, openSessions, upNext } from '../rotation.js';
+import { lastDone, openSessions, restDay, upNext } from '../rotation.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
@@ -1096,8 +1096,11 @@ function weekLine(st) {
   const { streak, week: w } = streakOf(st, todayFn());
   const day = st.routine?.active && st.routine.sessions.length > 1 ? upNext(st.routine, lastDone(st))[0] : null;
   const s = day && openSessions(st.plans[weekStart(todayFn())], st.workouts).find((x) => x.dayId === day.id);
-  const next = day ? ` Next: ${(s || day).name}.` : '';
-  return ( w.hit ? `Weekly goal met: ${w.days} of ${w.goal} days.${streak > 1 ? ` ${streak} weeks in a row.` : ''}` : `${w.days} of ${w.goal} days this week.`) + next;
+  const name = (s || day)?.name;
+  const rest = day && restDay(st, todayFn());
+  if (rest) return `That's all ${st.routine.sessions.length} done. ${rest === todayFn() ? 'Today' : 'Tomorrow'}'s a rest day, then ${name}.${w.hit ? ' Weekly goal met.' : ` ${w.days} of ${w.goal} days this week.`}`;
+  const next = day ? ` Next: ${name}.` : '';
+  return (w.hit ? `Weekly goal met: ${w.days} of ${w.goal} days.${streak > 1 ? ` ${streak} weeks in a row.` : ''}` : `${w.days} of ${w.goal} days this week.`) + next;
 }
 
 function summarySheet(w) {

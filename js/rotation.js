@@ -49,16 +49,29 @@ export function lastDone(st) {
   return out;
 }
 
-/** The rest day after every workout in the plan has been done: its date, today or tomorrow. Null when it isn't due, or was trained through. */
-export function restDay(st, today) {
+/** The round so far: how many workouts make one (n), which are done, and when the last full round ended. Null with fewer than 2 workouts. */
+export function roundNow(st, today) {
   const { sessions = [], round = '' } = st.routine || {};
   if (sessions.length < 2) return null;
-  let seen = new Set();
+  let done = new Set();
   let end = null;
   for (const t of turns(st).filter((x) => x.date >= round && x.date <= today).sort((a, b) => (later(a, b) ? 1 : -1))) {
-    seen.add(t.id);
-    if (seen.size === sessions.length) { end = t.date; seen = new Set(); }
+    done.add(t.id);
+    if (done.size === sessions.length) { end = t.date; done = new Set(); }
   }
+  return { n: sessions.length, done, end };
+}
+
+/** How many of these workouts, done in this order, come before the round's rest day. Null when they don't finish it. */
+export function untilRest(round, ids) {
+  const done = new Set(round?.done);
+  const i = round ? ids.findIndex((id) => done.add(id).size === round.n) : -1;
+  return i < 0 ? null : i + 1;
+}
+
+/** The rest day after every workout in the plan has been done: its date, today or tomorrow. Null when it isn't due, or was trained through. */
+export function restDay(st, today) {
+  const end = roundNow(st, today)?.end;
   if (!end || st.workouts.some((w) => w.date > end && w.exercises?.length)) return null;
   const rest = addDays(end, 1);
   return rest >= today ? rest : null;

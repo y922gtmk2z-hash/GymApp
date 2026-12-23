@@ -108,6 +108,25 @@ test('a rest day follows once every workout is done, on whatever days', () => {
   assert.equal(Rot.restDay(st, at(9)), at(9));
 });
 
+test('the rest day can be seen coming', () => {
+  const st = fresh();
+  const at = (n) => addDays(MON, n);
+  const up = (n) => Rot.untilRest(Rot.roundNow(st, at(n)), open(st, at(n)).map((s) => s.dayId));
+  assert.equal(up(0), 3);
+  train(st, at(0));
+  assert.deepEqual([...Rot.roundNow(st, at(0)).done], ['day1']);
+  assert.equal(up(1), 2, 'two to go');
+  train(st, at(1));
+  assert.equal(up(2), 1);
+  assert.equal(Rot.untilRest(Rot.roundNow(st, at(2)), ['day1', 'day3']), 2, 'one done again first doesn\'t count twice');
+  assert.equal(Rot.untilRest(Rot.roundNow(st, at(2)), ['day1']), null);
+  train(st, at(2));
+  assert.equal(Rot.roundNow(st, at(2)).done.size, 0, 'a new round');
+  assert.equal(up(4), 3);
+  assert.equal(Rot.roundNow(fresh(1), MON), null);
+  assert.equal(Rot.untilRest(null, ['day1']), null);
+});
+
 test('rounds count from when the plan was cut down, and one workout has no rounds', () => {
   const st = fresh(5);
   for (const n of [0, 1, 2]) train(st, addDays(MON, n));
