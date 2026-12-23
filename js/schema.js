@@ -3,7 +3,7 @@ import { MUSCLES, defaultProfiles, dayName, findExercise } from './data.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 5;
+export const VERSION = 6;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -153,6 +153,13 @@ MIGRATIONS[4] = (s) => {
   return out;
 };
 
+// Version 6: workouts say where they were done, so gym and home weights don't get mixed up.
+// Old ones take it from the planned day they belong to, when that's still known.
+MIGRATIONS[5] = (s) => {
+  const where = new Map(Object.values(s.plans || {}).flatMap((p) => (p.sessions || []).map((x) => [x.id, x.profileId || null])));
+  return { ...s, version: 6, workouts: (s.workouts || []).map((w) => ('place' in w ? w : { ...w, place: where.get(w.sessionId) ?? null })) };
+};
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -202,6 +209,7 @@ export function validate(s) {
   }
   if (Array.isArray(s.workouts)) s.workouts.forEach((w, i) => {
     if (!w || typeof w.id !== 'string' || !isDate(w.date)) { err(`workouts[${i}] needs id and date`); return; }
+    if (w.place != null && typeof w.place !== 'string') err(`workouts[${i}].place must be a profile id`);
     if (!Array.isArray(w.exercises)) { err(`workouts[${i}].exercises must be a list`); return; }
     w.exercises.forEach((e, j) => {
       if (!e || typeof e.exId !== 'string' || !Array.isArray(e.sets)) err(`workouts[${i}].exercises[${j}] is malformed`);

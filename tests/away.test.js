@@ -35,7 +35,7 @@ test('training other things in the meantime is not a break', () => {
 test('builds back in bigger steps, never past the old weight', () => {
   const ws = [lift('2026-01-01', 100, [8, 8, 8]), lift('2026-02-05', 80, [8, 8, 8])];
   const a = next(ws, '2026-02-08');
-  assert.deepEqual([a.kg, a.reason], [90, 'rebuild']);
+  assert.deepEqual([a.kg, a.reason], [87.5, 'rebuild'], 'about 10% at most');
   ws.push(lift('2026-02-08', 90, [8, 8, 7]));
   assert.equal(next(ws, '2026-02-12').kg, 95);
   ws.push(lift('2026-02-12', 97.5, [8, 8, 7]));

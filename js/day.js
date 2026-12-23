@@ -68,13 +68,15 @@ const WHY = {
   increase: 'You reached the top of your rep range on every set last time, so the weight goes up one step and the reps start again from the bottom.',
   increase_easy: 'You reached the top of your rep range with plenty left, so the weight goes up two steps.',
   reps: 'You\'re inside your rep range but not at the top yet. Same weight, one more rep on each set. Reach the top on every set and the weight goes up.',
-  repeat: 'Some sets fell short of the bottom of your rep range last time. Same weight until every set gets there.',
+  repeat: 'Some sets fell short of your rep range last time. Same weight, and one more rep on those.',
+  stuck: 'You\'ve been at this weight for four sessions without gaining a rep, so it drops about 10%. Building back up usually gets things moving.',
+  range: 'Your plan asks for different reps than last time, so the weight is worked out again to suit. It starts on the easy side.',
   short_rest: 'Your rests got shorter recently, which costs a few reps at first. Same weight while you get used to it.',
   stall: 'Two sessions in a row fell short, so it drops about 10%. A short step back usually gets things moving again.',
   deload: 'This is a lighter week, so it\'s about 10% down. Next week carries on from where you were.',
   top_hard: 'You reached the top of your range, but with nothing left. One more session here before the weight goes up.',
   reps_only: 'You\'re at the top of your range and there\'s no weight to add here, so aim for an extra rep.',
-  max_weight: 'You\'re using the heaviest weight in this gym\'s list, so it adds reps instead.',
+  max_weight: 'This is the heaviest weight listed for where you are, so it adds reps instead.',
   rebuild: 'You\'re building back after a break. Strength returns faster than it was built, so the steps are bigger until you\'re back where you were.',
   rough: 'You said today feels rough, so it\'s about 10% lighter with a set less. Next time carries on from your usual weight.',
   test: 'Test day. The singles build up from about 90% of your best, so the last one is your best shot. Stop if your form goes.',
@@ -85,5 +87,6 @@ const WHY = {
 export function whyWeight(sug, days = null) {
   if (!sug) return 'There\'s no history for this one yet. Pick a weight you can control for every rep. From next time the app works it out from what you did.';
   if (sug.reason === 'layoff') return `It's been ${sug.days || days || 14} days since you last did this, so it starts lighter. If it goes well you'll be back to your old weight within a few sessions.`;
+  if (sug.reason === 'rusty') return `You've kept training, but it's been ${sug.days || days} days since this one, so it starts a little lighter.`;
   return WHY[sug.reason] || '';
 }

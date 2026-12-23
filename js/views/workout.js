@@ -67,7 +67,7 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   const rr = planned.repMin ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
   const nSets = planned.sets || 3;
   const tries = planned.test ? attempts(planned.test, bestNow(st, ex.id), ex, st.settings.units) : null;
-  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), today: todayFn(),
+  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), place: profile?.id || null, today: todayFn(),
     // Just back from resting this exercise: go by its own gap, even if everything else carried on.
     dates: st.resting.some((r) => r.exId === ex.id) ? [] : E.liftDates(st.workouts) });
   const sets = Array.from({ length: nSets }, (_, i) => ({ kg: tries ? tries[i].kg : sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
@@ -101,10 +101,12 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   const plan = found.plan;
   const session = quick || (found.session && minutes ? E.shortenSession(found.session, minutes, plan.focus) : found.session);
   const deload = !!plan?.deload;
-  const profile = session?.profileId ? profileOf(st, session.profileId) : null;
+  // A quick workout with a place's kit is done at that place.
+  const kit = (xs) => STRENGTH_EQUIPMENT.filter((t) => t !== 'bodyweight' && xs.includes(t)).join();
+  const profile = session?.profileId ? profileOf(st, session.profileId) : equipment ? st.profiles.find((p) => kit(p.equipment) === kit(equipment)) || null : null;
   const w = {
     id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(equipment ? { equipment } : {}),
-    name: session?.name || 'Workout', goal: quick?.goal || plan?.goal || st.builder.goal, profileId: session?.profileId || null, deload,
+    name: session?.name || 'Workout', goal: quick?.goal || plan?.goal || st.builder.goal, profileId: profile?.id || null, deload,
     note: '', exercises: [], cardio: [],
   };
   if (session) {
@@ -334,6 +336,32 @@ function surpriseCard(st, w, e, i, ex) {
       h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].asked = true; }, { rerender: true }) }, `Stay at ${now}`)));
 }
 
+/** First time with this kit somewhere new: how heavy does it go? Asked once per place, so weights you don't have are never suggested. */
+function heaviestCard(st, w, e, i, ex) {
+  const profile = w.profileId ? profileOf(st, w.profileId) : null;
+  const key = { dumbbell: 'dumbbellMaxKg', kettlebell: 'kettlebellMaxKg' }[loadKind(ex)];
+  if (w.editingId || !key || !profile || profile.weights?.[key] || profile.weights?.[`${key}Asked`] || e.sets.some((s) => s.done)) return null;
+  const from = E.exerciseHistory(e.exId, st.workouts)[0]?.place;
+  if (!from || from === profile.id) return null;
+  let kg = null;
+  const save = (max) => commitAW((a, s) => {
+    const p = s.profiles.find((x) => x.id === profile.id);
+    p.weights = { ...(p.weights || {}), [key]: max, [`${key}Asked`]: true };
+    if (!max) return;
+    a.exercises = a.exercises.map((x) => {
+      const it = exById(s, x.exId);
+      if (loadKind(it) !== loadKind(ex) || x.test || !x.suggestion || !(x.suggestion.kg > max) || x.sets.some((q) => q.done)) return x;
+      const { sets, suggestion } = makeEntry(s, it, { sets: x.sets.filter((q) => !q.warmup).length, goal: a.goal, repMin: x.repMin, repMax: x.repMax, restSec: x.restSec }, { deload: a.deload, profile: p, warmups: x.sets.some((q) => q.warmup) });
+      return { ...x, sets, suggestion };
+    });
+  }, { rerender: true });
+  const word = loadKind(ex);
+  return h('div.banner.info', h('strong', `How heavy do the ${word}s go here?`), h('span.small', `So you're never asked for more than ${profile.name} has.`),
+    h('div.row.nowrap', numInput({ value: '', placeholder: units(), label: `Heaviest ${word} at ${profile.name} in ${units()}`, onInput: (v) => { kg = toKg(parseNum(v), units()); } }),
+      h('button.btn.small.primary', { type: 'button', onclick: () => { if (kg > 0) save(kg); else toast('Enter the heaviest weight'); } }, 'Save'),
+      h('button.btn.small', { type: 'button', onclick: () => save(null) }, 'Heavy enough')));
+}
+
 /** Why this weight, and why this exercise. */
 function whySheet(i) {
   const st = store.get();
@@ -341,7 +369,7 @@ function whySheet(i) {
   const e = w.exercises[i];
   const ex = exById(st, e.exId);
   const u = units();
-  const hist = E.exerciseHistory(e.exId, st.workouts).slice(0, 3);
+  const hist = E.historyAt(E.exerciseHistory(e.exId, st.workouts), w.profileId, loadKind(ex)).slice(0, 3);
   const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId);
   const planned = st.routine?.sessions.some((d) => d.exercises.some((x) => x.exId === e.exId));
   const priority = st.builder.focus[ex.primary] === 'priority';
@@ -515,7 +543,7 @@ function addSet(i) {
 }
 
 function lastText(st, w, exId) {
-  const hist = E.exerciseHistory(exId, st.workouts, { excludeId: w.editingId });
+  const hist = E.historyAt(E.exerciseHistory(exId, st.workouts, { excludeId: w.editingId }), w.profileId, loadKind(exById(st, exId)));
   if (!hist.length) return null;
   const last = hist[0];
   return `Last ${fmtDate(last.date)}: ${last.sets.map((s) => `${displayWeight(s.kg, units())}×${s.reps}`).join(', ')}`;
@@ -563,7 +591,7 @@ function exerciseCard(st, w, e, i, next, label) {
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
-    !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
+    !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
     h('div.set-row.head', { class: effort ? 'effort' : '' }, h('span.center', 'Set'), h('span.center', u), h('span.center', 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
     h('div.acts.plain-acts',
@@ -668,7 +696,7 @@ function exerciseMenu(i) {
     const row = (ic, label, run, cls = '') => h('button.list-btn.menu' + cls, { type: 'button', onclick: () => { close(); run(); } }, icon(ic), h('span.grow', label));
     return h('div',
       row('swap', 'Swap exercise', () => swapSheet(i)),
-      w.editingId ? null : row('ban', 'This hurts', () => hurtsSheet(w.exercises[i].exId, { profile: profileForSwap(store.get(), w), onSwap: (ex) => swapTo(i, ex) })),
+      w.editingId ? null : row('ban', 'This hurts', () => hurtsSheet(w.exercises[i].exId, { profile: profileForSwap(store.get(), w), used: w.exercises.map((e) => e.exId), onSwap: (ex) => (ex ? swapTo(i, ex) : dropRest(i)) })),
       row('bolt', 'Add warm-up sets', () => addWarmups(i)),
       row('timer', 'Change rest time', () => restSheet(i)),
       w.editingId ? null : row('play', 'Start rest timer now', timerSheet),
@@ -778,6 +806,16 @@ function profileForSwap(st, w) {
   if (w.profileId) return profileOf(st, w.profileId);
   if (w.equipment) return { id: 'quick', name: 'Quick', equipment: w.equipment };
   return { id: 'all', name: 'All', equipment: [...new Set(st.profiles.flatMap((p) => p.equipment)), ...STRENGTH_EQUIPMENT] };
+}
+
+/** Stop an exercise here, keeping any sets already done. */
+function dropRest(i) {
+  commitAW((a) => {
+    const done = a.exercises[i].sets.filter((x) => x.done);
+    if (done.length) a.exercises[i].sets = done; else a.exercises.splice(i, 1);
+    a.exercises = E.cleanGroups(a.exercises);
+    focusEx = null; lastLogged = null;
+  }, { rerender: true });
 }
 
 function swapSheet(i) {
@@ -1001,7 +1039,7 @@ async function finish() {
     return;
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
-    sessionId: w.sessionId, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}) };
+    sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}) };
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));
   store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true, finished: saved.id });
   closeOverlay();

@@ -49,7 +49,7 @@ export function withSampleData(base, today) {
       if (sess.date >= today) continue;
       if (rand() < 0.08) continue; // the odd missed session
       const w = { id: uid(), date: sess.date, startedAt: null, endedAt: 1 + i, durationSec: sess.minutes * 60 - Math.round(rand() * 300),
-        sessionId: sess.id, name: sess.name, note: '', exercises: [], cardio: [], prs: [] };
+        sessionId: sess.id, place: sess.profileId || null, name: sess.name, note: '', exercises: [], cardio: [], prs: [] };
       for (const e of sess.exercises) {
         const base = 20 + (hash(e.exId) % 40);
         const kg = Math.round((base + 2.5 * Math.floor(i / 2)) * 2) / 2;

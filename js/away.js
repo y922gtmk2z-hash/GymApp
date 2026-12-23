@@ -1,8 +1,8 @@
 // Time away (holiday, illness) and exercises being rested because they hurt. Pure, DOM-free.
-// away = [{from, to}] inclusive dates. resting = [{exId, since, until, use, back?}]: `use` stands in for it, `until` is when
+// away = [{from, to}] inclusive dates. resting = [{exId, since, until, use, back?}]: `use` stands in for it (null: go without), `until` is when
 // to ask about bringing it back, `back` is the day it returned.
 import { addDays, clone, daysBetween } from './util.js';
-import { isAvailable, repRest, suggestAlternatives } from './engine.js';
+import { isAvailable, painAlternatives, repRest } from './engine.js';
 
 // ---------- Away ----------
 
@@ -71,15 +71,18 @@ export function applyResting(plan, resting, { today, library, profiles, settings
   const list = activeResting(resting);
   if (!list.length) return plan;
   const p = clone(plan);
+  // The stand-in can't be done there, or already is: a different movement, never one like the one that hurts.
+  const other = (exId, profile, free) => { const r = painAlternatives(exId, profile, library, prefs); return r.same ? null : r.list.find(free); };
   for (const s of p.sessions) {
     if (s.date < today || s.kind === 'cardio' || !s.exercises.some((e) => list.some((r) => r.exId === e.exId))) continue;
     const profile = profiles.find((x) => x.id === s.profileId) || profiles[0];
     s.exercises = s.exercises.flatMap((e) => {
       const r = list.find((x) => x.exId === e.exId);
       if (!r) return [e];
+      if (!r.use) return []; // chosen to go without
       const free = (x) => !s.exercises.some((y) => y.exId === x.id) && !list.some((y) => y.exId === x.id);
       const mine = library.find((x) => x.id === r.use);
-      const ex = mine && isAvailable(mine, profile) && free(mine) ? mine : suggestAlternatives(e.exId, profile, library, prefs).find(free);
+      const ex = mine && isAvailable(mine, profile) && free(mine) ? mine : other(e.exId, profile, free);
       if (!ex) return []; // nothing else trains it here, so that day goes without
       const rr = repRest(p.goal, ex.type, ex.id, settings);
       return [{ exId: ex.id, muscle: ex.primary, type: ex.type, sets: e.sets, ...rr, ...(e.group ? { group: e.group } : {}), was: e }];
