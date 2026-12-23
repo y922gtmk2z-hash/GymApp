@@ -24,7 +24,7 @@ function tidy() {
   return s;
 }
 const args = (st) => ({ st, today, library: LIBRARY, profiles: st.profiles, settings: st.settings, goal: 'general', focus: st.builder.focus, prefs: st.exercisePrefs, supersets: false, name });
-const habits = (st) => C.suggest(args(st), C.RULES.slice(0, 4));
+const habits = (st) => C.suggest(args(st), C.HABITS);
 
 test('says nothing when the plan is being followed', () => assert.equal(habits(tidy()), null));
 

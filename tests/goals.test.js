@@ -110,7 +110,7 @@ test('slipping behind suggests more work or more time', () => {
   for (const w of s.workouts) w.exercises = w.exercises.filter((e) => e.exId !== benchId);
   for (let i = 0; i < 10; i++) s.workouts.push(lift(addDays(today, -70 + 7 * i), 52.5));
   s.plans[wk].deload = false;
-  const r = suggest({ st: s, today: at, library: LIBRARY, profiles: s.profiles, settings: s.settings, goal: 'general', focus: s.builder.focus, name }, [RULES[0]]);
+  const r = suggest({ st: s, today: at, library: LIBRARY, profiles: s.profiles, settings: s.settings, goal: 'general', focus: s.builder.focus, name }, [RULES[1]]);
   assert.equal(r.key, 'goal:g1');
   assert.ok(r.options.some((o) => o.edits?.length));
   assert.ok(r.options.some((o) => o.goal?.by > g.by));

@@ -8,7 +8,7 @@ import { extras } from './today.js';
 import { rebuildWeek } from './plan.js';
 import { doExport } from './more.js';
 import { backupState } from '../stats.js';
-import { coachBanner } from './coach.js';
+import { coachBanner, trialBanner } from './coach.js';
 import { goalBanner } from './goals.js';
 import { lightWeeks } from '../goals.js';
 import { restingBanner } from './away.js';
@@ -81,5 +81,5 @@ function backupBanner(ctx, { today }) {
       h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.backupReminder = today; }) }, 'Later')));
 }
 
-extras.top.push(goalBanner, restingBanner, reviewBanner, deloadBanner, coachBanner);
+extras.top.push(goalBanner, trialBanner, restingBanner, reviewBanner, deloadBanner, coachBanner);
 extras.bottom.push(backupBanner);
