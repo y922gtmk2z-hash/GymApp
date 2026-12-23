@@ -8,7 +8,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 ## Using it
 
 1. **Set up my plan** (Home or Plan): pick a goal, how often and how long you train, then the muscles for each workout, such as chest & legs or just chest. Start from a ready-made plan if you like. Exercises are filled in to fit your time and equipment; tap a workout to swap, add or refresh them, or drag them into the order you want. Workouts take turns: train on any day, and Home shows whichever is next. Miss a day and you pick up where you left off. Once you've done them all, the app suggests a rest day.
-2. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan? **Something else > Quick workout** makes one from your time, muscles and equipment.
+2. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan, or fancy something different? **Quick workout** makes one from your time, muscles and equipment.
 3. **Progress** tab: your goals and lifts first, then training and past workouts, then weight. Tap **Check in** to log your weight, and your waist if you like. There is no food or calorie tracking.
 
 More things you can do:

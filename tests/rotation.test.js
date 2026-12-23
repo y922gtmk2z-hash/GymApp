@@ -79,11 +79,13 @@ test('what was done today is never next, even when dragged to the top', () => {
   train(st, MON);
   st.routine = Rot.reorder(st.routine, ['day1', 'day2', 'day3'], { date: MON, at: clock++ });
   assert.deepEqual(ids(open(st, MON)), ['day2', 'day3', 'day1']);
-  assert.ok(!Rot.pickedSince(st.routine, Rot.lastDone(st), MON), 'Home still says what was done');
+  assert.ok(!Rot.pickedSince(st, MON), 'Home still says what was done');
   st.routine = Rot.reorder(st.routine, ['day3', 'day2', 'day1'], { date: MON, at: clock++, picked: true });
-  assert.ok(Rot.pickedSince(st.routine, Rot.lastDone(st), MON));
+  assert.ok(Rot.pickedSince(st, MON));
+  const cardio = { id: 'c', date: MON, endedAt: clock++, sessionId: null, exercises: [], cardio: [{ activityId: 'walk', minutes: 20 }], prs: [] };
+  assert.ok(Rot.pickedSince({ ...st, workouts: [...st.workouts, cardio] }, MON), 'cardio doesn\'t change what was picked');
   assert.equal(train(st, MON), 'day3', 'a second one can still be picked');
-  assert.ok(!Rot.pickedSince(st.routine, Rot.lastDone(st), MON));
+  assert.ok(!Rot.pickedSince(st, MON));
   assert.deepEqual(ids(open(st, addDays(MON, 1))), ['day2', 'day1', 'day3']);
   assert.deepEqual(validate(st), []);
 });

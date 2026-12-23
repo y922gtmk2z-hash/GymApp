@@ -101,11 +101,6 @@ export function sessionMinutes(s) {
   return Math.round(estimateSessionSec(s) / 60);
 }
 
-/** Workouts that came from a planned session. */
-export function workoutForSession(st, sessionId) {
-  return st.workouts.find((w) => w.sessionId === sessionId) || null;
-}
-
 /** The days trained this week. */
 export function weekStrip(st, wk, today) {
   const trained = new Set(st.workouts.map((w) => w.date));
@@ -123,21 +118,6 @@ export function volRow(label, v, t, max, attrs = null) {
   const tgt = t.min === t.max ? `${t.max}` : `${t.min}–${t.max}`;
   return h(attrs ? 'button.vol-row' : 'div.vol-row', attrs ? { type: 'button', ...attrs } : {}, h('span', label),
     bar(v, max, { cls: v >= t.min ? '.good' : '', label: `${label}: ${v} of ${tgt} sets`, mark: t.min }), h('span.num.small', h('b', String(v)), h('span.muted', ` / ${tgt}`)));
-}
-
-/** What's in a session. Every line opens its how-to; `action(exId)` can add a button there. */
-export function sessionLines(st, s, { action = null } = {}) {
-  const cardioLine = (c, label, detail) => h(cardioHowTo(c.activityId) ? 'button.ex-line.tap' : 'div.ex-line', { type: 'button', onclick: () => activityInfo(st, c.activityId) }, actIcon(c.activityId, '.sm'), label, h('span.muted.num', detail));
-  if (s.kind === 'cardio') {
-    const c = s.cardio[0];
-    return [cardioLine(c, h('span.grow', actName(st, c.activityId)), `${c.minutes} min · ${c.intensity === 'intervals' ? 'intervals' : 'steady'}`)];
-  }
-  const labels = supersetLabels(s.exercises);
-  const rows = s.exercises.map((e, i) => h('button.ex-line.tap', { type: 'button', 'aria-label': `${exName(st, e.exId)}, ${e.sets} sets of ${e.repMin} to ${e.repMax}. How to do it`, onclick: () => exerciseInfo(st, e.exId, { action: action?.(e.exId) }) }, exIcon(exById(st, e.exId), '.sm'),
-    h('span.grow', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' }, title: 'Superset' }, labels[i]) : null, exName(st, e.exId)),
-    h('span.muted.num', e.test ? 'Test day' : `${e.sets} × ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}`)));
-  for (const c of (s.cardio || []).filter((x) => x.finisher)) rows.push(cardioLine(c, h('span.grow', { style: { color: 'var(--cardio)' } }, `Finisher: ${actName(st, c.activityId)}`), `${c.minutes} min`));
-  return rows;
 }
 
 /** 'A1', 'A2'... for superset members, null otherwise. */

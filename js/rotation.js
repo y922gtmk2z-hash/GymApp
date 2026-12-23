@@ -82,8 +82,9 @@ export function reorder(routine, ids, now) {
   return { ...routine, sessions: [...routine.sessions].sort((a, b) => rank(a) - rank(b)), since: { ...now } };
 }
 
-/** Was the next workout picked in Something else after the last one was finished? Then it's meant for today. */
-export const pickedSince = (routine, last, today) => !!routine.since?.picked && routine.since.date === today && Object.values(last).every((x) => later(routine.since, x));
+/** Was the next workout picked in Something else, with nothing lifted since? Then it's meant for today. */
+export const pickedSince = ({ routine, workouts }, today) => !!routine.since?.picked && routine.since.date === today
+  && workouts.every((w) => w.date !== today || !w.exercises?.length || (w.endedAt || 0) < routine.since.at);
 
 const isDoneIn = (workouts) => { const ids = new Set(workouts.map((w) => w.sessionId).filter(Boolean)); return (s) => ids.has(s.id); };
 

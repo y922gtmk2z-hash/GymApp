@@ -4,19 +4,22 @@ import * as store from '../store.js';
 import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { fmtVolume, displayWeight } from '../units.js';
 import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
-import { exName, actName, exById, exIcon, actIcon, icon, bodyFig, sessionLevels } from './common.js';
+import { exName, actName, exById, howBtn, actIcon, icon, bodyFig, sessionLevels } from './common.js';
 
 const newestFirst = (workouts) => [...workouts].sort((a, b) => (a.date === b.date ? (b.endedAt || 0) - (a.endedAt || 0) : a.date < b.date ? 1 : -1));
 
-function workoutRow(ctx, w) {
-  const u = ctx.state.settings.units;
+/** What a workout came to: ['45 min', '20 sets', '8,000 kg'], or just the minutes for cardio. */
+export function workoutFacts(st, w) {
   const { volume, sets } = workoutVolume(w);
   const mins = (w.cardio || []).reduce((a, c) => a + c.minutes, 0);
+  return [w.durationSec ? `${Math.max(1, Math.round(w.durationSec / 60))} min` : null, sets ? `${sets} set${sets > 1 ? 's' : ''}` : null, volume ? fmtVolume(volume, st.settings.units) : null, !sets && mins ? 'cardio' : null].filter(Boolean);
+}
+
+function workoutRow(ctx, w) {
   const records = bestPRsByLift(w.prs).length;
-  const facts = [w.durationSec ? `${Math.max(1, Math.round(w.durationSec / 60))} min` : null, sets ? `${sets} sets` : null, volume ? fmtVolume(volume, u) : null, !sets && mins ? 'cardio' : null];
   return h('button.nav-row', { type: 'button', onclick: () => workoutSheet(ctx, w.id) },
     h('span.date', h('span', WEEKDAY_SHORT[weekday(w.date) - 1]), h('b.num', String(Number(w.date.slice(8))))),
-    h('span.grow', h('b', w.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))),
+    h('span.grow', h('b', w.name), h('span.small.muted.dot-list', workoutFacts(ctx.state, w).map((f) => h('span', f)))),
     records ? h('span.pr-tag', { 'aria-label': `${records} record${records > 1 ? 's' : ''}` }, icon('trophy'), String(records)) : null, icon('chev_r', '.go'));
 }
 
@@ -42,14 +45,14 @@ export function renderHistory(root, ctx) {
 
 const monthName = (k) => parseDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
-function workoutSheet(ctx, id) {
+export function workoutSheet(ctx, id) {
   const st = store.get();
   const w = st.workouts.find((x) => x.id === id);
   const u = st.settings.units;
   sheet(w.name, (close) => h('div.stack',
     h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
     w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
-    w.exercises.map((e) => h('div.ex-line.tall', exIcon(exById(st, e.exId)), h('div.grow', h('div.ex-name', exName(st, e.exId)),
+    w.exercises.map((e) => h('div.ex-line.tall', howBtn(st, e.exId), h('div.grow', h('div.ex-name', exName(st, e.exId)),
       h('div.small.muted.num', e.sets.map((s) => `${s.warmup ? 'W ' : ''}${displayWeight(s.kg, u)}×${s.reps}`).join(', ')),
       e.note ? h('div.small', e.note) : null))),
     (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
