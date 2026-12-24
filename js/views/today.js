@@ -2,7 +2,7 @@
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, addDays, weekStart, clone } from '../util.js';
-import { MUSCLES, inSeconds, muscleGroups } from '../data.js';
+import { MUSCLES, muscleGroups } from '../data.js';
 import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
@@ -17,9 +17,8 @@ import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reord
 import { goalLine } from './goals.js';
 import { strengthLine } from './strength.js';
 import * as store from '../store.js';
-import * as S from '../stats.js';
 import { liftsUp } from '../steps.js';
-import { rangeText, setText } from '../units.js';
+import { rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalTag, library } from './common.js';
@@ -129,7 +128,6 @@ function doneCard(ctx, did) {
         up ? h('div.small.up-line', icon('arrow_u'), `${up} lift${up > 1 ? 's' : ''} up on last time`) : null),
       bodyFig(sessionLevels(st, all), '.hero-fig', 'Muscles worked')),
     one ? null : h('div.did-rows', did.map((w) => didRow(ctx, w))),
-    heroList(st, all, true),
     one ? h('div.acts.plain-acts', h('button.act', { type: 'button', 'aria-label': `See ${one.name}`, onclick: () => workoutSheet(ctx, one.id) }, icon('list'), 'Details')) : null);
 }
 
@@ -151,8 +149,8 @@ function tomorrowRow(next, rest, date, say) {
 /** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Either starts from here. */
 function againRow(ctx, s) {
   return h('div.quick-row.again',
-    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), h('span', h('small', 'Do it now'), h('b', s.name))) : null,
-    h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('span', h('small', 'Or your pick'), h('b', 'Quick workout'))));
+    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), h('span', h('small', 'Next in your plan'), h('b', s.name))) : null,
+    h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('b', 'Quick workout')));
 }
 
 /** This week: the days trained, against the goal. Tap for the muscles trained and to change the goal. */
@@ -293,11 +291,9 @@ function sessionCard(ctx, s, { last, today }) {
     h('div.acts.plain-acts', acts));
 }
 
-/** What's in it, or how it went. Shows as many lines as there's room for, so Home never needs scrolling for it. */
-function heroList(st, s, done = false) {
-  const best = (e) => e.sets.filter(S.isWorking).sort((a, b) => (b.kg || 0) - (a.kg || 0) || b.reps - a.reps)[0];
-  const rows = done ? s.exercises.map((e) => [e.exId, best(e), inSeconds(e)]).filter(([, x]) => x).map(([id, x, timed]) => [id, setText(x, st.settings.units, timed)])
-    : s.exercises.map((e) => [e.exId, `${e.sets} × ${rangeText(e)}`]);
+/** What's in it. Shows as many lines as there's room for, so Home never needs scrolling for it. */
+function heroList(st, s) {
+  const rows = s.exercises.map((e) => [e.exId, `${e.sets} × ${rangeText(e)}`]);
   return h('div.hero-list', rows.map(([id, text]) => h('div', h('span.ex-part', h('span.clip', exName(st, id)), goalTag(st, id)), h('span.num.muted', text))));
 }
 

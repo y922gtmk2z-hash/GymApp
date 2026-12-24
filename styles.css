@@ -636,7 +636,11 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .hero-list > div { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .92rem; line-height: 1.25; }
 .week-card { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; gap: 10px; padding: 12px 14px; }
 .week-top { display: flex; align-items: center; gap: 10px; font-size: .95rem; }
-/* After finishing: two equal ways to do more. */
+/* After finishing: two equal ways to do more. With nothing to list, these and the green card share the spare height. */
+@media (min-width: 375px) {
+  html:not(.big-text) .home > .hero.is-done { flex: 1 0 auto; max-height: 300px; justify-content: space-between; }
+  html:not(.big-text) .home > .again { flex: 1 0 auto; max-height: 104px; }
+}
 .again .quick-btn { min-height: 76px; background: color-mix(in srgb, var(--accent) var(--tint), var(--card)); }
 .again .quick-btn:only-child { grid-column: 1 / -1; }
 .again .quick-btn .ic { color: var(--accent); }
