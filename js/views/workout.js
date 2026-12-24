@@ -12,7 +12,7 @@ import { keepAwake, allowSleep } from '../wakelock.js';
 import { attempts, activeGoals, firstOne, fromNone } from '../goals.js';
 import { moreReps, nearLifts } from '../ready.js';
 import * as D from '../day.js';
-import { goalTitle, liftsList, readyText } from './goals.js';
+import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
@@ -1239,7 +1239,9 @@ function summarySheet(w) {
   const u = units();
   const best = bestPRsByLift(w.prs);
   const since = st.lastExportAt ? st.workouts.filter((x) => (x.endedAt || 0) > new Date(st.lastExportAt).getTime()).length : st.workouts.length;
+  const verdict = goalVerdict(st, w, todayFn());
   sheet('Workout saved', (close) => h('div.stack',
+    verdict ? h('div.row.nowrap.verdict', icon('target'), h('b.grow', verdict)) : null,
     h('p.muted', weekLine(st)),
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),

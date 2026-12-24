@@ -1,48 +1,48 @@
-// Suggestion banners on Today: deload, backup reminder. Suggestions only, never forced.
-import { h, toast } from '../ui.js';
+// What Home can say, most important first (insight.js shows one). Suggestions only, never forced.
+import { toast } from '../ui.js';
 import * as store from '../store.js';
 import * as E from '../engine.js';
-import { addDays, daysBetween, isoDate } from '../util.js';
-import { suggestions } from './today.js';
+import { addDays, clone, daysBetween, isoDate } from '../util.js';
+import { insights } from './insight.js';
 import { doExport } from './settings.js';
 import { backupState } from '../stats.js';
-import { coachBanner, trialBanner } from './coach.js';
-import { goalBanner } from './goals.js';
+import * as C from '../coach.js';
+import { coachInsight, trialInsight } from './coach.js';
+import { goalInsight, headingInsight, firstGoalInsight } from './goals.js';
 import { lightWeeks } from '../goals.js';
 import { lastLighterWeek } from '../rotation.js';
-import { restingBanner } from './away.js';
+import { restingInsight, wasAwayInsight } from './away.js';
 
-function deloadBanner(ctx, { today, wk }) {
+/** A lighter week every so often. Quiet if the coach has just asked about recovery. */
+function lighterInsight(ctx, { today, wk }) {
   const st = ctx.state;
   const next = addDays(wk, 7);
   if (st.dismissed?.deload === wk || st.lastDeloadWeek > wk || st.plans[wk]?.deload) return null;
+  if ((st.coach?.log || []).some((x) => x.key === 'slip' && daysBetween(x.date, today) < 28)) return null;
   // A goal already has a lighter week coming.
   if (lightWeeks(st.liftGoals).some((w) => w >= wk && w <= addDays(wk, 14))) return null;
   const s = E.deloadSuggestion(st.workouts, today, lastLighterWeek(st, wk));
   if (!s) return null;
-  const why = s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts have stalled recently.`;
-  return h('div.banner.warn', { role: 'region', 'aria-label': 'Deload suggestion' },
-    h('strong', 'Deload next week?'),
-    h('span.small', `${why} A lighter week (about 60% of the sets, weights down 10%) helps you recover and come back stronger.`),
-    h('div.row',
-      h('button.btn.small.primary', { type: 'button', onclick: () => {
-        store.commit((x) => { x.lastDeloadWeek = next; });
-        toast('Next week will be a deload week');
-      } }, 'Plan a deload'),
-      h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.deload = wk; }) }, 'Not now')));
+  return { key: 'lighter', tone: 'warn', about: 'Recovery', title: 'Time for a lighter week?',
+    text: `${s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts have stalled recently.`} Fewer sets and 10% less weight helps you recover.`,
+    acts: [{ label: 'Make next week lighter', run: () => {
+      const was = clone({ lastDeloadWeek: st.lastDeloadWeek, dismissed: st.dismissed });
+      store.commit((x) => { x.lastDeloadWeek = next; });
+      toast('Next week will be lighter', { action: 'Undo', ms: 7000, onAction: () => store.commit((x) => { Object.assign(x, was); }) });
+    } }],
+    no: { run: () => store.commit((x) => { x.dismissed.deload = wk; }), say: 'Hidden until next week' } };
 }
 
-function backupBanner(ctx, { today }) {
+/** Not about training, so it stays a small line of its own. */
+export function backupLine(ctx, today) {
   const st = ctx.state;
   const b = backupState(st, st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null, today);
-  if (!b.due) return null;
-  if (st.dismissed?.backupReminder && daysBetween(st.dismissed.backupReminder, today) < 7) return null;
-  return h('div.banner.info', { role: 'region', 'aria-label': 'Backup reminder' },
-    h('strong', b.workouts > 1 ? `${b.workouts} workouts aren't backed up` : 'Back up your data'),
-    h('span.small', b.days === null ? 'You haven\'t backed up yet.' : `Your last backup was ${b.days} days ago.`, ' They\'re only on this phone, and iOS can delete them if Safari data is cleared.'),
-    h('div.row',
-      h('button.btn.small.primary', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup'),
-      h('button.btn.small', { type: 'button', onclick: () => store.commit((x) => { x.dismissed.backupReminder = today; }) }, 'Later')));
+  if (!b.due || (st.dismissed?.backupReminder && daysBetween(st.dismissed.backupReminder, today) < 7)) return null;
+  return { title: b.workouts > 1 ? `${b.workouts} workouts aren't backed up` : 'Back up your data',
+    text: `${b.days === null ? 'You haven\'t backed up yet.' : `Your last backup was ${b.days} days ago.`} They're only on this phone, and iOS can delete them if Safari data is cleared.`,
+    save: () => doExport(ctx), later: () => store.commit((x) => { x.dismissed.backupReminder = today; }) };
 }
 
-suggestions.push(goalBanner, trialBanner, restingBanner, backupBanner, deloadBanner, coachBanner);
+const coach = (rules) => (ctx, at) => coachInsight(ctx, at, rules);
+// Goals with a date, recovery, how a change went, chances to do better, then tidying up the plan.
+insights.push(wasAwayInsight, goalInsight, headingInsight('late'), coach(C.RECOVERY), restingInsight, lighterInsight, trialInsight, headingInsight('early'), coach(C.PROGRESS), firstGoalInsight, coach(C.HABITS));

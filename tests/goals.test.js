@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../js/goals.js';
-import { applyEdits, describe, suggest, RULES } from '../js/coach.js';
+import { applyEdits, describe, goalOptions, undoEdits } from '../js/coach.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults, validate, migrate } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
@@ -115,10 +115,58 @@ test('slipping behind suggests more work or more time', () => {
   for (const w of s.workouts) w.exercises = w.exercises.filter((e) => e.exId !== benchId);
   for (let i = 0; i < 10; i++) s.workouts.push(lift(addDays(today, -70 + 7 * i), 52.5));
   s.plans[wk].deload = false;
-  const r = suggest({ st: s, today: at, library: LIBRARY, profiles: s.profiles, settings: s.settings, goal: 'general', focus: s.builder.focus, name }, [RULES[1]]);
-  assert.equal(r.key, 'goal:g1');
-  assert.ok(r.options.some((o) => o.edits?.length));
-  assert.ok(r.options.some((o) => o.goal?.by > g.by));
+  const ctx = { st: s, today: at, library: LIBRARY, profiles: s.profiles, settings: s.settings, goal: 'general', focus: s.builder.focus, name };
+  const st = G.status(g, { workouts: s.workouts, today: at });
+  assert.equal(st.state, 'behind');
+  const r = goalOptions(g, st, ctx);
+  assert.equal(r.outlook.kind, 'late');
+  assert.equal(r.outlook.eta, null, 'flat: no date to give');
+  const more = r.options.find((o) => o.id === 'more');
+  assert.ok(more.edits.length && more.lines.length && more.trial === 4);
+  assert.ok(r.options.find((o) => o.id === 'longer').goal.by > g.by);
+  assert.ok(!r.options.some((o) => o.id === 'lower'), 'no lower number without a pace to go by');
+  // Ending the trial puts back every set, exercise and place in the order.
+  const after = applyEdits(s.routine, more.edits, ctx);
+  assert.notDeepEqual(after.sessions.map((d) => d.exercises), s.routine.sessions.map((d) => d.exercises));
+  const bare = (x) => x.sessions.map((d) => d.exercises.map(({ group, ...e }) => e));
+  assert.deepEqual(bare(applyEdits(after, undoEdits(s.routine, more.edits, ctx), ctx)), bare(s.routine));
+  // One experiment at a time.
+  s.coach.trials = [{ id: 't', since: at, weeks: 4, watch: [], before: {}, undo: [] }];
+  assert.ok(!goalOptions(g, st, ctx).options.some((o) => o.id === 'more'));
+});
+
+test('where a goal is heading, and what it could be instead', () => {
+  // Eight weeks of bench at a steady gain a week, from 60 kg for one rep.
+  const at = (gain, o = {}) => {
+    const g = goal({ from: addDays(today, -56), by: addDays(wk, 7 * 10 + 6), start: 60, target: 80, plan: false, ...o });
+    const ws = Array.from({ length: 9 }, (_, i) => lift(addDays(today, -56 + 7 * i), (60 + gain * i) / (1 + 5 / 30)));
+    const s = G.status(g, { workouts: ws, today });
+    return { g, s, o: G.outlook(g, s, { today }) };
+  };
+  const slow = at(0.7);
+  assert.deepEqual([slow.s.state, slow.o.kind], ['behind', 'late']);
+  assert.ok(slow.o.eta > slow.g.by && slow.o.weeks >= 2);
+  assert.ok(slow.o.longer >= slow.o.eta);
+  assert.equal(slow.o.lower, 72.5, 'a round number this pace gets to');
+  assert.ok(slow.o.gain < slow.o.need);
+  // Taking either choice settles it.
+  assert.notEqual(at(0.7, { target: slow.o.lower }).s.state, 'behind');
+  assert.notEqual(at(0.7, { by: slow.o.longer }).s.state, 'behind');
+
+  const crawl = at(0.05);
+  assert.deepEqual([crawl.o.kind, crawl.o.eta, crawl.o.weeks], ['late', null, null], 'years away: no date given');
+
+  const fine = at(1.1);
+  assert.deepEqual([fine.s.state, fine.o.kind, fine.o.longer, fine.o.higher], ['on_track', 'on', null, null]);
+
+  const fast = at(1.6);
+  assert.deepEqual([fast.s.state, fast.o.kind], ['on_track', 'early']);
+  assert.ok(fast.o.sooner < fast.g.by && fast.o.sooner >= fast.o.eta);
+  assert.equal(fast.o.higher, null, 'nobody keeps up more than 1% a week');
+  assert.equal(at(1.6, { target: 77.5 }).o.higher, 80);
+
+  const early = goal({ from: addDays(today, -7), start: 60, target: 80 });
+  assert.equal(G.outlook(early, G.status(early, { workouts: [lift(today, 50)], today }), { today }), null, 'too soon to say');
 });
 
 test('goals are stored and validated', () => {

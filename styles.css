@@ -396,6 +396,32 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .banner.warn { --c: var(--warn); }
 .banner.good { --c: var(--good); }
 .banner > strong { color: var(--c); }
+/* The one thing worth knowing on Home. Its button is tinted: Start workout stays the filled one. */
+.insight { gap: 3px; padding: 12px 16px 13px; }
+.insight .about { font-size: .8rem; font-weight: 700; color: var(--c); }
+.insight h2 { font-size: 1.12rem; line-height: 1.25; }
+.insight .row { margin-top: 7px; }
+.stack.home:has(.insight) { --gap: 8px; }
+.insight .btn.go { background: color-mix(in srgb, var(--c) 24%, transparent); color: var(--c); }
+/* Room for it: the workout card tightens up. */
+.home:has(.insight) > .hero { gap: 11px; padding: 14px 16px; }
+.home:has(.insight) .hero .facts + .small { display: none; }
+.home:has(.insight) .hero-list { margin-top: -11px; }
+/* The main goal in Progress: where it is, where it should be, where it's heading. */
+.goal-now { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.goal-now .big { font: 700 2.9rem/1 var(--rounded); letter-spacing: -.03em; }
+.goal-now .to { margin-left: auto; text-align: right; }
+.goal-now .to b { display: block; font: 700 1.3rem/1.2 var(--rounded); }
+.forecast { --c: var(--good); padding: 11px 14px; border-radius: var(--r-md); background: color-mix(in srgb, var(--c) 11%, transparent); }
+.forecast.warn { --c: var(--warn); color: var(--text); }
+.forecast.good { color: var(--text); }
+.forecast b { color: var(--c); }
+.choice { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+.choice + .choice { border-top: 1px solid var(--line); }
+.choice b, .choice .small { display: block; }
+.choice .btn { color: var(--accent); }
+.goal-open { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: -6px; padding: 8px 0 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); text-align: left; cursor: pointer; }
+.verdict .ic { color: var(--accent); flex: none; }
 .note { display: flex; gap: 10px; align-items: flex-start; padding: 2px 6px; font-size: .86rem; color: var(--muted); }
 .note .ic { width: 1.1875rem; height: 1.1875rem; margin-top: 1px; }
 .note b { color: var(--text); }
@@ -567,6 +593,8 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .home-line.notice.warn { --n: var(--warn); }
 .home-line.notice.good { --n: var(--good); }
 .home-line b { white-space: nowrap; }
+.home-line.two .grow { min-width: 0; line-height: 1.25; }
+.home-line.two .grow > span { display: block; }
 .home-lines .home-line:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .stack.home { --gap: 10px; }
 /* Home fills the screen: the main card takes whatever height is spare. */
@@ -585,11 +613,13 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .again .quick-btn b { white-space: normal; }
 .home-split .home-line:only-child { grid-column: 1 / -1; }
 .home-split .home-line:last-child > .ic:first-child { color: var(--accent); }
-.home-split { display: grid; grid-template-columns: 1fr 1fr; }
-.home-line + .home-split, .home-split + .home-line { border-top: 1px solid var(--line); }
+.home-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-line + .home-split, .home-split + .home-line, .home-split + .home-split { border-top: 1px solid var(--line); }
 .home-split .home-line + .home-line { border-top: 0; border-left: 1px solid var(--line); }
 .home-split .go { display: none; }
 .home-line.did > .ic:first-child { color: var(--good); }
+.home-split .home-line.half-week > .ic:first-child { color: var(--muted); }
+.home-split .home-line.streaky > .ic:first-child { color: var(--streak); }
 .did-rows { display: flex; flex-direction: column; }
 .did-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: .95rem; color: inherit; text-align: left; cursor: pointer; }
 .did-row + .did-row { border-top: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }

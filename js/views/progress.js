@@ -8,7 +8,7 @@ import { MUSCLES, MUSCLE_LABEL, isTimed } from '../data.js';
 import { countText, fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, icon, exIcon, volRow } from './common.js';
-import { goalProgressCard, goalSheet, goalTitle, newGoal } from './goals.js';
+import { goalSheet, goalTitle, renderGoals } from './goals.js';
 import { recentWorkouts, renderHistory } from './history.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
@@ -23,7 +23,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'lifts', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false };
+const ui = { tab: 'goals', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -38,9 +38,10 @@ export function render(root, ctx) {
   const stack = h('div.stack');
   root.append(stack);
   stack.append(segmented({ label: 'Progress section', value: ui.tab,
-    options: [{ value: 'lifts', label: 'Lifts' }, { value: 'volume', label: 'Training' }, { value: 'body', label: 'Weight' }],
+    options: [{ value: 'goals', label: 'Goals' }, { value: 'lifts', label: 'Lifts' }, { value: 'volume', label: 'Training' }, { value: 'body', label: 'Weight' }],
     onChange: (v) => { ui.tab = v; ctx.rerender(); } }));
-  if (ui.tab === 'body') renderBody(stack, ctx);
+  if (ui.tab === 'goals') renderGoals(stack, ctx);
+  else if (ui.tab === 'body') renderBody(stack, ctx);
   else if (ui.tab === 'lifts') renderLifts(stack, ctx);
   else renderVolume(stack, ctx);
 }
@@ -243,9 +244,6 @@ function renderLifts(stack, ctx) {
   const units = st.settings.units;
   const today = todayFn();
   const ids = liftIds(st, today);
-  for (const g of activeGoals(st.liftGoals)) stack.append(goalProgressCard(st, g, today));
-  const add = newGoal(st, today);
-  if (add) stack.append(add);
   if (!ids.length) {
     stack.append(h('div.card', empty('No lifts yet', 'Finish a workout and your best lifts and records show up here.')));
     return;

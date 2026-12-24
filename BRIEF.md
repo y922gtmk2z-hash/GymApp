@@ -307,6 +307,14 @@ Training days vary each week, so workouts no longer have one.
 - When to try is worked out from every lift for the same muscles: a pulldown of about 0.8 of body weight (one small study: best pulldown is 0.75 to 0.8 of best pull-up), or a bench press of about 0.65 for push-ups (you lift roughly 65 to 75% of yourself). Without those, a 10% gain across the lifts or 6 weeks of training is enough to have a go. Studies differ and so do people, so it always says worth a try. "Not yet" keeps it quiet for 3 weeks.
 - For any bodyweight exercise done for reps, the workout suggests more when the other lifts have moved on (half their gain counts, plus any weight lost) since the current best was first reached. At most 3 more at a time.
 
+## 7n. [R16] Insights on Home, and goals you can act on (2026-12-24)
+- Home opens with one insight when there is one: what's happening, the numbers behind it, and a button that acts. "Not now" puts it off: 2 weeks for a goal that's behind, 8 weeks for a change to the plan. Nothing replaces it that day. No insight, no card.
+- Order: goals with a date, recovery, how a change went, chances to do better, tidying up the plan.
+- New ones: ahead of a goal; rests too short; a stuck lift that comes late; an exercise that got easy; a muscle getting too little; training more days than the weekly goal; a first goal worth setting.
+- Goals have their own section in Progress, shown first. The main goal shows where you are, where the plan has you by now, and when you'll get there at this pace, with the choices beside it. Doing more is a 4-week trial, checked at the end and never promised to work.
+- The finish screen says where the workout leaves the goal.
+- Left out: streak warnings, a weekly review, and guesses about sleep or food.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

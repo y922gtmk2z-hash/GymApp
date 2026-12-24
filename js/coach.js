@@ -1,17 +1,17 @@
 // Learns from what really happens and suggests changes to the plan. Pure: only ever proposes.
 // Every suggestion shows its evidence, and nothing changes until it's accepted. At most one a week.
 // st.coach = { log: [{key, date, answer}], trials: [...] }
-import { MUSCLE_LABEL, isTimed } from './data.js';
-import { MUSCLE_PRIORITY, SET_TARGETS, cleanGroups, estimateSessionSec, isAvailable, suggestAlternatives } from './engine.js';
+import { MUSCLE_LABEL, inSeconds, isTimed } from './data.js';
+import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
 import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
 import { isAwayWeek } from './away.js';
-import { activeGoals, fromNone, goalEdits, pausedNow, status } from './goals.js';
+import { activeGoals, fromNone, goalEdits, outlook } from './goals.js';
 import { addDays, clone, daysBetween, fmtDate, weekStart } from './util.js';
-import { nearLifts } from './ready.js';
-import { countText, fmtWeight } from './units.js';
+import { harderThan, isBodyLift, nearLifts } from './ready.js';
+import { countText, fmtWeight, usesWeight } from './units.js';
 import { activeTrial, liftTrend } from './trends.js';
 
 /** After an answer, the same suggestion stays quiet for this long. */
@@ -52,7 +52,7 @@ export function trimDay(day, sec, focus = {}, keep = null) {
 
 /**
  * Apply edits to the plan. Each names a workout by id:
- *   minutes {to} · trim {sec, keep} · add {item} · first {exId} · reps {exId, repMin, repMax} · sets {exId, by} · swap {exId, to} · put {exId, item} · drop {exId}
+ *   minutes {to} · trim {sec, keep} · add {item, last} · order {ids} · first {exId} · reps {exId, repMin, repMax} · sets {exId, by} · swap {exId, to} · put {exId, item} · drop {exId}
  * ctx is planCtx() from the views.
  */
 export function applyEdits(routine, edits, ctx) {
@@ -65,7 +65,8 @@ export function applyEdits(routine, edits, ctx) {
     if (e.type === 'minutes') { d.minutes = e.to; continue; }
     let xs = d.exercises;
     if (e.type === 'trim') xs = trimDay(d, e.sec, ctx.focus, e.keep).exercises;
-    else if (e.type === 'add') { if (k >= 0) continue; xs = [{ ...e.item }, ...xs]; }
+    else if (e.type === 'add') { if (k >= 0) continue; xs = e.last ? [...xs, { ...e.item }] : [{ ...e.item }, ...xs]; }
+    else if (e.type === 'order') { const at = (x) => { const n = e.ids.indexOf(x.exId); return n < 0 ? 99 : n; }; xs = cleanGroups([...xs].sort((x, y) => at(x) - at(y))); }
     else if (k < 0) continue;
     else if (e.type === 'sets') xs = xs[k].sets + e.by < 1 ? L.remove(xs, k) : L.patch(xs, k, { sets: xs[k].sets + e.by });
     else if (e.type === 'first') { const it = xs[k]; const rest = xs.filter((_, n) => n !== k); xs = cleanGroups([(({ group, ...x }) => x)(it), ...rest]); }
@@ -129,7 +130,17 @@ function aimTooHigh({ st, weeks, today }) {
   const most = Math.max(...days);
   return { key: `aim:${goal}`, kind: 'aim', title: `Aim for ${to} day${to > 1 ? 's' : ''} a week instead of ${goal}?`,
     evidence: `You've trained ${most === Math.min(...days) ? '' : 'at most '}${most} day${most === 1 ? '' : 's'} in each of the last ${last.length} weeks. Your workouts still take turns, so nothing gets left out.`,
-    options: [{ label: `Aim for ${to}`, aim: to }] };
+    act: `Aim for ${to}`, options: [{ label: `Aim for ${to}`, aim: to }] };
+}
+
+/** More days than you're aiming for, week after week. */
+function aimTooLow({ st, weeks, today }) {
+  const goal = goalFor(st.game?.goals, weekStart(today));
+  const days = weeks.slice(0, MIN_WEEKS).map((w) => new Set(w.workouts.map((x) => x.date)).size);
+  const to = Math.min(...days);
+  if (days.length < MIN_WEEKS || to <= goal || to > 6) return null;
+  return { key: `up:${goal}`, kind: 'aim', title: `Aim for ${to} days a week instead of ${goal}?`, evidence: `You've trained at least ${to} days in each of the last ${days.length} weeks.`,
+    act: `Aim for ${to}`, options: [{ label: `Aim for ${to}`, aim: to }] };
 }
 
 /** Workouts that keep running over the time set aside for them. */
@@ -189,33 +200,45 @@ function repeatedSwaps({ st, weeks, library, profiles, name, quiet }) {
   return null;
 }
 
-/** A strength goal that's slipping: do more of the lift, or give it longer. */
-function goalBehind(a) {
-  const { st, today, settings, name } = a;
-  const goals = activeGoals(st.liftGoals);
-  for (const g of goals) {
-    if (pausedNow(g, { resting: st.resting, away: st.away, today })) continue;
-    if (a.quiet.has(`goal:${g.id}`)) continue;
-    const s = status(g, { workouts: st.workouts, today, goals, away: st.away });
-    if (s.state !== 'behind') continue;
-    const f = (v) => (g.kind === 'reps' ? `${countText(Math.round(v), isTimed(g.exId))}` : fmtWeight(v, settings.units));
-    const id = g.exId;
-    const none = fromNone(g, st.workouts);
-    const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === id));
-    const sets = days.reduce((n, d) => n + d.exercises.find((e) => e.exId === id).sets, 0);
-    const all = goalEdits(st.routine, g, a);
-    const setup = !none && all.some((e) => e.type === 'add' && e.exId === id) ? all.filter((e) => e.type === 'add' || e.type === 'trim') : [];
-    const more = setup.length ? setup : sets < 10 ? days.filter((d) => d.exercises.find((e) => e.exId === id).sets < 5).flatMap((d) => [{ type: 'sets', dayId: d.id, exId: id, by: 1 },
-      // Same time as before: the set comes from muscles you're only maintaining.
-      { type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: id }]) : [];
-    const least = addDays(g.by, 28);
-    const by = addDays(weekStart(s.eta && s.eta > least ? s.eta : least), 6);
-    return { key: `goal:${g.id}`, kind: 'goal', title: `${name(g.exId)} is behind your goal`,
-      evidence: s.now === 0 ? `No full one yet. On track for ${f(g.target)} by ${fmtDate(g.by)} would be ${f(s.expected)} by now.` : `You're at about ${f(s.now)}. On track for ${f(g.target)} by ${fmtDate(g.by)} would be ${f(s.expected)} by now.`,
-      options: [...(more.length ? [{ label: setup.length ? 'Do it more often' : 'Add a set each time', edits: more }] : []),
-        ...(by <= addDays(today, 730) ? [{ label: `Move the date to ${fmtDate(by)}`, goal: { id: g.id, by }, lines: [`Goal date moves from ${fmtDate(g.by)} to ${fmtDate(by, { year: true })}`] }] : [])] };
+/** More of a goal's lift: {label, title, edits, watch}, or null when it's already plenty. */
+function moreOf(g, a) {
+  const { st } = a;
+  if (!g.plan || !st.routine?.active || fromNone(g, st.workouts) || activeTrial(st.coach)) return null;
+  const id = g.exId;
+  const it = lower(a.name(id));
+  const all = goalEdits(st.routine, g, a);
+  if (all.some((e) => e.type === 'add' && e.exId === id)) return { label: 'Do it more often', title: `${it} more often`, edits: all.filter((e) => e.type === 'add' || e.type === 'trim'), watch: [id] };
+  const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === id));
+  if (days.reduce((n, d) => n + d.exercises.find((e) => e.exId === id).sets, 0) >= 10) return null;
+  const edits = days.filter((d) => d.exercises.find((e) => e.exId === id).sets < 5).flatMap((d) => [{ type: 'sets', dayId: d.id, exId: id, by: 1 },
+    // Same time as before: the set comes from muscles you're only maintaining.
+    { type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: id }]);
+  return edits.length ? { label: 'Add a set each time', title: `one more set of ${it}`, edits, watch: [id] } : null;
+}
+
+/** How long more work gets before it's judged. */
+export const MORE_WEEKS = 4;
+
+/**
+ * What to do about where a goal is heading: {outlook, options: [{id, label, act, lines, edits | goal}]}. Null while there's nothing to say.
+ * id: more (a trial) · longer · lower · higher · sooner. goal: what changes about it.
+ */
+export function goalOptions(g, s, a) {
+  const { settings, today, st, name } = a;
+  const o = outlook(g, s, { today, units: settings.units });
+  if (!o) return null;
+  const f = (v) => (g.kind === 'reps' ? countText(Math.round(v), isTimed(g.exId)) : fmtWeight(v, settings.units));
+  const options = [];
+  const more = o.kind === 'late' ? moreOf(g, a) : null;
+  if (more) {
+    const lines = describe(st.routine, applyEdits(st.routine, more.edits, a), name);
+    if (lines.length) options.push({ id: 'more', act: 'Add', trial: MORE_WEEKS, ...more, lines });
   }
-  return null;
+  if (o.longer) options.push({ id: 'longer', label: 'Give it longer', act: 'Move', goal: { by: o.longer }, lines: [`Move the date to ${fmtDate(o.longer, { year: o.longer.slice(0, 4) !== g.by.slice(0, 4) })}`] });
+  if (o.lower) options.push({ id: 'lower', label: 'Aim a bit lower', act: 'Change', goal: { target: o.lower }, lines: [`${f(o.lower)} by ${fmtDate(g.by)}`] });
+  if (o.higher) options.push({ id: 'higher', label: 'Aim higher', act: 'Change', goal: { target: o.higher }, lines: [`${f(o.higher)} by ${fmtDate(g.by)}`] });
+  if (o.sooner) options.push({ id: 'sooner', label: 'Finish sooner', act: 'Move', goal: { by: o.sooner }, lines: [`Move the date to ${fmtDate(o.sooner, { year: o.sooner.slice(0, 4) !== g.by.slice(0, 4) })}`] });
+  return { outlook: o, options };
 }
 
 // ---------- What's working (about eight weeks in) ----------
@@ -307,8 +330,116 @@ function stalledMuscle(a) {
   return null;
 }
 
+// ---------- Easy wins ----------
+
+/** Reps that fall away from set to set, on short rests: rest longer. */
+function restLonger(a) {
+  const { st, today, library, name } = a;
+  if (st.dismissed?.restTip && daysBetween(st.dismissed.restTip, today) < QUIET_DAYS) return null; // already said no in a workout
+  const goals = new Set(activeGoals(st.liftGoals).map((g) => g.exId));
+  const seen = new Set();
+  const hits = st.routine.sessions.flatMap((d) => d.exercises).filter((e) => !seen.has(e.exId) && seen.add(e.exId)).flatMap((e) => {
+    const ex = library.find((x) => x.id === e.exId);
+    if (!ex || ex.type !== 'compound' || e.restSec >= 90 || !usesWeight(ex)) return [];
+    // Only sets at one weight say anything about rest.
+    const last = exerciseHistory(e.exId, st.workouts).filter((h) => h.date > addDays(today, -42) && h.date <= today && h.restSec < 90 && h.sets.length >= 3 && new Set(h.sets.map((s) => s.kg)).size === 1).slice(0, 4);
+    const [from, to] = [median(last.map((h) => h.sets[0].reps)), median(last.map((h) => h.sets[h.sets.length - 1].reps))];
+    const falls = last.filter((h) => { const [x, y] = [h.sets[0].reps, h.sets[h.sets.length - 1].reps]; return x - y >= 3 && y <= x * 0.7; }).length;
+    return last.length >= 3 && falls >= last.length - 1 && falls >= 3 ? [{ exId: e.exId, was: e.restSec, from, to }] : [];
+  }).sort((x, y) => goals.has(y.exId) - goals.has(x.exId) || y.from - y.to - (x.from - x.to));
+  if (!hits.length) return null;
+  const [x] = hits;
+  const sec = x.was < 60 ? 90 : 120;
+  const all = hits.filter((y) => y.was < sec);
+  const it = lower(name(x.exId));
+  return { key: 'rest', kind: 'rest', title: `Rest longer on ${all.length > 1 ? 'your big lifts' : it}?`,
+    evidence: `${all.length > 1 ? `On ${it}, your` : 'Your'} reps fall from about ${Math.round(x.from)} to ${Math.round(x.to)} by the last set, on ${x.was} sec rests.`,
+    act: `Rest ${sec} sec`, options: [{ label: `Rest ${sec} sec`, rest: { exIds: all.map((y) => y.exId), sec }, lines: all.map((y) => `${name(y.exId)}: rests go from ${y.was} to ${sec} sec`) }] };
+}
+
+/** A lift that's stuck and always comes late, when you're tired: do it first. */
+function orderFirst(a) {
+  const { st, weeks, library, name } = a;
+  if (!deep(weeks)) return null;
+  const goals = new Set(activeGoals(st.liftGoals).filter((g) => g.plan).flatMap((g) => [g.exId, ...nearLifts(g.exId)]));
+  for (const t of Object.values(trends(a)).filter((x) => x.state !== 'up' && x.weeks >= 4).sort((x, y) => y.weeks - x.weeks)) {
+    if (a.quiet.has(`first:${t.exId}`) || library.find((e) => e.id === t.exId)?.type !== 'compound') continue;
+    const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === t.exId));
+    // A goal's lift keeps its place at the front.
+    if (days.some((d) => d.exercises.findIndex((e) => e.exId === t.exId) < 2 || goals.has(d.exercises[0].exId))) continue;
+    const it = lower(name(t.exId));
+    return { key: `first:${t.exId}`, kind: 'order', trial: 4, watch: [t.exId], title: `Do ${it} first?`,
+      evidence: `It hasn't moved in ${t.weeks} weeks, and it comes late in your workout, when you're already tired.`,
+      act: 'Do it first', options: [{ label: 'Do it first', edits: days.map((d) => ({ type: 'first', dayId: d.id, exId: t.exId })) }] };
+  }
+  return null;
+}
+
+/** A bodyweight exercise that's become easy: a harder one, if there's one to move to. */
+function outgrown(a) {
+  const { st, today, library, profiles, name } = a;
+  const goals = new Set(activeGoals(st.liftGoals).map((g) => g.exId));
+  const seen = new Set();
+  for (const e of st.routine.sessions.flatMap((d) => d.exercises)) {
+    const ex = library.find((x) => x.id === e.exId);
+    if (seen.has(e.exId) || goals.has(e.exId) || !isBodyLift(ex) || a.quiet.has(`harder:${e.exId}`)) continue;
+    seen.add(e.exId);
+    const last = exerciseHistory(e.exId, st.workouts).filter((h) => h.date > addDays(today, -42) && h.date <= today && !inSeconds(h)).slice(0, 3);
+    if (last.length < 3 || last.some((h) => h.sets.some((s) => s.kg || s.reps < e.repMax))) continue;
+    const days = st.routine.sessions.filter((d) => d.exercises.some((x) => x.exId === e.exId));
+    const to = harderThan(e.exId).map((id) => library.find((x) => x.id === id)).find((x) => x && !(a.prefs?.exclude || []).includes(x.id) && fits(x, days, profiles) && !days.some((d) => d.exercises.some((y) => y.exId === x.id)));
+    if (!to) continue;
+    return { key: `harder:${e.exId}`, kind: 'swap', how: to.id, title: `Ready for something harder than ${lower(name(e.exId))}?`,
+      evidence: `You've done ${e.repMax} or more in every set, the last 3 times. ${name(to.id)} is the next step up.`,
+      options: [{ label: `Switch to ${lower(name(to.id))}`, edits: days.map((d) => ({ type: 'swap', dayId: d.id, exId: e.exId, to: to.id })) }] };
+  }
+  return null;
+}
+
+/** Big muscles that should keep pace with each other. The rest get plenty from these. */
+const BIG = ['chest', 'back', 'quads', 'hamstrings'];
+/** One big muscle getting far less than another, because the plan has little for it. */
+function muscleGap(a) {
+  const { st, weeks, library, profiles, name, goal, focus, settings } = a;
+  const last = weeks.slice(0, MIN_WEEKS);
+  if (last.length < MIN_WEEKS || last.some((w) => !w.workouts.length)) return null;
+  const perWeek = goalFor(st.game?.goals, weekStart(a.today));
+  // Helping out counts half: deadlifts are work for the back too.
+  const load = (exId, m) => { const e = library.find((x) => x.id === exId); return !e ? 0 : e.primary === m ? 1 : e.secondary.includes(m) ? 0.5 : 0; };
+  const did = (m) => last.reduce((n, w) => n + w.workouts.reduce((k, x) => k + x.exercises.reduce((t, e) => t + load(e.exId, m) * e.sets.filter(isWorking).length, 0), 0), 0) / last.length;
+  const planned = (m) => (st.routine.sessions.reduce((n, d) => n + d.exercises.reduce((t, e) => t + load(e.exId, m) * e.sets, 0), 0) * perWeek) / st.routine.sessions.length;
+  const target = weeklyTargets(goal, focus);
+  const top = [...BIG].sort((x, y) => did(y) - did(x))[0];
+  for (const m of [...BIG].sort((x, y) => did(x) - did(y))) {
+    const few = target[m].min * 0.6;
+    // Skipped workouts aren't the plan's fault, and more sets wouldn't help.
+    if (a.quiet.has(`gap:${m}`) || focus?.[m] === 'minimal' || did(m) >= few || planned(m) >= few || did(top) < Math.max(target[top].min * 0.8, did(m) * 2)) continue;
+    const label = MUSCLE_LABEL[m].toLowerCase();
+    const evidence = `About ${Math.round(did(m))} sets a week over the last month, against ${Math.round(did(top))} for ${MUSCLE_LABEL[top].toLowerCase()}.`;
+    const slot = st.routine.sessions.flatMap((d) => d.exercises.filter((e) => e.muscle === m && e.sets < 5).map((e) => ({ d, e }))).sort((x, y) => (x.e.type === 'compound' ? 0 : 1) - (y.e.type === 'compound' ? 0 : 1) || x.e.sets - y.e.sets)[0];
+    const base = { key: `gap:${m}`, kind: 'gap', title: `${MUSCLE_LABEL[m]} ${m === 'quads' || m === 'hamstrings' ? 'are' : 'is'} getting less than ${MUSCLE_LABEL[top].toLowerCase()}`, evidence };
+    if (slot) {
+      const by = Math.min(2, 5 - slot.e.sets);
+      const label2 = `Add ${by} set${by > 1 ? 's' : ''} of ${lower(name(slot.e.exId))}`;
+      return { ...base, act: label2, options: [{ label: label2, edits: [{ type: 'sets', dayId: slot.d.id, exId: slot.e.exId, by }] }] };
+    }
+    const no = new Set(a.prefs?.exclude || []);
+    const done = (id) => st.workouts.filter((w) => w.exercises.some((e) => e.exId === id)).length;
+    // The shortest workout has the most room.
+    for (const d of [...st.routine.sessions].sort((x, y) => estimateSessionSec(x) - estimateSessionSec(y))) {
+      const place = profiles.find((p) => p.id === d.profileId) || profiles[0];
+      const ex = availableExercises(library, place).filter((e) => e.primary === m && e.type === 'compound' && !no.has(e.id)).map((e, i) => [e, i]).sort((x, y) => done(y[0].id) - done(x[0].id) || x[1] - y[1])[0]?.[0];
+      if (!ex) continue;
+      const rr = repRest(goal, ex.type, ex.id, settings);
+      return { ...base, act: `Add ${lower(ex.name)}`, how: ex.id, options: [{ label: `Add ${lower(ex.name)}`, edits: [{ type: 'add', last: true, dayId: d.id, exId: ex.id, item: { exId: ex.id, muscle: m, type: ex.type, sets: 3, repMin: rr.repMin, repMax: rr.repMax, restSec: rr.restSec } }] }] };
+    }
+  }
+  return null;
+}
+
 /** Edits that put things back as they were. Swaps restore the exact exercise, with its sets and rests. */
-export function undoEdits(routine, edits) {
+export function undoEdits(routine, edits, ctx = null) {
+  if (ctx && edits.some((e) => !['sets', 'swap'].includes(e.type))) return undoAll(routine, applyEdits(routine, edits, ctx));
   return edits.map((e) => {
     if (e.type === 'sets') return { ...e, by: -e.by };
     const item = routine.sessions.find((d) => d.id === e.dayId)?.exercises.find((x) => x.exId === e.exId);
@@ -316,16 +447,36 @@ export function undoEdits(routine, edits) {
   }).filter(Boolean);
 }
 
-export const HABITS = [aimTooHigh, longWorkouts, repeatedSwaps];
-export const RULES = [slipping, goalBehind, ...HABITS, oneStuck, stalledMuscle];
+/** From one version of the plan back to another, whatever changed. */
+function undoAll(before, after) {
+  return before.sessions.flatMap((d) => {
+    const n = after.sessions.find((x) => x.id === d.id);
+    if (!n || JSON.stringify(n.exercises) === JSON.stringify(d.exercises)) return [];
+    const at = { dayId: d.id };
+    return [
+      ...d.exercises.flatMap((e) => {
+        const x = n.exercises.find((y) => y.exId === e.exId);
+        if (!x) return [{ type: 'add', ...at, exId: e.exId, item: clone(e) }];
+        return [...(x.sets !== e.sets ? [{ type: 'sets', ...at, exId: e.exId, by: e.sets - x.sets }] : []), ...(x.repMin !== e.repMin || x.repMax !== e.repMax ? [{ type: 'reps', ...at, exId: e.exId, repMin: e.repMin, repMax: e.repMax }] : [])];
+      }),
+      ...n.exercises.filter((e) => !d.exercises.some((y) => y.exId === e.exId)).map((e) => ({ type: 'drop', ...at, exId: e.exId })),
+      { type: 'order', ...at, ids: d.exercises.map((e) => e.exId) }];
+  });
+}
+
+/** What needs rest first, then chances to do better, then tidying up. */
+export const RECOVERY = [slipping];
+export const PROGRESS = [restLonger, outgrown, orderFirst, oneStuck, stalledMuscle, muscleGap];
+export const HABITS = [aimTooHigh, aimTooLow, longWorkouts, repeatedSwaps];
+export const RULES = [...RECOVERY, ...PROGRESS, ...HABITS];
 
 // ---------- What to say, and when to keep quiet ----------
 
 /**
  * The one thing worth suggesting now, or null.
  * args: {st, today, library, profiles, settings, goal, focus, name(id)}
- * Returns {key, kind, title, evidence, options: [{label, edits, lines, minutes}], trial?, watch?}. An option has edits, or `goal` (a goal to change), `aim` (days a week) or `light` (a week to make lighter).
- * trial: weeks to try it for. watch: lifts that show whether it worked.
+ * Returns {key, kind, title, evidence, options: [{label, edits, lines, minutes}], trial?, watch?}. An option has edits, or `rest` ({exIds, sec}), `aim` (days a week) or `light` (a week to make lighter).
+ * trial: weeks to try it for. watch: lifts that show whether it worked. act: says exactly what the first option does, so one tap is enough. how: an exercise that's new to them.
  */
 export function suggest(args, rules = RULES) {
   const { st, today, name } = args;

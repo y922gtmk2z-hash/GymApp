@@ -4,7 +4,7 @@
 import { fromKg, loadKind, roundDownToIncrement, toKg } from './units.js';
 import { LEGS } from './data.js';
 import { buildWith, isBodyLift, readyFor } from './ready.js';
-import { estimateSessionSec, isAvailable, orderSession, repRest } from './engine.js';
+import { estimateSessionSec, isAvailable, orderSession, repRest, repStep } from './engine.js';
 import { e1rmSeries, isBodyweightOnly, repsSeries, isWorking } from './stats.js';
 import { isAway, isAwayWeek } from './away.js';
 import { addDays, clone, daysBetween, weekStart } from './util.js';
@@ -101,9 +101,49 @@ export function status(g, { workouts, today, goals = [g], away = [] }) {
   const none = fromNone(g, workouts);
   const since = all.filter((p) => p.x >= g.from).length;
   const slack = Math.max(g.kind === 'reps' ? 1 : g.target * 0.015, (g.target - g.start) * 0.1);
+  // Behind is when the plan and the pace both say so. A bit under but gaining fast enough is fine.
+  const late = eta ? daysBetween(g.by, eta) : null;
+  const behind = late === null ? now < expected - (none ? 0 : slack) : now < expected && late >= LATE_DAYS;
   const state = best >= g.target ? 'reached' : today > g.by ? 'late' : now >= g.target ? 'ready'
-    : daysBetween(g.from, today) < 21 || (since < 3 && !none) ? 'new' : now >= expected - (none ? 0 : slack) ? 'on_track' : 'behind';
+    : daysBetween(g.from, today) < 21 || (since < 3 && !none) ? 'new' : behind ? 'behind' : 'on_track';
   return { state, now, expected, next, weeksLeft, pct, perWeek, eta, best };
+}
+
+/** Reaching it this much later than planned counts as behind, and this much sooner as ahead. */
+const LATE_DAYS = 14;
+const EARLY_DAYS = 21;
+const weekEnd = (d) => addDays(weekStart(d), 6);
+
+/**
+ * Where a goal is heading, from its status s: {kind, eta, weeks, gain, need, longer, lower, sooner, higher} or null while it's too soon to say.
+ * kind: late · early · on. eta: when it's reached at the pace of the last eight weeks (null: not moving, or not worth saying). weeks: how late or early.
+ * gain, need: a month. longer, sooner: dates. lower, higher: targets this pace reaches by the date.
+ */
+export function outlook(g, s, { today, units = 'kg' }) {
+  if (!['on_track', 'behind'].includes(s.state)) return null;
+  const left = daysBetween(today, g.by) / 7;
+  // Years away is as good as not moving.
+  const eta = s.eta && s.eta <= addDays(today, 730) ? s.eta : null;
+  const off = eta ? daysBetween(g.by, eta) : null;
+  const early = off !== null && -off >= Math.max(EARLY_DAYS, left * 7 * 0.2) && s.now >= s.expected && s.now > g.start;
+  const kind = s.state === 'behind' ? 'late' : early ? 'early' : 'on';
+  const out = { kind, eta: kind === 'on' && off >= LATE_DAYS ? null : eta, weeks: off === null ? null : Math.round(Math.abs(off) / 7),
+    gain: Math.max(0, s.perWeek) * (30 / 7), need: left > 0 ? ((g.target - s.now) / left) * (30 / 7) : null, longer: null, lower: null, sooner: null, higher: null };
+  // A round number this pace gets to by the date. Nobody keeps up a fast start, so no more than 1% a week.
+  const step = g.kind === 'reps' ? repStep(g.exId) : units === 'lb' ? 5 : 2.5;
+  const reach = (perWeek) => { const v = s.now + perWeek * left; return g.kind === 'reps' ? Math.floor(v / step) * step : toKg(Math.floor(fromKg(v, units) / step + 1e-6) * step, units); };
+  if (kind === 'late') {
+    const by = weekEnd(eta && eta > addDays(g.by, 7) ? eta : addDays(g.by, 28));
+    if (by <= addDays(today, 730)) out.longer = by;
+    const v = reach(s.perWeek);
+    if (s.now > 0 && s.perWeek > 0 && v > s.now && v > g.start && v < g.target) out.lower = v;
+  } else if (kind === 'early') {
+    const by = [weekEnd(eta), weekEnd(addDays(today, 14)), weekEnd(addDays(g.from, 7 * MIN_WEEKS))].sort().pop();
+    if (by <= addDays(g.by, -14)) out.sooner = by;
+    const v = reach(g.kind === 'reps' ? s.perWeek : Math.min(s.perWeek, s.now * 0.01));
+    if (v > g.target) out.higher = v;
+  }
+  return out;
 }
 
 /** Straight-line gain per week through a series, or 0 with too little to go on. */
@@ -149,6 +189,8 @@ const RECENT_DAYS = 42;
 const ENOUGH = 3;
 /** How long a suggestion stays away after it's turned down. */
 export const QUIET_DAYS = 56;
+/** A goal that's behind comes back sooner: its date is getting closer. */
+export const LATE_QUIET = 14;
 const WEEKS = [8, 12, 16, 24];
 /** The lifts people measure themselves by, best known first. */
 const MAIN = ['bench_bb', 'squat_bb', 'deadlift', 'ohp_bb', 'row_bb'];

@@ -58,18 +58,15 @@ export function awayRow(today) {
 }
 
 /** After a long gap nobody explained: was that time away? Protects the streak after the fact. */
-export function wasAwayBanner(ctx, { today }) {
+export function wasAwayInsight(ctx, { today }) {
   const st = ctx.state;
   if (!st.routine?.active || st.activeWorkout) return null;
   const g = Aw.unexplainedGap(st.workouts, st.away, today);
   if (!g || (st.dismissed.wasAway || '') >= g.from) return null;
   const cur = clone(st.away);
-  return h('div.banner.info', { role: 'region', 'aria-label': 'Time away' },
-    h('strong', 'Been away?'),
-    h('span.small', `Nothing logged since ${fmtDate(addDays(g.from, -1))}. Mark it as time away and it won't count against your streak.`),
-    h('div.row',
-      h('button.btn.small.primary', { type: 'button', onclick: () => { setAway(Aw.addAway(cur, g.from, g.to)); toast('Marked as time away', { action: 'Undo', onAction: () => setAway(cur) }); } }, 'Yes, I was away'),
-      h('button.btn.small', { type: 'button', onclick: () => store.commit((s) => { s.dismissed.wasAway = today; }) }, 'No')));
+  return { key: 'away', tone: 'info', about: 'Time off', title: 'Been away?', text: `Nothing logged since ${fmtDate(addDays(g.from, -1))}. Mark it as time away and your streak is safe.`,
+    acts: [{ label: 'Yes, I was away', run: () => { setAway(Aw.addAway(cur, g.from, g.to)); toast('Marked as time away', { action: 'Undo', onAction: () => store.commit((s) => { s.away = cur; delete s.dismissed.insight; }) }); } }],
+    no: { label: 'No', run: () => store.commit((s) => { s.dismissed.wasAway = today; }), say: 'OK. It won\'t ask again.' } };
 }
 
 // ---------- This hurts ----------
@@ -125,19 +122,17 @@ function endResting(r, { keep = false } = {}) {
 }
 
 /** Time's up: is it ready to come back? */
-export function restingBanner(ctx, { today }) {
+export function restingInsight(ctx, { today }) {
   const st = ctx.state;
   const r = Aw.activeResting(st.resting).find((x) => x.until <= today);
   if (!r) return null;
   const name = exName(st, r.exId);
   const weeks = Math.max(1, Math.round(daysBetween(r.since, today) / 7));
-  return h('div.banner.info', { role: 'region', 'aria-label': 'Resting an exercise' },
-    h('strong', `Ready to bring back ${name.toLowerCase()}?`),
-    h('span.small', `You've rested it for ${weeks} week${weeks > 1 ? 's' : ''}. If it still hurts, give it longer. It comes back a little lighter.`),
-    h('div.row',
-      h('button.btn.small.primary', { type: 'button', onclick: () => { endResting(r); toast(`${name} is back in your plan`); } }, 'Bring it back'),
-      h('button.btn.small', { type: 'button', onclick: () => store.commit((s) => { s.resting.find((x) => x.exId === r.exId).until = addDays(today, 14); }) }, '2 more weeks'),
-      r.use ? h('button.btn.small', { type: 'button', onclick: () => { endResting(r, { keep: true }); toast(`${exName(st, r.use)} stays in your plan`); } }, 'Keep the swap') : null));
+  return { key: 'resting', tone: 'info', about: 'Recovery', title: `Bring back ${name.toLowerCase()}?`,
+    text: `Rested for ${weeks} week${weeks > 1 ? 's' : ''}. It comes back a little lighter. If it still hurts, give it longer.`,
+    acts: [{ label: 'Bring it back', run: () => { endResting(r); toast(`${name} is back in your plan`); } },
+      ...(r.use ? [{ label: `Keep ${exName(st, r.use).toLowerCase()} instead`, run: () => { endResting(r, { keep: true }); toast(`${exName(st, r.use)} stays in your plan`); } }] : [])],
+    no: { label: '2 more weeks', run: () => store.commit((s) => { s.resting.find((x) => x.exId === r.exId).until = addDays(today, 14); }), say: 'You\'ll be asked again in 2 weeks' } };
 }
 
 infoExtras.push((st, exId, close) => {

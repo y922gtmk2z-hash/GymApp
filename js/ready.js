@@ -115,3 +115,8 @@ export function buildWith(ex, library, can) {
 }
 /** The closest lifts for one that's being built up to. */
 export const nearLifts = (exId) => MATCH[exId]?.lifts || [];
+
+/** The next step up from a bodyweight exercise, easiest first. A pull-up isn't here: it has weight added instead. */
+const HARDER = { pushup: ['deficit_pushup'], bench_dip: ['diamond_pushup'], crunch: ['reverse_crunch'], reverse_crunch: ['hanging_leg_raise'],
+  glute_bridge: ['sl_glute_bridge'], split_squat_bw: ['split_squat_db'], calf_bw: ['calf_sl_db'] };
+export const harderThan = (exId) => HARDER[exId] || [];

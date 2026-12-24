@@ -6,13 +6,15 @@ import { setGoal } from '../streak.js';
 import * as T from '../trends.js';
 import { fmtWeight } from '../units.js';
 import { today as todayFn, weekStart, clone, fmtDate, uid } from '../util.js';
-import { exName, icon, planCtx } from './common.js';
+import { exName, howBtn, icon, planCtx } from './common.js';
+import { setRest } from '../routine.js';
+import { answeredToday } from './insight.js';
 
 /** Everything the rules need. */
 export const coachArgs = (st, today) => ({ ...planCtx(st), st, today, name: (id) => exName(st, id) });
 
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
-const snapshot = (s) => clone({ routine: s.routine, coach: s.coach, game: s.game, liftGoals: s.liftGoals, lastDeloadWeek: s.lastDeloadWeek });
+const snapshot = (s) => clone({ routine: s.routine, coach: s.coach, game: s.game, liftGoals: s.liftGoals, lastDeloadWeek: s.lastDeloadWeek, dismissed: s.dismissed });
 
 /** Change the plan. Everything still to come follows, except a workout changed by hand for next time. Returns an undo. */
 export function changePlan(edits, more = () => {}) {
@@ -26,34 +28,49 @@ export function changePlan(edits, more = () => {}) {
 
 const effect = (m) => (Math.abs(m) < 2 ? 'Takes about the same time.' : `About ${Math.abs(m)} minutes ${m > 0 ? 'longer' : 'shorter'} over all your workouts.`);
 
+/** A change being tried for a while: what undoes it, and what to compare. */
+export const newTrial = (o, { key, title, weeks, watch }, today) => {
+  const st = store.get();
+  return { id: uid(), key, title, since: today, weeks, undo: C.undoEdits(st.routine, o.edits, coachArgs(st, today)), watch, before: T.baseline(watch, st.workouts, today), lines: o.lines };
+};
+export const TRYING = (weeks) => `Trying it for ${weeks} weeks. You'll see if it worked.`;
+
+const say = (s, answer, today) => (x) => { x.coach = C.answered(x.coach, s.key, answer, today); answeredToday(x, today); };
+
+/** Do what a suggestion offers, for good or as a trial. */
+function choose(s, o, today, trial = 0) {
+  if (o.light) {
+    const undo = makeLighter(o.light, say(s, 'yes', today));
+    toast('Next week will be lighter', { action: 'Undo', ms: 7000, onAction: undo });
+    return;
+  }
+  if (o.rest) {
+    const was = clone((({ settings, plans }) => ({ settings, plans }))(store.get()));
+    const undo = changePlan([], (x) => { say(s, 'yes', today)(x); for (const exId of o.rest.exIds) Object.assign(x, setRest(x, o.rest.sec, { exId })); });
+    toast(`${o.rest.sec} sec rests from your next workout`, { action: 'Undo', ms: 7000, onAction: () => { undo(); store.commit((x) => { Object.assign(x, was); }); } });
+    return;
+  }
+  const t = trial ? newTrial(o, { ...s, weeks: trial }, today) : null;
+  const undo = changePlan(o.edits || [], (x) => {
+    say(s, trial ? 'trial' : 'yes', today)(x);
+    if (t) x.coach.trials = [...x.coach.trials, t];
+    if (o.aim) x.game.goals = setGoal(x.game.goals, weekStart(today), o.aim);
+  });
+  toast(trial ? TRYING(trial) : o.aim ? `Your weekly goal is ${o.aim}` : 'Your plan is updated', { action: 'Undo', ms: 7000, onAction: undo });
+}
+
 /** What a suggestion says and offers. after() runs once it's answered. */
 function body(s, today, after = () => {}) {
-  const say = (answer) => (x) => { x.coach = C.answered(x.coach, s.key, answer, today); };
-  const pick = (o, trial = 0) => {
-    after();
-    if (o.light) {
-      const undo = makeLighter(o.light, say('yes'));
-      toast('Next week will be lighter', { action: 'Undo', ms: 7000, onAction: undo });
-      return;
-    }
-    const st = store.get();
-    const t = trial && { id: uid(), key: s.key, title: s.title, since: today, weeks: trial, undo: C.undoEdits(st.routine, o.edits), watch: s.watch, before: T.baseline(s.watch, st.workouts, today), lines: o.lines };
-    const undo = changePlan(o.edits || [], (x) => {
-      say(trial ? 'trial' : 'yes')(x);
-      if (t) x.coach.trials = [...x.coach.trials, t];
-      if (o.aim) x.game.goals = setGoal(x.game.goals, weekStart(today), o.aim);
-      if (o.goal) x.liftGoals = x.liftGoals.map((g) => (g.id === o.goal.id ? { ...g, ...o.goal } : g));
-    });
-    toast(trial ? `Trying it for ${trial} weeks. You'll see if it worked.` : o.aim ? `Your weekly goal is ${o.aim}` : 'Your plan is updated', { action: 'Undo', ms: 7000, onAction: undo });
-  };
+  const pick = (o, trial = 0) => { after(); choose(s, o, today, trial); };
   const [main, ...rest] = s.options;
   return [
     h('p.small', s.evidence),
     main.lines?.length ? h('ul.changes', main.lines.map((l) => h('li', l)), main.edits ? h('li.muted', effect(main.minutes)) : null) : null,
+    s.how ? h('div.row', howBtn(store.get(), s.how), h('span.small', `How to do ${lower(exName(store.get(), s.how))}`)) : null,
     s.trial ? h('button.btn.primary.block.big', { type: 'button', onclick: () => pick(main, s.trial) }, `Try it for ${s.trial} weeks`) : null,
     h(s.trial ? 'button.btn.block' : 'button.btn.primary.block.big', { type: 'button', onclick: () => pick(main) }, main.label),
     h('div.row.even', rest.map((o) => h('button.btn', { type: 'button', onclick: () => pick(o) }, o.label)),
-      h('button.btn', { type: 'button', onclick: () => { after(); store.commit(say('no')); toast('OK. Your plan stays as it is.'); } }, 'No thanks'))];
+      h('button.btn', { type: 'button', onclick: () => { after(); store.commit(say(s, 'no', today)); toast('OK. Your plan stays as it is.'); } }, 'No thanks'))];
 }
 
 function makeLighter(wk, more) {
@@ -69,13 +86,16 @@ export function coachCard(ctx, { today }) {
   return h('section.card.catchup', { 'aria-label': 'Suggested change to your plan' }, h('div.row.nowrap', icon('bolt'), h('h2', s.title)), body(s, today));
 }
 
-/** The same on Home, kept short: the details open in a sheet. */
-export function coachBanner(ctx, { today }) {
-  const s = C.suggest(coachArgs(ctx.state, today));
+const ABOUT = { recover: 'Recovery', aim: 'Your week', time: 'Your week', swap: 'Your plan', rest: 'Your rests', order: 'Your plan', more: 'Your progress', gap: 'Your last 4 weeks' };
+
+/** The same on Home. One tap when the button says it all, otherwise it opens to show what would change. */
+export function coachInsight(ctx, { today }, rules) {
+  const s = C.suggest(coachArgs(ctx.state, today), rules);
   if (!s) return null;
-  return h('div.banner.info', { role: 'region', 'aria-label': 'Suggested change to your plan' },
-    h('strong', s.title), h('span.small', s.evidence),
-    h('div.row', h('button.btn.small', { type: 'button', onclick: () => { const close = sheet(s.title, h('div.stack', body(s, today, () => close()))); } }, 'See what would change')));
+  const open = () => { const close = sheet(s.title, h('div.stack', body(s, today, () => close()))); };
+  return { key: s.key, tone: s.kind === 'recover' ? 'warn' : 'info', about: ABOUT[s.kind] || 'Your plan', title: s.title, text: s.evidence,
+    acts: [s.act ? { label: s.act, run: () => choose(s, s.options[0], today, s.trial) } : { label: 'See the change', run: open, opens: true }],
+    no: { run: () => store.commit(say(s, 'no', today)), say: `Hidden for ${C.QUIET_DAYS / 7} weeks` } };
 }
 
 // ---------- Trials ----------
@@ -88,26 +108,23 @@ function goBack(t, msg = 'Your plan is back as it was') {
 }
 
 /** Home, once a trial has had long enough: what happened, then keep it or go back. */
-export function trialBanner(ctx, { today }) {
+export function trialInsight(ctx, { today }) {
   const st = ctx.state;
   const t = T.activeTrial(st.coach);
   if (!t || today < T.trialEnds(t, st.away)) return null;
   const r = T.trialResult(t, st.workouts, today);
   const u = st.settings.units;
   const loaded = (l) => l.to > 25;
-  const line = (l) => `${exName(st, l.exId)}: ${loaded(l) ? `${fmtWeight(l.from, u)} to ${fmtWeight(l.to, u)} est. max` : `${Math.round(l.from)} to ${Math.round(l.to)}`} (${l.pct >= 0 ? '+' : '−'}${Math.abs(Math.round(l.pct * 10) / 10)}%).`;
+  const line = (l) => `${exName(st, l.exId)}: ${loaded(l) ? `${fmtWeight(l.from, u)} to ${fmtWeight(l.to, u)} for one rep` : `${Math.round(l.from)} to ${Math.round(l.to)}`}.`;
   const keep = () => { store.commit(endTrial(t.id, 'kept')); toast('Kept. It\'s part of your plan now.'); };
-  const btn = (label, onclick, main) => h('button.btn.small' + (main ? '.primary' : ''), { type: 'button', onclick }, label);
-  const name = t.title.replace(/\?$/, '');
-  if (!r.enough) {
-    return h('div.banner.info', { role: 'region', 'aria-label': 'Trial finished' }, h('strong', 'Too soon to tell'),
-      h('span.small', `You tried “${lower(name)}”, but haven't done it often enough to see a difference.`),
-      h('div.row', btn('2 more weeks', () => store.commit((s) => { s.coach.trials = s.coach.trials.map((x) => (x.id === t.id ? { ...x, weeks: x.weeks + 2 } : x)); }), true), btn('Keep it', keep), btn('Go back', () => goBack(t))));
-  }
-  return h('div.banner.' + (r.worked ? 'good' : 'info'), { role: 'region', 'aria-label': 'Trial finished' },
-    h('strong', r.worked ? 'It looks like it worked' : 'Not much difference'),
-    h('span.small', `${t.weeks} weeks of “${lower(name)}”. ${r.lifts.slice(0, 2).map(line).join(' ')}${r.worked ? '' : ' You could go back to how it was.'}`),
-    h('div.row', r.worked ? [btn('Keep it', keep, true), btn('Go back', () => goBack(t))] : [btn('Go back', () => goBack(t), true), btn('Keep it anyway', keep)]));
+  const name = lower(t.title.replace(/\?$/, ''));
+  const back = { label: 'Go back', run: () => goBack(t) };
+  const about = `You tried: ${name}`;
+  if (!r.enough) return { key: 'trial', tone: 'info', about, title: 'Too soon to tell', text: 'You haven\'t done it often enough to see a difference.',
+    acts: [{ label: '2 more weeks', run: () => store.commit((s) => { s.coach.trials = s.coach.trials.map((x) => (x.id === t.id ? { ...x, weeks: x.weeks + 2 } : x)); }) }, { label: 'Keep it', run: keep }, back], no: {} };
+  return { key: 'trial', tone: r.worked ? 'good' : 'info', about, title: r.worked ? 'It looks like it worked' : 'Not much difference',
+    text: `After ${t.weeks} weeks: ${r.lifts.slice(0, 2).map(line).join(' ')}`,
+    acts: r.worked ? [{ label: 'Keep it', run: keep }, back] : [back, { label: 'Keep it anyway', run: keep }] };
 }
 
 /** On the Plan page while a trial runs. */

@@ -1,4 +1,4 @@
-// Home, one screen: the next workout, one suggestion at most, then a line each for what follows, the week and your goal.
+// Home, one screen: one insight at most, the next workout, then a line each for what follows, the week and your goal.
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, weekStart, fmtDate, clone } from '../util.js';
@@ -8,7 +8,9 @@ import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { changePlace, editSession, ensurePlan } from './plan.js';
 import { setupWizard } from './setup.js';
-import { awayCard, wasAwayBanner } from './away.js';
+import { awayCard } from './away.js';
+import { insightCard, insights, quietToday } from './insight.js';
+import { backupLine } from './banners.js';
 import { workoutFacts, workoutSheet } from './history.js';
 import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restDay, roundNow, untilRest } from '../rotation.js';
 import { goalLine } from './goals.js';
@@ -18,9 +20,6 @@ import { rangeText, setText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName } from './common.js';
-
-/** Suggestions other modules can make, most important first. Each: (ctx, {today, wk}) => a banner or null. Home shows one. */
-export const suggestions = [];
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -52,13 +51,15 @@ export function render(root, ctx) {
   const restOn = plan ? restDay(st, today) : null;
   const rest = restOn === today && !running && !away && !picked && trainAnyway !== today;
   const main = running || (away || rest || done ? null : todo[0]);
+  const insight = findInsight(ctx, { today, wk, away });
+  if (insight) stack.append(insightCard(insight, today));
   if (!plan) {
     stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose how often you train and what to work on. It takes about a minute.'),
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
   } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, last, today) : doneCard(ctx, did)));
 
-  const note = noticeRow(ctx, { today, wk, away });
-  if (note) stack.append(note);
+  const backup = away || st.activeWorkout ? null : backupLine(ctx, today);
+  if (backup) stack.append(backupRow(backup));
 
   const goal = goalLine(st, today);
   // What's been done today isn't offered again until tomorrow.
@@ -71,11 +72,14 @@ export function render(root, ctx) {
   if (restAt !== null) names.splice(restAt - (main ? 1 : 0), 0, 'Rest day');
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    names.length && !done ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
+    // An insight takes this line's room when there's a backup to do as well. The order is in Plan.
+    names.length && !done && !(insight && backup) ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
-    goal ? line('target', goal.text, { onclick: goal.open, end: goal.value, label: goal.label }) : null].filter(Boolean);
+    insight ? h('div.home-split', weekLine(ctx, g, today), goal ? line('target', [h('span.clip', goal.name), h('span.small.muted.num', goal.path)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null)
+      : goal ? line('target', [h('span.clip', goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
-  stack.append(weekCard(ctx, g, today));
+  // The strip of days makes way for an insight, so Home stays one screen.
+  if (!insight) stack.append(weekCard(ctx, g, today));
 }
 
 // ---------- Home cards ----------
@@ -135,24 +139,26 @@ function weekCard(ctx, g, today) {
     weekStrip(ctx.state, weekStart(today), today));
 }
 
-/** The one thing worth asking about today, as a single line. The question itself opens in a sheet. */
-function noticeRow(ctx, { today, wk, away }) {
-  const row = (title, tone, open) => h('button.home-line.notice', { type: 'button', class: tone, onclick: open }, icon('bolt'), h('span.grow', title), icon('chev_r', '.go'));
-  const banner = away ? null : wasAwayBanner(ctx, { today });
-  let b = banner;
-  for (const f of suggestions) { if (b) break; b = f(ctx, { today, wk }); }
-  if (!b) return null;
-  const title = b.querySelector('strong').textContent;
-  const buttons = [...b.querySelectorAll('button')];
-  const tone = ['warn', 'good'].find((t) => b.classList.contains(t)) || '';
-  // A banner with one button only leads somewhere: go straight there.
-  if (buttons.length === 1) return row(title, tone, () => buttons[0].click());
-  return row(title, tone, () => {
-    b.querySelector('strong').remove();
-    b.className = 'stack';
-    for (const x of buttons) { x.classList.remove('small'); x.addEventListener('click', () => close()); }
-    const close = sheet(title, b);
-  });
+/** The week as half a line, while there's an insight. */
+const weekLine = (ctx, g, today) => line('flame', g.week.away ? 'Week paused' : `${g.week.days} of ${g.week.goal} days`, { onclick: () => weekGoalSheet(ctx, g, today), label: `${weekText(g)}. Weekly goal and muscles trained`, tone: g.streak ? 'half-week streaky' : 'half-week' });
+
+/** The first thing worth saying. Nothing while away or mid-workout, and nothing new once one's been answered today. */
+function findInsight(ctx, { today, wk, away }) {
+  const st = ctx.state;
+  if (away || st.activeWorkout) return null;
+  const quiet = quietToday(st, today);
+  for (const f of insights) {
+    const x = f(ctx, { today, wk });
+    if (x && (!quiet || x.always)) return x;
+  }
+  return null;
+}
+
+function backupRow(b) {
+  return h('button.home-line.notice', { type: 'button', onclick: () => {
+    const close = sheet(b.title, h('div.stack', h('p.small', b.text), h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); b.save(); } }, 'Export backup'),
+      h('button.btn.block', { type: 'button', onclick: () => { close(); b.later(); } }, 'Later')));
+  } }, icon('bolt'), h('span.grow', b.title), icon('chev_r', '.go'));
 }
 
 /** Ring of training days this week. */
