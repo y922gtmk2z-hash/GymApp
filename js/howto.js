@@ -287,7 +287,7 @@ add('lunge_db', ['Start', 'Step and lower'], [{ ...stand, arm: [0, 0] }, { ...lu
   'Lower until both knees are at about 90°, back knee just above the floor.',
   'Push through your front foot and step straight into the next lunge.'], 'Taking short steps, which pushes your front knee too far forward.');
 add('step_up', ['Start', 'Step up'], [{ hip: [50, 54], t: 12, foot: [70, 68], foot2: [44, 87], arm: [0, 0] }, { hip: [70, 34], t: 2, foot: [70, 68], foot2: [66, 68], arm: [0, 0] }], [['box', 58, 71, 32, 19.5], DB2()], [
-  'Stand facing a sturdy bench or box at about knee height.',
+  'Stand facing a sturdy bench or box at about knee height, dumbbells at your sides if you use them.',
   'Put one whole foot on it.',
   'Push through that foot to stand up on the box.',
   'Lower slowly with the same leg. Finish one side, then switch.'], 'Pushing off the back foot. Let the top leg do the work.');

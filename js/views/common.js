@@ -1,4 +1,5 @@
 // Helpers shared by views.
+import { countHelp } from '../counting.js';
 import { h, sheet, icon, bar } from '../ui.js';
 import { iconSvg } from '../icons.js';
 import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap.js';
@@ -56,11 +57,13 @@ export function exerciseInfo(st, exId, { action = null } = {}) {
   if (!ex) return;
   const how = howTo(exId);
   const note = st.exerciseNotes?.[exId];
+  const counts = countHelp(ex, { settings: st.settings });
   sheet(ex.name, (close) => h('div.stack',
     how ? h('div.pose', { class: how.frames.length > 1 ? '' : 'one', role: 'img', 'aria-label': `${ex.name}: ${how.frames.map(([l]) => l.toLowerCase()).join(', then ')}` }, poseFrames(ex, how)) : null,
     how?.note ? h('p.tiny.muted.center', how.note) : null,
     how ? h('ol.steps-list', how.steps.map((t) => h('li', h('span', t)))) : h('p.muted', 'This is your own exercise, so there are no instructions. You can keep setup notes for it during a workout.'),
     how ? h('div.avoid', h('strong', 'Avoid'), h('span', how.avoid)) : null,
+    counts.length ? h('div.avoid.mine', h('strong', 'What to enter'), counts.map(([what, text]) => h('span', h('b', `${what}: `), text))) : null,
     note ? h('div.avoid.mine', h('strong', 'Your setup'), h('span', note)) : null,
     h('div.works', bodyFig(combinedLevels([ex]), how ? '.small-fig' : '.mid', `Works ${muscleText([ex.primary])}`),
       h('div.stack.tight.grow',

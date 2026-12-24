@@ -1,4 +1,5 @@
 // Strength goals: setting one, how it's going, and the week-by-week path. The rules are in ../goals.js.
+import { weightUnit } from '../counting.js';
 import { h, sheet, toast, field, numInput, bar } from '../ui.js';
 import * as store from '../store.js';
 import * as G from '../goals.js';
@@ -323,7 +324,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
     const none = !isTimed(g.exId);
     const date = h('input', { type: 'date', value: g.by, min: addDays(today, 28), onchange: (e) => { g.by = e.target.value || g.by; draw(); } });
     const count = isTimed(g.exId) ? 'Seconds' : 'Reps';
-    const unit = g.kind === 'reps' ? `${count.toLowerCase()} in one set` : `${u}, for one rep`;
+    const unit = g.kind === 'reps' ? `${count.toLowerCase()} in one set` : `${weightUnit(exById(st, g.exId), u)}, for one rep`;
     const goalIn = numInput({ value: g.target ? round(g.kind === 'reps' ? g.target : fromKg(g.target, u), 1) : '', decimal: g.kind !== 'reps', label: 'Goal', onInput: (v) => { const n = parseNum(v); g.target = n && (g.kind === 'reps' ? n : toKg(n, u)); refresh(); } });
     body.replaceChildren(...[
       old ? null : field('Lift', h('select', { onchange: (e) => { g.exId = e.target.value; g.target = null; pickLift(); draw(); } },
@@ -336,7 +337,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
             if (g.start === 0 && none && !g.target) { g.target = 1; goalIn.value = '1'; }
             refresh();
           } }), none ? 'Can\'t do one yet? Put 0, and your plan builds up to it.' : null) : h('div.grid2',
-          field(`Weight (${u})`, numInput({ value: typed.kg === null ? '' : round(fromKg(typed.kg, u), 1), label: 'Weight now', onInput: (v) => { typed.kg = toKg(parseNum(v), u); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })),
+          field(`Weight (${weightUnit(exById(st, g.exId), u)})`, numInput({ value: typed.kg === null ? '' : round(fromKg(typed.kg, u), 1), label: 'Weight now', onInput: (v) => { typed.kg = toKg(parseNum(v), u); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })),
           field('Reps', numInput({ value: typed.reps, decimal: false, label: 'Reps now', onInput: (v) => { typed.reps = parseNum(v); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })))),
       field(`Goal (${unit})`, goalIn),
       field('By', date),

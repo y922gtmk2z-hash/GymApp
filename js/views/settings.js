@@ -135,7 +135,7 @@ function renderSettings(root, ctx) {
       h('p.small.muted', 'Used across your plan straight away. During a workout, tap the countdown to change it.')),
     group('Barbell and plates',
       field('Barbell weight (kg)', numInput({ value: s.barKg ?? 20, label: 'Barbell weight in kilograms',
-        onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.barKg = n; }); } }), 'In lb mode a 45 lb bar and standard lb plates are used.'),
+        onInput: (v) => { const n = parseNum(v); if (n !== null && n >= 0) quiet((st) => { st.settings.barKg = n; }); } }), 'Weights for barbell lifts always include the bar. In lb, a 45 lb bar and standard plates are used.'),
       h('div.field', h('span.lab', 'Plates you have (kg)'), h('div.chip-grid.five', { role: 'group', 'aria-label': 'Plates you have' }, [25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5].map((p) => {
         const b = h('button.chip', { type: 'button', 'aria-pressed': String(s.plates.includes(p)), onclick: () => {
           quiet((st) => { const pl = st.settings.plates; st.settings.plates = pl.includes(p) ? pl.filter((x) => x !== p) : [...pl, p].sort((x, y) => y - x); });

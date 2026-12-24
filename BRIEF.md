@@ -328,6 +328,12 @@ Training days vary each week, so workouts no longer have one.
 - "Next session" after finishing is now "Do it now", because it read as tomorrow's plan.
 - Left out: fixed weekdays, bank holidays, skipping a workout.
 
+## 7q. [R19] What to enter (2026-12-24)
+- Barbell weights are the total, bar included. They always were in the sums; now the app says so and adds it up: "40 kg in total: 20 kg bar + 10 each side". A weight lighter than the bar asks whether the bar was counted.
+- Dumbbell weights are for one dumbbell. Reps for anything done with each arm or leg are for one side, and both sides make one set.
+- It's said where the number is typed ("kg with bar", "kg each", "per arm"), in one line on the exercise, and with an example in How to.
+- Nothing already logged is changed: the app can't tell which way it was counted.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

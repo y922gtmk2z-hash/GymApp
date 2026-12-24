@@ -18,6 +18,7 @@ import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
+import { barText, countHelp, countLine, repsUnit, weightUnit } from '../counting.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library } from './common.js';
@@ -362,7 +363,7 @@ function heaviestCard(st, w, e, i, ex) {
     });
   }, { rerender: true });
   const word = loadKind(ex);
-  return h('div.banner.info', h('strong', `How heavy do the ${word}s go here?`), h('span.small', `So you're never asked for more than ${profile.name} has.`),
+  return h('div.banner.info', h('strong', `How heavy do the ${word}s go here?`), h('span.small', `The weight of one, so you're never asked for more than ${profile.name} has.`),
     h('div.row.nowrap', numInput({ value: '', placeholder: units(), label: `Heaviest ${word} at ${profile.name} in ${units()}`, onInput: (v) => { kg = toKg(parseNum(v), units()); } }),
       h('button.btn.small.primary', { type: 'button', onclick: () => { if (kg > 0) save(kg); else toast('Enter the heaviest weight'); } }, 'Save'),
       h('button.btn.small', { type: 'button', onclick: () => save(null) }, 'Heavy enough')));
@@ -435,10 +436,10 @@ function dockBody(st, w, next) {
       ex ? h('button.btn.small.howto', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, 'How to') : null,
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap'))),
     h('div.dock-steps', { class: weighted(st, w, e, ex) ? '' : 'one' },
-      !weighted(st, w, e, ex) ? null : stepField({ label: `Weight in ${u}`, unit: !usesWeight(ex) ? `+${u}` : u, value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
+      !weighted(st, w, e, ex) ? null : stepField({ label: `Weight in ${weightUnit(ex, u)}`, unit: weightUnit(ex, u), value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
         onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
         onStep: (d) => setKg(i, j, toKg(Math.max(0, Math.round((fromKg(aw().exercises[i].sets[j].kg ?? 0, u) + d * step) * 100) / 100), u)) }),
-      stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: e.timed ? 'sec' : 'reps', value: reps, key: `${i}:${j}:reps`,
+      stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: repsUnit(ex, e.timed), value: reps, key: `${i}:${j}:reps`,
         onInput: (v) => setReps(i, j, parseNum(v)),
         onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d * (e.timed ? 5 : 1))) })),
     e.timed ? h('button.done-btn.start', { type: 'button', 'aria-label': `Start the timer for ${label.toLowerCase()}`, onclick: () => startHold(i, j) }, icon('play'), doneText)
@@ -537,6 +538,11 @@ function syncInputs(force = false) {
     const s = w.exercises[i]?.sets[j];
     if (s) el.value = k === 'kg' ? displayWeight(s.kg, units()) : s.reps ?? (el.closest('.dock') && el !== document.activeElement ? targetReps(w.exercises[i], Number(j)) : '');
   }
+  for (const el of root().querySelectorAll('[data-load]')) {
+    const { low, text } = barText(loadNow(w.exercises[el.dataset.load]), store.get().settings);
+    el.textContent = text;
+    el.classList.toggle('warn', low);
+  }
   const next = nextSet(w);
   const lab = root().querySelector('[data-done-reps]');
   if (lab && next) { const e = w.exercises[next[0]]; lab.textContent = doneLabel(e, next[1], e.sets[next[1]].reps ?? targetReps(e, next[1])); }
@@ -615,25 +621,30 @@ function lastText(st, w, exId) {
   return `Last ${fmtDate(last.date)}: ${setsText(last.sets, units(), isTimed(exId))}`;
 }
 
-function plateLine(st, ex, e) {
-  if (loadKind(ex) !== 'barbell') return null;
-  const work = e.sets.find((s) => !s.warmup && s.kg) || e.sets.find((s) => s.kg);
-  if (!work) return null;
-  const l = L.loadingFor(work.kg, st.settings);
-  const txt = l.perSide.length ? l.perSide.join(' + ') : 'empty bar';
-  return h('button.btn.ghost.small', { type: 'button', style: { padding: 0, minHeight: '32px', justifyContent: 'flex-start', textAlign: 'left', fontWeight: 500, color: 'var(--muted)' }, onclick: () => plateSheet(e) },
-    `Per side: ${txt}${l.remainder ? ` (+${l.remainder} ${l.units} short)` : ''} · ${l.bar} ${l.units} bar`);
+/** The weight to load now: the next set's, or the first one's once all are done. */
+const loadNow = (e) => (e.sets.find((s) => !s.done) || e.sets.find((s) => !s.warmup) || e.sets[0])?.kg ?? null;
+
+/** How this one is counted, where that isn't obvious. For a bar, it adds up what's on it. Tap for the full answer. */
+function countRow(st, w, e, i, ex) {
+  const bar = usesWeight(ex) && loadKind(ex) === 'barbell' ? barText(loadNow(e), st.settings) : null;
+  const text = bar?.text || countLine(ex, { weight: weighted(st, w, e, ex), timed: e.timed });
+  return text && h('button.count-line', { type: 'button', class: bar?.low ? 'warn' : '', 'data-load': bar ? String(i) : null, onclick: () => countSheet(i) }, text);
 }
 
-function plateSheet(e) {
+function countSheet(i) {
   const st = store.get();
-  const weights = [...new Set(e.sets.filter((s) => s.kg).map((s) => s.kg))].sort((a, b) => a - b);
-  sheet('Plate loading', h('div.stack',
+  const e = aw().exercises[i];
+  const ex = exById(st, e.exId);
+  const bar = loadKind(ex) === 'barbell';
+  const weights = bar ? [...new Set(e.sets.filter((s) => s.kg).map((s) => s.kg))].sort((a, b) => a - b) : [];
+  sheet('What to enter', h('div.stack',
+    countHelp(ex, { settings: st.settings, weight: weighted(st, aw(), e, ex) }).map(([what, text]) => h('p', h('strong', `${what}: `), text)),
+    weights.length ? h('h3', 'Plates to load') : null,
     weights.map((kg) => {
       const l = L.loadingFor(kg, st.settings);
-      return h('div.row.between', h('strong', fmtWeight(kg, l.units)), h('span', l.perSide.length ? l.perSide.join(' + ') + ' per side' : 'Empty bar'));
+      return h('div.row.between', h('strong', fmtWeight(kg, l.units)), h('span', barText(kg, st.settings).low ? 'Less than the bar' : l.perSide.length ? `${l.perSide.join(' + ')} each side` : 'Just the bar'));
     }),
-    h('p.tiny.muted', `Bar ${L.loadingFor(0, st.settings).bar} ${units()}. Change the bar and plates you have in Settings.`)));
+    bar ? h('p.tiny.muted', units() === 'lb' ? 'Using a lighter bar, like a short or curved one? Add its own weight to the plates.' : 'Using a lighter bar, like a short or curved one? Add its own weight to the plates. Your usual bar and plates are in Settings.') : null));
 }
 
 function exerciseCard(st, w, e, i, next, label) {
@@ -657,7 +668,7 @@ function exerciseCard(st, w, e, i, next, label) {
     !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
-    ex ? plateLine(st, ex, e) : null,
+    ex ? countRow(st, w, e, i, ex) : null,
     addedLine(st, w, e, i, ex),
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
     next?.[0] === i ? tryCard(st, w, e, i) || moreCard(st, w, e, i, ex) : null,
