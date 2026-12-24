@@ -21,6 +21,8 @@ const EITHER_WAY = ['curl_db', 'incline_curl', 'hammer_curl'];
 export const isPair = (ex) => PAIRS.includes(ex?.id);
 /** 'arm', 'leg' or 'side' when reps are counted for each, or null. */
 export const sideOf = (ex) => Object.keys(SIDES).find((k) => SIDES[k].includes(ex?.id)) || null;
+/** How many times over a logged weight and rep is really lifted: two dumbbells, both sides, or both. Curls with each arm are one dumbbell an arm. */
+export const timesLifted = (exId) => (isTimed(exId) ? 1 : (PAIRS.includes(exId) ? 2 : 1) * (sideOf({ id: exId }) && !EITHER_WAY.includes(exId) ? 2 : 1));
 const oneOf = (ex) => ['dumbbell', 'kettlebell'].includes(loadKind(ex));
 
 /** Under the number being typed: 'kg with bar', 'kg each'. */
@@ -65,7 +67,7 @@ export function countHelp(ex, { settings, weight = usesWeight(ex) }) {
               : kind === 'machine' ? 'The number on the weight stack. If you put plates on it, add up all the plates.'
                 : 'The number on the weight stack.']);
   }
-  if (isTimed(ex.id)) { if (side) out.push(['Seconds', `How long you hold each ${side}, not both added up.`]); } else if (side) {
+  if (isTimed(ex.id)) { if (side) out.push(['Seconds', `How long you hold each ${side}, not both added up. The timer does one, then the other, and that's one set.`]); } else if (side) {
     out.push(['Reps', `Count each ${side}, not both added up. 10 left and 10 right is 10 reps, and one set.${EITHER_WAY.includes(ex.id) ? ' So is 10 with both arms together.' : ''}`]);
   }
   return out;

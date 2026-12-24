@@ -1,4 +1,5 @@
 // Training and body statistics. Pure, DOM-free.
+import { timesLifted } from './counting.js';
 import { inSeconds, isTimed } from './data.js';
 import { addDays, daysBetween, weekStart as weekOf } from './util.js';
 
@@ -140,9 +141,10 @@ export function recomputeAllPRs(workouts) {
   return workouts.map((w) => ({ ...w, prs: out.get(w.id) || [] }));
 }
 
+/** Everything lifted, counting both dumbbells and both sides, though they're logged as one. */
 export function workoutVolume(w) {
   let v = 0, sets = 0;
-  for (const e of w.exercises || []) for (const s of e.sets || []) if (isWorking(s)) { v += (s.kg || 0) * s.reps; sets++; }
+  for (const e of w.exercises || []) for (const s of e.sets || []) if (isWorking(s)) { v += (s.kg || 0) * s.reps * timesLifted(e.exId); sets++; }
   return { volume: v, sets };
 }
 

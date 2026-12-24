@@ -37,6 +37,14 @@ export function holdState(hold, now = Date.now()) {
   return t < hold.sec ? { phase: 'hold', left: Math.ceil(hold.sec - t), held: Math.floor(t) } : { phase: 'done', left: 0, held: hold.sec };
 }
 
+/** Time to turn over between the two sides of a side plank. */
+export const SWITCH_SEC = 8;
+/** The second side: as long as the first was held. Counted from when the first ended, or from now if it was stopped early. */
+export function otherSide(hold, held, now = Date.now()) {
+  const ended = held < hold.sec ? now : hold.startAt + hold.sec * 1000;
+  return { ...hold, side: 2, sec: held, aim: hold.sec, startAt: ended + SWITCH_SEC * 1000 };
+}
+
 export function display(sec) {
   const s = Math.max(0, Math.ceil(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;

@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barText, countHelp, countLine, isPair, repsUnit, sideOf, weightUnit } from '../js/counting.js';
+import { barText, countHelp, countLine, isPair, repsUnit, sideOf, timesLifted, weightUnit } from '../js/counting.js';
 import { LIBRARY } from '../js/data.js';
 import { howTo } from '../js/howto.js';
 import { LB, loadKind, usesWeight } from '../js/units.js';
+import { workoutVolume } from '../js/stats.js';
 
 const ex = (id) => LIBRARY.find((e) => e.id === id);
 const kg = { units: 'kg', barKg: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25] };
@@ -57,4 +58,16 @@ test('every built-in exercise is counted the way its how-to does it', () => {
     if (loadKind(e) === 'dumbbell') assert.equal(isPair(e), /dumbbells|dumbbell (in each hand|at each side)/i.test(text), `${e.id}: one dumbbell or two?`);
     if (usesWeight(e)) assert.equal(countHelp(e, { settings: kg })[0][0], 'Weight', e.id);
   }
+});
+
+test('the total lifted counts both dumbbells and both sides', () => {
+  const lifted = (exId) => workoutVolume({ exercises: [{ exId, sets: [{ kg: 10, reps: 10, done: true, warmup: false }] }] }).volume;
+  assert.equal(lifted('bench_bb'), 100);
+  assert.equal(lifted('goblet_squat'), 100, 'one dumbbell in both hands');
+  assert.equal(lifted('bench_db'), 200, 'two dumbbells');
+  assert.equal(lifted('curl_db'), 200, 'one dumbbell and ten reps for each arm');
+  assert.equal(lifted('row_db'), 200, 'one dumbbell, both sides');
+  assert.equal(lifted('split_squat_db'), 400, 'two dumbbells, both legs');
+  assert.equal(lifted('my-own'), 100);
+  assert.equal(timesLifted('side_plank'), 1);
 });

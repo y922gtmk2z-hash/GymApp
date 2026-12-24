@@ -95,3 +95,17 @@ test('a hold counts down from its start, after time to get into position', () =>
   assert.deepEqual(at(READY_SEC + 30), ['done', 0, 30]);
   assert.deepEqual(at(9999), ['done', 0, 30], 'a locked phone never adds to it');
 });
+
+test('a side plank does the second side for as long as the first', () => {
+  const { startHold, holdState, otherSide, READY_SEC, SWITCH_SEC } = T;
+  const first = startHold(0, 1, 'side_plank', 30, 0);
+  const end = (READY_SEC + 30) * 1000;
+  const second = otherSide(first, 30, end + 400);
+  assert.equal(second.side, 2);
+  assert.equal(second.sec, 30);
+  assert.deepEqual(holdState(second, end), { phase: 'ready', left: SWITCH_SEC, held: 0 });
+  assert.equal(holdState(second, end + (SWITCH_SEC + 30) * 1000).phase, 'done');
+  assert.equal(holdState(otherSide(first, 30, end + 600000), end + 600000).phase, 'done', 'both sides are over by the time a locked phone is opened');
+  const short = otherSide(first, 12, 17000);
+  assert.deepEqual([short.sec, short.aim, short.startAt], [12, 30, 17000 + SWITCH_SEC * 1000]);
+});

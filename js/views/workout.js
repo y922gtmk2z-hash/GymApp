@@ -18,7 +18,7 @@ import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
-import { barText, countHelp, countLine, repsUnit, weightUnit } from '../counting.js';
+import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library } from './common.js';
@@ -448,7 +448,7 @@ function dockBody(st, w, next) {
 
 const targetReps = (e, j) => e.suggestion?.reps?.[j - e.sets.findIndex((s) => !s.warmup)] ?? e.repMin;
 /** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. A hold is started, and logs itself. */
-const doneLabel = (e, j, reps) => e.timed ? `Start · ${countText(reps ?? '–', true)}` : `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
+const doneLabel = (e, j, reps) => e.timed ? `Start · ${countText(reps ?? '–', true)}${sideOf({ id: e.exId }) ? ' per side' : ''}` : `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
 
 // ---------- Holding (planks) ----------
 
@@ -467,14 +467,22 @@ function startHold(i, j) {
   commitAW((a, st) => { a.hold = T.startHold(i, j, e.exId, sec); st.timer = null; }, { rerender: true });
 }
 
-/** Log what was held, then rest as after any set. Stopped before it began, nothing's logged. */
+/** Is there still a second side to do before it's a set? */
+const sideLeft = (hold) => !!sideOf({ id: hold.exId }) && hold.side !== 2;
+
+/** Log what was held, then rest as after any set. Stopped before it began, nothing's logged. The second side follows the first, and skipping it keeps the first. */
 function endHold(sec) {
   const hold = holdNow(aw());
+  if (hold && sec > 0 && sideLeft(hold)) {
+    commitAW((a) => { a.hold = T.otherSide(hold, sec); }, { rerender: true });
+    return;
+  }
+  if (hold?.side === 2 && !sec) sec = hold.sec;
   commitAW((a) => { delete a.hold; if (hold && sec > 0) a.exercises[hold.i].sets[hold.j].reps = sec; });
   holdPhase = null;
   if (!hold || !(sec > 0)) { render(); return; }
   toggleDone(hold.i, hold.j);
-  heldFor = hold.sec;
+  heldFor = hold.aim ?? hold.sec;
 }
 
 function holdBody(st, w, hold) {
@@ -496,8 +504,8 @@ function tickHold(w) {
   if (s.phase === 'done') { T.beep(); T.vibrate(); endHold(hold.sec); return; }
   const set = (sel, text) => { const el = dockEl.querySelector(sel); if (el && el.textContent !== text) el.textContent = text; };
   set('[data-hold]', String(s.left));
-  set('[data-hold-text]', s.phase === 'ready' ? 'Get into position' : 'Hold');
-  set('[data-hold-stop]', s.held ? `Stop at ${countText(s.held, true)}` : 'Cancel');
+  set('[data-hold-text]', s.phase === 'ready' ? (hold.side === 2 ? 'Switch sides' : 'Get into position') : hold.side === 2 ? 'Second side' : sideLeft(hold) ? 'First side' : 'Hold');
+  set('[data-hold-stop]', s.held ? `Stop at ${countText(s.held, true)}` : hold.side === 2 ? 'Skip second side' : 'Cancel');
   const main = dockEl.querySelector('.holding');
   if (main) main.dataset.phase = s.phase;
   const b = dockEl.querySelector('[data-holdbar]');

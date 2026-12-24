@@ -333,6 +333,8 @@ Training days vary each week, so workouts no longer have one.
 - Dumbbell weights are for one dumbbell. Reps for anything done with each arm or leg are for one side, and both sides make one set.
 - It's said where the number is typed ("kg with bar", "kg each", "per arm"), in one line on the exercise, and with an example in How to.
 - Nothing already logged is changed: the app can't tell which way it was counted.
+- The total lifted counts both dumbbells and both sides, for past workouts too: it's worked out, never stored.
+- The side plank timer does the first side, gives 8 seconds to switch, then does the second for as long as the first was held. That's one set.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

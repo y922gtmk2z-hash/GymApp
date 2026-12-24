@@ -419,12 +419,12 @@ add('plank', ['Hold'], [{ hip: [52.5, 78], t: 80, foot: [18, 84], toe: 15, arm: 
   'Rest on your forearms with your elbows under your shoulders.',
   'Lift your hips so your body is straight from head to heels.',
   'Tighten your stomach and glutes, and keep breathing.',
-  'Hold for the time shown. For reps, count one slow breath as one rep.'], 'Letting your hips sag or stick up.');
+  'Hold for the time shown.'], 'Letting your hips sag or stick up.');
 add('side_plank', ['Hold'], [{ ...F, elbowL: [37.5, 28], handL: [41, 18], elbow: [79, 38.5], hand: [68.5, 45], turn: [-72, 21.5] }], [], [
   'Lie on your side and rest on your forearm, elbow under your shoulder.',
   'Stack your feet, or put one in front of the other.',
   'Lift your hips until your body is straight.',
-  'Hold and keep breathing. For reps, count one slow breath as one rep. Do both sides.'], 'Letting your hips drop or roll forward.');
+  'Hold and keep breathing. Do both sides.'], 'Letting your hips drop or roll forward.');
 const table = { hip: [54, 83], t: -90, leg: [176, 92], toe: 180, leg2: [176, 92], toe2: 180, arm: [180, 180], arm2: [180, 180] };
 add('dead_bug', ['Start', 'Reach'], [table, { ...table, arm: [262, 264], leg2: [98, 94] }], [], [
   'Lie on your back with your arms straight up and knees bent above your hips.',
