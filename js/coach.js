@@ -234,10 +234,10 @@ export function goalOptions(g, s, a) {
     const lines = describe(st.routine, applyEdits(st.routine, more.edits, a), name);
     if (lines.length) options.push({ id: 'more', act: 'Add', trial: MORE_WEEKS, ...more, lines });
   }
-  if (o.longer) options.push({ id: 'longer', label: 'Give it longer', act: 'Move', goal: { by: o.longer }, lines: [`Move the date to ${fmtDate(o.longer, { year: o.longer.slice(0, 4) !== g.by.slice(0, 4) })}`] });
+  if (o.longer) options.push({ id: 'longer', label: 'Give it longer', act: 'Move', goal: { by: o.longer }, lines: [`Move the date to ${fmtDate(o.longer, { year: daysBetween(a.today, o.longer) > 300 })}`] });
   if (o.lower) options.push({ id: 'lower', label: 'Aim a bit lower', act: 'Change', goal: { target: o.lower }, lines: [`${f(o.lower)} by ${fmtDate(g.by)}`] });
   if (o.higher) options.push({ id: 'higher', label: 'Aim higher', act: 'Change', goal: { target: o.higher }, lines: [`${f(o.higher)} by ${fmtDate(g.by)}`] });
-  if (o.sooner) options.push({ id: 'sooner', label: 'Finish sooner', act: 'Move', goal: { by: o.sooner }, lines: [`Move the date to ${fmtDate(o.sooner, { year: o.sooner.slice(0, 4) !== g.by.slice(0, 4) })}`] });
+  if (o.sooner) options.push({ id: 'sooner', label: 'Finish sooner', act: 'Move', goal: { by: o.sooner }, lines: [`Move the date to ${fmtDate(o.sooner, { year: daysBetween(a.today, o.sooner) > 300 })}`] });
   return { outlook: o, options };
 }
 
