@@ -14,14 +14,14 @@ import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { workoutFacts, workoutSheet } from './history.js';
 import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restDays, restOn, roundNow, untilRest } from '../rotation.js';
-import { goalLine } from './goals.js';
+import { goalLine as homeGoal } from './goals.js';
 import { strengthLine } from './strength.js';
 import * as store from '../store.js';
 import { liftsUp } from '../steps.js';
 import { rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalTag, library } from './common.js';
+import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -66,7 +66,7 @@ export function render(root, ctx) {
   const backup = away || st.activeWorkout ? null : backupLine(ctx, today);
   if (backup) stack.append(backupRow(backup));
 
-  const goal = goalLine(st, today);
+  const goal = homeGoal(st, today);
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
   if (done && !st.activeWorkout) {
@@ -146,10 +146,24 @@ function tomorrowRow(next, rest, date, say) {
     rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest instead'));
 }
 
-/** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Either starts from here. */
+/** What's in a workout, before deciding to do it. Only its button starts it. */
+function lookSheet(ctx, s) {
+  const st = ctx.state;
+  const labels = supersetLabels(s.exercises);
+  const close = sheet(s.name, h('div.stack',
+    h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'),
+      h('div', h('b', 'Next in your plan'), h('div.muted', `About ${sessionMinutes(s)} min`), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
+    h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
+      h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId))))),
+    h('div.sheet-foot', h('div.row.nowrap',
+      h('button.btn.big', { type: 'button', onclick: () => { close(); editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }); } }, icon('edit'), 'Edit'),
+      h('button.btn.primary.big.grow', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id); } }, icon('play'), 'Start workout')))));
+}
+
+/** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Both open first: neither starts on one tap. */
 function againRow(ctx, s) {
   return h('div.quick-row.again',
-    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), h('span', h('small', 'Next in your plan'), h('b', s.name))) : null,
+    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Next in your plan: ${s.name}`, onclick: () => lookSheet(ctx, s) }, icon('plan'), h('span', h('small', 'Next in your plan'), h('b', s.name))) : null,
     h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('b', 'Quick workout')));
 }
 

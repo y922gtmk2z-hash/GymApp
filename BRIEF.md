@@ -355,6 +355,7 @@ Training days vary each week, so workouts no longer have one.
 - While the strength level is being found, the line says how many sessions are left.
 - The date is gone from the top, where the iPhone blurred it, and the title sits lower. The workout after a rest day isn't named twice. Where a goal stands is a whole number, because it's an estimate.
 - After a workout, the two buttons are "Next in your plan" with the workout's name, and "Quick workout" with nothing above it. The green card no longer lists exercises: they're in Details.
+- "Next in your plan" opens the workout to look at, with Edit and Start workout. One tap never starts a workout unless the button says Start.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
