@@ -365,6 +365,16 @@ Training days vary each week, so workouts no longer have one.
 - They're on top of the plan: they count towards the week and the goal, but never take a planned workout's turn. With a fourth exercise added, one counts like any other workout.
 - They use the equipment where the plan is, with a switch to the other place. Tapping one shows it first, with Shuffle, Edit and Start. Shuffle never changes the goal's lift.
 
+## 7v. [R24] A schedule you can move around (2026-12-24)
+- The plan is one list of cards, workouts and rest days. The top one is next, and after the last it starts again. 2 on 2 off, or 3 on 1 off 2 on 1 off, is just how the cards are laid out.
+- Drag any card, rest days too. "+ Rest day" adds one as often as you like. "+ Workout" adds one that's already there again, or a new one. A rest day's cross takes it out, with Undo.
+- A workout that comes round twice is one workout: editing it changes both. Taking one out only takes out that card.
+- Still no weekdays. Home follows the list. Missing a day changes nothing, except just before a rest day, when it counts as that rest.
+- "Rest instead" and "Train instead" are for one day and never change the list: a rest taken early is skipped once and says "Already taken". A workout picked in Something else goes next, the others move back one, and the rest days stay where they are.
+- When the rest days leave too few days for the weekly goal, Plan says so and offers to change the goal.
+- Everyone's plan starts as it was: their workouts, then one rest day.
+- Not built: patterns to pick from, several schedules, dates.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

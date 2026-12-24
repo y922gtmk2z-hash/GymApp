@@ -704,10 +704,11 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 /* ---------- Plan ---------- */
 .days { display: flex; flex-direction: column; gap: 8px; }
 /* Where the rest day falls. Not a workout, so not a card; out of the way while dragging. */
-.rest-row { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 16px; border: 1px dashed var(--line); border-radius: 18px; }
+.rest-row { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 14px 0 16px; border: 1px dashed var(--line); border-radius: 18px; }
 .rest-row .ic { width: 1.25rem; height: 1.25rem; color: var(--muted); }
 .rest-row.due { border: 0; background: var(--card); box-shadow: var(--shadow); }
-.days.sorting .rest-row { display: none; }
+.rest-row .btn.bare { background: none; margin-right: -6px; }
+.days.sorting .one-off { display: none; }
 .card.day { padding: 10px 14px; border-radius: 20px; }
 .card.day.today { border-color: color-mix(in srgb, var(--accent) 55%, transparent); padding-bottom: 14px; }
 .day-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }

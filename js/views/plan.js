@@ -7,10 +7,11 @@ import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as Rot from '../rotation.js';
 import { activeGoals } from '../goals.js';
-import { goalFor } from '../streak.js';
+import { goalFor, setGoal } from '../streak.js';
 import { moveToPlace } from '../place.js';
 import { exerciseListEditor, musclePick } from './edit.js';
-import { STYLES, addDay, chooseDays, editDay, setupWizard } from './setup.js';
+import { mostOf } from '../schedule.js';
+import { STYLES, addRest, addWorkout, chooseDays, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText } from './common.js';
@@ -27,49 +28,85 @@ export function render(root, ctx) {
   }
   const stack = h('div.stack');
   root.append(stack);
-  stack.append(...[coachCard(ctx, { today }), trialNote(st), blockNote(st, today),
+  const coach = coachCard(ctx, { today });
+  stack.append(...[coach, trialNote(st), blockNote(st, today),
     plan.deload ? h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), plan.forGoal ? 'Fewer sets and lower weights, so your goal lift can climb after it.' : 'Fewer sets and lower weights, to recover.')) : null].filter(Boolean));
 
-  stack.append(h('p.small.muted', st.routine.sessions.length > 1 ? 'Tap a workout to change it, or drag to reorder.' : 'Tap your workout to change it.'), queue(st, plan, today),
-    h('div.row.nowrap.even', h('button.btn', { type: 'button', 'aria-label': 'Add a workout', onclick: () => addDay() }, icon('plus'), 'Add'),
-      st.routine.sessions.length > 1 ? h('button.btn', { type: 'button', 'aria-label': 'Choose which workouts to keep', onclick: () => chooseDays() }, icon('list'), 'Choose') : null));
+  stack.append(h('p.small.muted', 'The top one is next, then it repeats. Drag to reorder, tap to change.'), queue(st, today),
+    h('div.row.nowrap.even', h('button.btn', { type: 'button', 'aria-label': 'Add a workout', onclick: () => addWorkout() }, icon('plus'), 'Workout'),
+      h('button.btn', { type: 'button', 'aria-label': 'Add a rest day', onclick: () => addRest() }, icon('plus'), 'Rest day')));
+  const fits = coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
+  if (fits) stack.append(fits);
   const gap = R.balance(st.routine.sessions);
   if (gap) stack.append(h('p.small.muted', gap));
   stack.append(volumeCard(st, today),
     h('div.row.nowrap.even', h('button.btn', { type: 'button', onclick: () => openBuilder() }, icon('dumbbell'), 'Training style'), awayRow(today)),
+    ...(st.routine.sessions.length > 3 ? [h('button.link-btn', { type: 'button', onclick: () => chooseDays() }, 'Choose which workouts to keep')] : []),
     h('button.link-btn', { type: 'button', onclick: () => setupWizard() }, 'Start a new plan'));
 }
 
-/** Every workout, next one first. Drag or use the arrow keys to change the order. */
-function queue(st, plan, today) {
+/** More days a week asked for than the rest days leave room for: say so, with one tap to put it right. */
+function goalFits(st, today) {
+  const wk = weekStart(today);
+  const goal = goalFor(st.game.goals, wk);
+  const most = mostOf(st.routine);
+  if (goal <= most) return null;
+  return h('div.note', icon('target'), h('span.grow', `This fits ${most} day${most > 1 ? 's' : ''} a week. Your goal is ${goal}.`),
+    h('button.btn.small', { type: 'button', onclick: () => {
+      const { goals } = clone(st.game);
+      store.commit((s) => { s.game.goals = setGoal(s.game.goals, wk, most); });
+      toast(`Weekly goal is now ${most}`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.game.goals = goals; }) });
+    } }, `Aim for ${most}`));
+}
+
+/** The schedule, next card first. Drag or use the arrow keys to change the order. */
+function queue(st, today) {
   const last = Rot.lastDone(st);
-  const open = Rot.openSessions(plan, st.workouts);
-  const days = open.map((s) => st.routine.sessions.find((d) => d.id === s.dayId)).filter(Boolean);
+  const open = Rot.openSessions(st.plans[weekStart(today)], st.workouts);
+  const { had } = Rot.whereIn(st, today);
+  const cards = Rot.cardsNow(st, today);
+  const n = cards.length;
+  const now = () => ({ date: today, at: Date.now() });
   const move = (from, to) => {
-    const ids = days.map((d) => d.id);
-    ids.splice(to, 0, ...ids.splice(from, 1));
-    store.commit((s) => { s.routine = Rot.reorder(s.routine, ids, { date: today, at: Date.now() }); });
+    const list = [...cards];
+    list.splice(to, 0, ...list.splice(from, 1));
+    store.commit((s) => { s.routine = Rot.arrange(s, list, now(), { moved: list[to].id }); });
   };
-  // The rest day sits where it falls: today or tomorrow once it's due or chosen, otherwise after the last workout of the round.
+  const grip = (c, i, name) => (n > 1 ? dragGrip(name, i, n, (d) => { move(i, i + d); document.querySelector(`[data-card="${c.id}"] .grip`)?.focus(); }) : null);
   const tomorrow = addDays(today, 1);
-  const when = Rot.restOn(st, today, today) ? 'Today' : Rot.restOn(st, tomorrow, today) ? 'Tomorrow' : null;
-  const lifted = st.workouts.some((w) => w.date === today && w.exercises?.length);
-  const restAt = when ? (when === 'Today' || lifted ? 0 : 1) : Rot.untilRest(Rot.roundNow(st, today), days.map((d) => d.id));
-  const restFirst = restAt === 0;
-  const rest = restAt === null ? null : h('div.rest-row', { role: 'listitem', class: when ? 'due' : '' }, icon('moon'), h('b.grow', 'Rest day'),
-    h('span.small.muted', when || `After all ${days.length}`));
-  // Done today goes to the back, whatever the order: it isn't next again until tomorrow.
-  const list = h('div.days', { role: 'list' }, days.map((d, i) => {
-    const did = last[d.id]?.date === today;
-    const s = open.find((x) => x.dayId === d.id);
-    const min = sessionMinutes(d);
-    const facts = [did ? h('span.done-tag', icon('check'), 'Done today') : i || restFirst ? null : h('span.accent-text', 'Next'), `${min} min`, did ? null : last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
-    return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, class: i || did || restFirst ? '' : 'today', 'aria-label': d.name }, h('div.row.nowrap',
-      h('button.day-head', { type: 'button', onclick: () => editDay(d.id) }, bodyFig(sessionLevels(st, d), '.small-fig'),
-        h('span.grow', h('b.day-title', d.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))), days.length > 1 ? null : icon('chev_r', '.go')),
-      days.length > 1 ? dragGrip(d.name, i, days.length, (n) => { move(i, i + n); document.querySelector(`.day[data-id="${d.id}"] .grip`)?.focus(); }) : null));
-  }));
-  if (rest) list.insertBefore(rest, list.children[restAt] || null);
+  const restNow = Rot.restOn(st, today, today);
+  const restNext = Rot.restOn(st, tomorrow, today);
+  // A rest day chosen for today or tomorrow comes first, unless that's what the next card is anyway.
+  const chosen = cards[0].rest ? null : restNow === 'chosen' ? 'Today' : restNext === 'chosen' ? 'Tomorrow' : null;
+  const daysOff = [restNow ? 'Today' : null, restNext ? 'Tomorrow' : null].filter(Boolean);
+  const next = cards.findIndex((c) => c.day);
+  const takeOut = (c) => {
+    const before = clone(st.routine);
+    store.commit((s) => { s.routine = Rot.arrange(s, cards.filter((x) => x.id !== c.id), now()); });
+    toast('Rest day taken out', { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before; }) });
+  };
+  const restCard = (c, i) => {
+    const when = had.has(c.id) ? 'Already taken' : cards.slice(0, i).every((x) => x.rest) ? daysOff[i] : null;
+    return h('div.rest-row.sortable', { role: 'listitem', 'data-card': c.id, class: when && i < 2 && !had.has(c.id) ? 'due' : '', 'aria-label': 'Rest day' }, icon('moon'), h('b.grow', 'Rest day'), when ? h('span.small.muted', when) : null,
+      h('button.btn.icon.small.bare', { type: 'button', 'aria-label': 'Take this rest day out', onclick: () => takeOut(c) }, icon('close')), grip(c, i, 'Rest day'));
+  };
+  const seen = new Set();
+  const workCard = (c, i) => {
+    const d = st.routine.sessions.find((x) => x.id === c.day);
+    // Done today shows once: on the card that's just gone to the back.
+    const did = last[d.id]?.date === today && !cards.slice(i + 1).some((x) => x.day === c.day);
+    const first = !seen.has(d.id);
+    seen.add(d.id);
+    const s = first ? open.find((x) => x.dayId === d.id) : null;
+    const facts = [did ? h('span.done-tag', icon('check'), 'Done today') : i === next ? h('span.accent-text', 'Next') : null,
+      `${sessionMinutes(d)} min`, did || !first ? null : last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
+    return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, 'data-card': c.id, class: i === next && !did && !daysOff.length ? 'today' : '', 'aria-label': d.name }, h('div.row.nowrap',
+      h('button.day-head', { type: 'button', onclick: () => editDay(d.id, c.id) }, bodyFig(sessionLevels(st, d), '.small-fig'),
+        h('span.grow', h('b.day-title', d.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))), n > 1 ? null : icon('chev_r', '.go')),
+      grip(c, i, d.name)));
+  };
+  const list = h('div.days', { role: 'list' }, chosen ? h('div.rest-row.one-off.due', { role: 'listitem' }, icon('moon'), h('b.grow', 'Rest day'), h('span.small.muted', chosen)) : null,
+    cards.map((c, i) => (c.rest ? restCard(c, i) : workCard(c, i))));
   dragToReorder(list, move);
   return list;
 }

@@ -2,9 +2,11 @@
 import { MUSCLES, defaultProfiles, dayName, findExercise, isTimed } from './data.js';
 import { HOLD } from './engine.js';
 import { routineFromPlan, musclesIn } from './routine.js';
-import { uid } from './util.js';
+import { lastDone } from './rotation.js';
+import { startCards } from './schedule.js';
+import { addDays, uid } from './util.js';
 
-export const VERSION = 12;
+export const VERSION = 13;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -194,6 +196,42 @@ MIGRATIONS[10] = (s) => ({ ...s, version: 11, settings: { ...s.settings, standar
 // Version 12: workouts can be `extra`, on top of the plan. Those already done stay as they were.
 MIGRATIONS[11] = (s) => ({ ...s, version: 12 });
 
+// Version 13: the plan is a schedule of cards (schedule.js). It starts as it was: every workout, next one first, with a rest day where
+// the last of the round falls. Rounds used to be counted from `round`, and order from `since`.
+MIGRATIONS[12] = (s) => {
+  const { sessions } = s.routine || {};
+  if (!sessions?.length) return { ...s, version: 13 };
+  const { since, round = '' } = s.routine;
+  const last = lastDone(s);
+  const late = (a, b) => (a.date !== b.date ? a.date > b.date : a.at > b.at);
+  const done = (d) => (last[d.id] && !(since && since.date > last[d.id].date) ? last[d.id] : null);
+  const order = [...sessions.filter((d) => !done(d)), ...sessions.filter(done).sort((a, b) => (late(done(a), done(b)) ? 1 : -1))];
+  const cards = startCards(order);
+  // Those done since the last full round: the latest run of different workouts, once every workout has been counted.
+  let now = new Set();
+  let first = null;
+  const all = Object.values((s.workouts || []).reduce((a, w) => { const t = Object.entries(lastDone({ ...s, workouts: [w] }))[0]; return t && w.date >= round ? { ...a, [w.id]: { id: t[0], ...t[1] } } : a; }, {})).sort((a, b) => (late(a, b) ? 1 : -1));
+  let full = null;
+  for (const t of all) {
+    if (!now.size) first = t;
+    now.add(t.id);
+    if (now.size === sessions.length) { full = { first, last: t }; now = new Set(); }
+  }
+  const end = all[all.length - 1] || null;
+  const off = (a, b) => { for (let d = addDays(a, 1); d <= b; d = addDays(d, 1)) if ((s.away || []).some((x) => d >= x.from && d <= x.to) && !s.workouts.some((w) => w.date === d && w.exercises?.length)) return true; return false; };
+  let had = [];
+  if (sessions.length > 1) {
+    const rest = cards.pop();
+    const left = new Set(sessions.map((d) => d.id).filter((id) => !now.has(id)));
+    let at = 0;
+    if (now.size) { while (left.size) { left.delete(cards[at].day); at++; } } else if (!full || off(full.first.date, full.last.date)) at = cards.length;
+    cards.splice(at, 0, rest);
+    if (now.size && off(first.date, end.date)) had = [rest.id];
+  }
+  const from = end ? { date: end.date, at: end.at } : since ? { date: since.date, at: since.at } : null;
+  return { ...s, version: 13, routine: { ...s.routine, cards, ...(from ? { from: { ...from, had, rested: [] } } : {}) } };
+};
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -266,6 +304,8 @@ export function validate(s) {
   if (!isObj(s.exerciseNotes)) err('exerciseNotes must be an object');
   if (s.routine !== null && (!isObj(s.routine) || !Array.isArray(s.routine.sessions)
     || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !Array.isArray(d.exercises))
+    || (s.routine.cards !== undefined && (!Array.isArray(s.routine.cards) || s.routine.cards.some((c) => typeof c?.id !== 'string' || (c.rest !== true && typeof c.day !== 'string'))))
+    || [s.routine.from, s.routine.pick].some((x) => x !== undefined && (!isDate(x?.date) || !Number.isFinite(x?.at)))
     || (s.routine.round !== undefined && !isDate(s.routine.round))
     || (s.routine.since !== undefined && (!isDate(s.routine.since?.date) || !Number.isFinite(s.routine.since?.at))))) err('routine must be null or a list of workouts');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');

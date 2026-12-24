@@ -5,7 +5,8 @@ import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
 import * as I from '../ideas.js';
-import { lastDone, mostDays, reorder, upNext } from '../rotation.js';
+import { arrange, cardsNow, newPlan, upNext } from '../rotation.js';
+import { cardsOf, mostDays, newCard } from '../schedule.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone } from '../util.js';
 import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf } from './common.js';
@@ -50,7 +51,7 @@ export function setupWizard({ first = false, from = null } = {}) {
       if (d.muscles.length !== count()) applyTpl(ts[0]);
       return [
         h('div.stack.tight', h('h3', 'Different workouts'), chips([1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]), (n) => count() === n, (n) => { d.k = n; }, 'div.day-chips'),
-          h('p.small.muted', count() > 1 ? `They take turns, then a rest day after all ${count()}.` : 'The same one every time.')),
+          h('p.small.muted', count() > 1 ? 'They take turns, then a rest day. You can move and add rest days after.' : 'The same one every time.')),
         h('p.small.muted', 'Start from a ready-made plan, then tap to change any workout.'),
         chipScroll({ role: 'group', 'aria-label': 'Ready-made plans' }, ts.map((t) => h('button.chip', { type: 'button', 'aria-pressed': String(d.tpl === t.id), onclick: () => { applyTpl(t); draw(); } }, t.label))),
         ...days().map((x, i) => h('section.day-pick', { 'aria-label': `Workout ${i + 1}` },
@@ -86,9 +87,9 @@ export function setupWizard({ first = false, from = null } = {}) {
     finished = true;
     close();
     store.commit((s) => {
-      s.routine = { active: true, sessions, since: { date: todayFn(), at: Date.now() }, round: todayFn() };
+      s.routine = newPlan(s, sessions, { date: todayFn(), at: Date.now() });
       s.builder.goal = d.goal;
-      s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count())));
+      s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count(), count() > 1 ? 1 : 0)));
       if (d.name.trim()) s.user.name = d.name.trim();
       s.onboarded = true;
     });
@@ -103,8 +104,8 @@ export function setupWizard({ first = false, from = null } = {}) {
 
 // ---------- Changing one workout ----------
 
-/** Change a workout in the plan. Saved as you go, for every time it comes round. */
-export function editDay(id) {
+/** Change a workout in the plan. Saved as you go, for every time it comes round. card: the one tapped, when it's there more than once. */
+export function editDay(id, card = null) {
   const start = clone(store.get().routine);
   const goal = store.get().builder.goal;
   const day = () => store.get().routine.sessions.find((d) => d.id === id);
@@ -116,6 +117,7 @@ export function editDay(id) {
   const seen = [];
   const others = () => store.get().routine.sessions.filter((x) => x.id !== id);
   const ctx = () => planCtx(store.get(), goal);
+  const times = () => cardsOf(store.get().routine).filter((c) => c.day === id).length;
   // A workout with nothing in it is never saved: what was there last stays until a muscle is picked.
   // The plan is what's wanted from now on, so it replaces changes made for next time only.
   const put = (next) => {
@@ -174,7 +176,7 @@ export function editDay(id) {
   const draw = () => {
     const st = store.get();
     const at = body.contains(document.activeElement) ? document.activeElement.dataset.m : null;
-    body.replaceChildren(h('div.stack', time,
+    body.replaceChildren(h('div.stack', time, times() > 1 ? h('p.small.muted', `In your plan ${times() === 2 ? 'twice' : `${times()} times`}. Changes here are for ${times() === 2 ? 'both' : 'all of them'}.`) : null,
       musclePick(d.muscles, (ms) => change(R.setMuscles(d, ms, others(), ctx())), { pictures: true }),
       d.muscles.length ? h('div.row.between.nowrap', h('h3', 'Exercises'), h('button.link-btn.shuffle', { type: 'button', 'aria-label': 'Shuffle the exercises', onclick: shuffle }, icon('shuffle'), 'Shuffle')) : null,
       d.muscles.length ? exerciseListEditor({ get: () => d.exercises, set: (xs) => { const was = d.muscles.join(); put(R.setExercises(d, xs)); if (d.muscles.join() !== was) draw(); }, profile: profileOf(st, d.profileId), goal, onDraw: head }) : null,
@@ -191,13 +193,17 @@ export function editDay(id) {
           e.target.value = d.name;
           head();
         } }))) : null,
-      others().length ? h('button.link-btn.bad', { type: 'button', onclick: () => {
+      others().length || times() > 1 ? h('button.link-btn.bad', { type: 'button', onclick: () => {
         removed = true;
         const before = clone(store.get().routine);
         close();
-        store.commit((s) => { s.routine.sessions = s.routine.sessions.filter((x) => x.id !== id); s.routine.round = todayFn(); dropNext(s, id); });
+        store.commit((s) => {
+          const one = times() > 1 && card;
+          if (!one) dropNext(s, id);
+          s.routine = arrange(s, cardsNow(s, todayFn()).filter((c) => (one ? c.id !== card : c.day !== id)), { date: todayFn(), at: Date.now() });
+        });
         toast(`${d.name} taken out`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before; }) });
-      } }, 'Take this workout out') : null,
+      } }, times() > 1 ? 'Take this one out' : 'Take this workout out') : null,
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done'))));
     head();
     if (at) body.querySelector(`[data-m="${at}"]`)?.focus();
@@ -219,16 +225,17 @@ function dropNext(s, dayId) {
 /** Cut the plan down in one go: tick what stays. */
 export function chooseDays() {
   const st = store.get();
-  const all = upNext(st.routine, lastDone(st));
+  const all = upNext(st, todayFn());
   const keep = new Set(all.map((d) => d.id));
   const goal = goalFor(st.game.goals, weekStart(todayFn()));
   let lower = true;
   const body = h('div');
-  const most = () => mostDays(keep.size);
+  const left = () => cardsNow(st, todayFn()).filter((c) => c.rest || keep.has(c.day));
+  const most = () => { const n = left().filter((c) => c.day).length; return mostDays(n, left().length - n); };
   const draw = () => {
     const n = keep.size;
     const cut = n && n < all.length;
-    body.replaceChildren(h('div.stack', h('p.small.muted', 'Untick what you don\'t want. The rest take turns, then a rest day.'),
+    body.replaceChildren(h('div.stack', h('p.small.muted', 'Untick what you don\'t want. The rest keep their order, and so do your rest days.'),
       h('div.stack.tight', all.map((d) => h('button.swap-row.choose', { type: 'button', role: 'checkbox', 'aria-checked': String(keep.has(d.id)), 'data-id': d.id, onclick: () => { if (keep.has(d.id)) keep.delete(d.id); else keep.add(d.id); draw(); body.querySelector(`[data-id="${d.id}"]`)?.focus(); } },
         bodyFig(levels(d.muscles), '.small-fig'), h('span.grow', h('b', d.name)), h('span.radio', keep.has(d.id) ? icon('check') : null)))),
       n ? h('p.small.muted', R.balance(all.filter((d) => keep.has(d.id))) || 'Every muscle is covered.') : h('p.small.warn', 'Keep at least one.'),
@@ -238,7 +245,7 @@ export function chooseDays() {
         const aim = lower && goal > most() ? most() : null;
         close();
         store.commit((s) => {
-          s.routine = { ...s.routine, round: todayFn(), sessions: s.routine.sessions.filter((d) => keep.has(d.id)) };
+          s.routine = arrange(s, left(), { date: todayFn(), at: Date.now() });
           if (aim) s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), aim);
         });
         toast(`${n} workout${n > 1 ? 's' : ''} in your plan`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
@@ -248,14 +255,31 @@ export function chooseDays() {
   const close = sheet('Choose workouts', body);
 }
 
-/** One more workout, last in line, starting with muscles the plan leaves out. */
-export function addDay() {
+const now = () => ({ date: todayFn(), at: Date.now() });
+/** Put a card at the end of the schedule, with a way back. */
+function addCard(card, said) {
+  const before = clone(store.get().routine);
+  store.commit((s) => { s.routine = arrange(s, [...cardsNow(s, todayFn()), card], now()); });
+  toast(said, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before; }) });
+}
+export const addRest = () => addCard(newCard(), 'Rest day added. Drag it where you want it.');
+
+/** One more workout in the schedule: one that's already in the plan again, or a new one. */
+export function addWorkout() {
+  const st = store.get();
+  sheet('Add a workout', (close) => h('div.stack.tight',
+    upNext(st, todayFn()).map((d) => h('button.swap-row', { type: 'button', onclick: () => { close(); addCard(newCard(d.id), `${d.name} added again. Drag it where you want it.`); } },
+      bodyFig(levels(d.muscles), '.small-fig'), h('span.grow', h('b', d.name), h('span.small.muted', 'Do it again in your plan')), icon('plus'))),
+    h('button.swap-row', { type: 'button', onclick: () => { close(); addDay(); } }, h('span.own-ic', icon('edit')), h('span.grow', h('b', 'New workout'), h('span.small.muted', 'Pick what it trains')), icon('chev_r'))));
+}
+
+/** A new workout, last in line, starting with muscles the plan leaves out. */
+function addDay() {
   const st = store.get();
   const all = st.routine.sessions;
   const gap = MUSCLES.filter((m) => !all.some((d) => d.muscles.includes(m)));
   const empty = R.newDay({ muscles: gap.length ? gap : ['chest'], profileId: all[0].profileId, minutes: all[0].minutes });
   const day = R.fillDay(empty, all, planCtx(st)).day;
-  const ids = upNext(st.routine, lastDone(st)).map((d) => d.id);
-  store.commit((s) => { s.routine = reorder({ ...s.routine, round: todayFn(), sessions: [...s.routine.sessions, day] }, [...ids, day.id], { date: todayFn(), at: Date.now() }); });
+  store.commit((s) => { s.routine = arrange(s, [...cardsNow(s, todayFn()), newCard(day.id)], now(), { sessions: [...s.routine.sessions, day] }); });
   editDay(day.id);
 }

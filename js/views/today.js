@@ -13,7 +13,8 @@ import { isAway } from '../away.js';
 import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { workoutFacts, workoutSheet } from './history.js';
-import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restDays, restOn, roundNow, untilRest } from '../rotation.js';
+import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, restDays, restOn, whereIn } from '../rotation.js';
+import { runOf } from '../schedule.js';
 import { goalLine as homeGoal } from './goals.js';
 import { strengthLine } from './strength.js';
 import * as store from '../store.js';
@@ -50,7 +51,7 @@ export function render(root, ctx) {
   const did = st.workouts.filter((w) => w.date === today).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
   // Anything lifted today counts, from the plan or not. Cardio alone leaves the next workout up, with a line to say it's done.
   const done = !!plan && !running && !picked && !away && did.some((w) => w.exercises?.length);
-  // A rest day is due after every workout's been done, or chosen by hand.
+  // A rest day is one in the plan, or chosen by hand.
   const tomorrow = addDays(today, 1);
   const restNow = plan ? restOn(st, today, today) : null;
   const restNext = plan ? restOn(st, tomorrow, today) : null;
@@ -70,16 +71,12 @@ export function render(root, ctx) {
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
   if (done && !st.activeWorkout) {
-    const next = then[0] || todo[0];
+    const next = todo[0]; // the same one again only when that's what the plan says
     if (next) stack.append(h('div.home-lines', tomorrowRow(next, isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow, next !== then[0])));
     stack.append(againRow(ctx, then[0]));
   }
   // What follows, with the rest day in its place, so it's never a surprise.
-  const round = plan ? roundNow(st, today) : null;
-  const names = then.map((s) => s.name);
-  const restAt = restNow || restNext ? null : untilRest(round, [...(main ? [main] : []), ...then].map((s) => s.dayId));
-  if (restNext && !done) names.unshift('Rest day');
-  if (restAt !== null) names.splice(restAt - (main ? 1 : 0), 0, 'Rest day');
+  const names = plan && !done ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
   const strength = strengthLine(st, today, { small: !!insight });
   const three = !!(insight && goal && strength);
   const lines = [
@@ -104,11 +101,22 @@ const weekText = (g) => (g.week.away ? 'Week paused' : g.week.hit ? `Weekly goal
 
 let trainAnyway = null; // the day someone chose to train on their rest day
 
-/** Every workout in the plan is done, so today's for resting. Never a block: one tap brings the next one up. */
+/** The names of what follows. Rest days in a row are said once. */
+function followOn(cards, todo) {
+  const out = [];
+  for (let i = 0; i < cards.length; i++) {
+    let n = 0;
+    while (cards[i + n]?.rest) n++;
+    if (n) { out.push(n > 1 ? `${n} rest days` : 'Rest day'); i += n - 1; } else out.push(todo.find((s) => s.dayId === cards[i].day)?.name || store.get().routine.sessions.find((d) => d.id === cards[i].day)?.name);
+  }
+  return out;
+}
+
+/** The plan has a rest day today, or someone chose one. Never a block: one tap brings the next one up. */
 function restCard(ctx, last, today, chosen) {
   const { sessions } = ctx.state.routine;
   return h('section.card.hero.rest-day', { 'aria-label': 'Rest day' },
-    h('div.hero-top', h('div.grow', h('div.eyebrow', 'Rest day'), h('h2.hero-title', chosen ? 'Enjoy the day off' : `All ${sessions.length} workouts done`), h('p.muted', chosen ? weekNote(today) || 'Your plan carries on where you left off.' : 'Take today to recover, then start again.')), h('span.hero-ic', icon('moon'))),
+    h('div.hero-top', h('div.grow', h('div.eyebrow', 'Rest day'), h('h2.hero-title', chosen ? 'Enjoy the day off' : 'Time to recover'), h('p.muted', chosen ? weekNote(today) || 'Your plan carries on where you left off.' : 'It\'s in your plan. Your next workout waits.')), h('span.hero-ic', icon('moon'))),
     h('div.hero-list', sessions.map((d) => h('div', h('span.clip', d.name), h('span.muted', last[d.id] ? agoText(last[d.id].date, today) : '')))),
     h('button.btn.on-hero.block', { type: 'button', onclick: () => { if (chosen) trainAfterAll(today); else { trainAnyway = today; ctx.commit(() => {}); } } }, 'Train anyway'));
 }
@@ -250,11 +258,7 @@ function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
     const row = (s) => h('button.swap-row', { type: 'button', onclick: () => {
       close();
       const { routine } = clone(store.get());
-      const ids = [s.dayId, ...others.filter((x) => x !== s).map((x) => x.dayId)];
-      // The one it goes ahead of comes straight after it.
-      const was = openSessions(store.get().plans[weekStart(today)], st.workouts)[0];
-      if (was && was !== s) ids.splice(1, 0, was.dayId);
-      ctx.commit((x) => { x.routine = reorder(x.routine, [...new Set(ids)], { date: today, at: Date.now(), picked: true }); });
+      ctx.commit((x) => { x.routine = { ...x.routine, pick: { day: s.dayId, date: today, at: Date.now() } }; });
       window.scrollTo({ top: 0 });
       toast(`${s.name} is next`, { action: 'Undo', ms: 7000, onAction: () => ctx.commit((x) => { x.routine = routine; }) });
     } }, bodyFig(sessionLevels(st, s), '.small-fig'),
@@ -284,9 +288,9 @@ function sessionCard(ctx, s, { last, today }) {
   // Most names already say what's trained; only spell it out when they don't.
   const named = muscleGroups(muscles).every((m) => s.name.toLowerCase().includes(m.toLowerCase()));
   const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
-  // Where it is in the round, so the rest day after the last one can be seen coming.
-  const round = roundNow(st, today);
-  const turn = round && !round.done.has(s.dayId) ? `Workout ${round.done.size + 1} of ${round.n}` : 'Next up';
+  // Where it is between two rest days, so the next one can be seen coming.
+  const run = resume ? null : runOf(whereIn(st, today));
+  const turn = run ? `Workout ${run.nth} of ${run.of}` : 'Next up';
   const facts = [`${mins} min`, `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''}`, s.test ? 'Test day' : null].filter(Boolean).join(' · ');
   const acts = [
     act('edit', 'Edit', 'Edit muscles and exercises', () => (resume ? ctx.editMuscles() : editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }))),

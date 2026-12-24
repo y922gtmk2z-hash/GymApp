@@ -8,6 +8,8 @@ Companion to the project brief (`BRIEF.md`). It turns the brief into a file layo
 
 **Revision 13:** workouts take turns instead of having weekdays. Dated sessions, start times, moving and skipping days (3.9) and the calendar export (`ics.js`) are gone. See `BRIEF.md` 7k.
 
+**Revision 24:** the plan is a schedule of workout and rest cards (`schedule.js`). See `BRIEF.md` 7v.
+
 ---
 
 ## 0. Decisions that fill gaps in the brief

@@ -26,8 +26,11 @@ export function weekNote(date, away = store.get().away) {
 export function takeRest(date) {
   const cur = clone(store.get().away);
   const away = Aw.addAway(cur, date, date);
+  const { pick } = store.get().routine || {};
   setAway(away);
-  toast([`Rest day ${date === todayFn() ? 'today' : 'tomorrow'}.`, weekNote(date, away)].filter(Boolean).join(' '), { action: 'Undo', ms: 7000, onAction: () => setAway(cur) });
+  // Resting instead of the one picked for today.
+  if (pick && date === todayFn()) store.commit((s) => { delete s.routine.pick; });
+  toast([`Rest day ${date === todayFn() ? 'today' : 'tomorrow'}.`, weekNote(date, away)].filter(Boolean).join(' '), { action: 'Undo', ms: 7000, onAction: () => { setAway(cur); if (pick) store.commit((s) => { s.routine.pick = pick; }); } });
 }
 
 /** Train on a day that was going to be off. */

@@ -1,5 +1,5 @@
 // The plan the user owns: workouts that take turns, in this order. Pure, DOM-free. Whose turn it is: rotation.js.
-// routine = { active, sessions: [day], since?: {date, at}, round?: date }  (since, round: see rotation.js)
+// routine = { active, sessions: [day], cards: [the order they come round, with rest days], from?, since?, pick? }  (see schedule.js and rotation.js)
 // day = { id, name, named?, muscles, profileId, minutes, tuned?, shuffle?,
 //         exercises: [{exId, muscle, type, sets, repMin, repMax, restSec, group?}] }
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.

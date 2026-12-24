@@ -186,21 +186,22 @@ export function dragToReorder(list, onDrop) {
     const rows = [...list.children].filter((r) => r.classList.contains('sortable'));
     const row = grip.closest('.sortable');
     const from = rows.indexOf(row);
-    const scroller = list.closest('.sheet-body, #overlay');
-    const foot = scroller?.querySelector('.sheet-foot, .dock');
-    const head = scroller?.querySelector('.ov-head');
-    const before = { top: row.getBoundingClientRect().top, h: list.offsetHeight, scroll: scroller?.scrollTop };
+    const inner = list.closest('.sheet-body, #overlay');
+    const scroller = inner || document.scrollingElement;
+    const foot = inner ? inner.querySelector('.sheet-foot, .dock') : document.querySelector('.tabbar');
+    const head = inner ? inner.querySelector('.ov-head') : document.querySelector('.topbar');
+    const before = { top: row.getBoundingClientRect().top, h: list.offsetHeight, scroll: scroller.scrollTop };
     list.classList.add('sorting'); // also folds an open row, so every row is a similar height
     row.classList.add('lifted');
     // Fill the space a folded row leaves, so nothing moves under the finger.
     const lost = before.h - list.offsetHeight;
     if (lost > 0) {
       list.style.paddingBottom = `${lost}px`;
-      if (scroller) scroller.scrollTop = before.scroll;
+      scroller.scrollTop = before.scroll;
       const above = Math.min(lost, Math.max(0, before.top - row.getBoundingClientRect().top));
       list.style.paddingTop = `${above}px`;
       list.style.paddingBottom = `${lost - above}px`;
-      if (scroller) scroller.scrollTop = before.scroll;
+      scroller.scrollTop = before.scroll;
     }
     const listTop = () => list.getBoundingClientRect().top;
     const boxes = rows.map((r) => { const b = r.getBoundingClientRect(); return { top: b.top - listTop(), h: b.height }; });
@@ -228,19 +229,17 @@ export function dragToReorder(list, onDrop) {
     };
     // Near an edge, scroll so long lists can be crossed in one drag.
     const tick = () => {
-      if (scroller) {
-        const box = scroller.getBoundingClientRect();
-        const bottom = foot ? Math.min(box.bottom, foot.getBoundingClientRect().top) : box.bottom;
-        const roof = head ? head.getBoundingClientRect().bottom : box.top;
-        const past = y < roof + 56 ? y - roof - 56 : y > bottom - 56 ? y - bottom + 56 : 0;
-        // Picked up at the edge: wait until it leaves, or is pushed further towards it.
-        if (!past || (y - e.clientY) * past > 0 && Math.abs(y - e.clientY) > 8) canScroll = true;
-        // Never past the list itself: there's nowhere to drop beyond it.
-        const b = list.getBoundingClientRect();
-        if (canScroll && ((past < 0 && b.top + boxes[0].top < roof) || (past > 0 && b.top + last.top + last.h > bottom))) {
-          scroller.scrollTop += Math.max(-12, Math.min(12, past / 5));
-          place();
-        }
+      const box = inner ? inner.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const bottom = foot ? Math.min(box.bottom, foot.getBoundingClientRect().top) : box.bottom;
+      const roof = head ? head.getBoundingClientRect().bottom : box.top;
+      const past = y < roof + 56 ? y - roof - 56 : y > bottom - 56 ? y - bottom + 56 : 0;
+      // Picked up at the edge: wait until it leaves, or is pushed further towards it.
+      if (!past || (y - e.clientY) * past > 0 && Math.abs(y - e.clientY) > 8) canScroll = true;
+      // Never past the list itself: there's nowhere to drop beyond it.
+      const b = list.getBoundingClientRect();
+      if (canScroll && ((past < 0 && b.top + boxes[0].top < roof) || (past > 0 && b.top + last.top + last.h > bottom))) {
+        scroller.scrollTop += Math.max(-12, Math.min(12, past / 5));
+        place();
       }
       frame = requestAnimationFrame(tick);
     };

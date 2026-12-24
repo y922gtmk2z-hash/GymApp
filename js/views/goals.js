@@ -11,7 +11,7 @@ import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, r
 import { exById, exIcon, exName, icon, library } from './common.js';
 import { changePlan, coachArgs, newTrial, TRYING } from './coach.js';
 import { answeredToday } from './insight.js';
-import { lastDone, reorder, upNext } from '../rotation.js';
+import { upNext } from '../rotation.js';
 import { activeTrial } from '../trends.js';
 import { goalFor } from '../streak.js';
 
@@ -406,12 +406,12 @@ function tryNext(g, wk) {
   const st = store.get();
   const today = todayFn();
   const m = exById(st, g.exId).primary;
-  const order = st.routine?.active ? upNext(st.routine, lastDone(st)) : [];
+  const order = st.routine?.active ? upNext(st, today) : [];
   const d = order.find((x) => x.exercises.some((e) => exById(st, e.exId)?.primary === m));
   const { routine, dismissed } = clone(st);
   store.commit((s) => {
     s.dismissed[`ready:${g.id}`] = wk;
-    if (d && d.id !== order[0].id) s.routine = reorder(s.routine, [d.id, ...order.filter((x) => x.id !== d.id).map((x) => x.id)], { date: today, at: Date.now(), picked: true });
+    if (d && d.id !== order[0].id) s.routine = { ...s.routine, pick: { day: d.id, date: today, at: Date.now() } };
   });
   toast(d ? `${d.name} is next, and starts with a try` : 'Your next workout for those muscles starts with a try', { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, { routine, dismissed }); }) });
 }
@@ -473,7 +473,7 @@ export function goalVerdict(st, w, today) {
 /** This week if there's time to get to that lift, else next week. */
 function testWeekEnd(st, g, wk) {
   const today = todayFn();
-  const i = upNext(st.routine, lastDone(st)).findIndex((d) => d.exercises.some((e) => e.exId === g.exId));
+  const i = upNext(st, today).findIndex((d) => d.exercises.some((e) => e.exId === g.exId));
   const left = i >= 0 && (i + 1) * 7 / goalFor(st.game.goals, wk) <= daysBetween(today, addDays(wk, 6)) + 1;
   return addDays(wk, left ? 6 : 13);
 }

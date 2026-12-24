@@ -1,7 +1,7 @@
 // The next weight for each exercise: what it goes up to, and how close that is. Pure.
 // The workout asks nextFor() too, so what's promised here is what it opens with.
 import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
-import { lastDone, upNext } from './rotation.js';
+import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
 import { addIncrement, loadKind } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
@@ -52,7 +52,7 @@ const byNearest = (a, b) => (a.state !== 'up' && a.finding) - (b.state !== 'up' 
 /** Every exercise in the plan that has a weight, closest to going up first. Without a plan, those done lately. */
 export function steps(st, library, today) {
   const on = st.routine?.active;
-  const items = on ? upNext(st.routine, lastDone(st)).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
+  const items = on ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
     : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.length }, w.place]));
   const seen = new Set(st.resting.map((r) => r.exId));
   const out = [];

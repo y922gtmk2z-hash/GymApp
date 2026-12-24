@@ -1,9 +1,7 @@
-// The rotation: workouts take turns, whatever the day. Pure, DOM-free.
-// Whose turn it is comes from history, so nothing is ever missed: a day off only means the same workout is still next.
-// routine.sessions is the order. routine.since = {date, at, picked?} is when someone last changed that order by hand, or made the
-// plan. What was done before that day no longer counts, but what's been done that day still does: nothing is next twice in a day.
-// routine.round is the day the plan last gained or lost a workout: rounds are counted from there, and a rest day follows each.
-// picked: one was chosen in Something else, so it's meant for today.
+// The rotation: whose turn it is, whatever the day. Pure, DOM-free.
+// The plan is a schedule of workout and rest cards (schedule.js). Where someone is in it comes from history, so nothing is ever
+// missed: a day off only means the same workout is still next.
+// routine.since = {date, at} is the last time the order was changed by hand. routine.pick = {day, date, at}: one chosen to go first.
 // plans[wk] holds this week's finished workouts, plus one still to do for each workout in the plan. Those have no date.
 import { buildWeek } from './engine.js';
 import { applyResting, isOff, isRestDay } from './away.js';
@@ -12,6 +10,7 @@ import { moveToPlace } from './place.js';
 import { dayIdOf, setExercises } from './routine.js';
 import { LEGS, findExercise } from './data.js';
 import { isWorking } from './stats.js';
+import { bring, coming, dayCards, dayOff, inOrder, startCards, train, whereNow } from './schedule.js';
 import { goalFor } from './streak.js';
 import { addDays, clone, weekStart } from './util.js';
 
@@ -54,73 +53,91 @@ export function lastDone(st) {
 
 const liftedOn = (st, date) => st.workouts.some((w) => w.date === date && w.exercises?.length);
 
-/**
- * The round so far: how many workouts make one (n), which are done, and when the last full round ended. Null with fewer than 2 workouts.
- * rested: a day off was chosen since this round began (or is, tomorrow), so it needs no other. endRested: the same for the last full one.
- */
-export function roundNow(st, today) {
-  const { sessions = [], round = '' } = st.routine || {};
-  if (sessions.length < 2) return null;
-  // Trained on all the same: that was no rest.
-  const off = (from, to) => { for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (isOff(st.away, d) && !liftedOn(st, d)) return true; return false; };
-  let done = new Set();
-  let start = null;
-  let end = null;
-  let endRested = false;
-  for (const t of turns(st).filter((x) => x.date >= round && x.date <= today).sort((a, b) => (later(a, b) ? 1 : -1))) {
-    if (!done.size) start = t.date;
-    done.add(t.id);
-    if (done.size === sessions.length) { end = t.date; endRested = off(start, end); done = new Set(); }
-  }
-  return { n: sessions.length, done, end, endRested, rested: done.size > 0 && off(start, addDays(today, 1)) };
+/** Where someone is in the schedule (schedule.js), or null without a plan. */
+export function whereIn(st, today) {
+  if (!st.routine?.sessions?.length) return null;
+  const days = new Set(st.workouts.filter((w) => w.exercises?.length).map((w) => w.date));
+  const s = whereNow(st.routine, today, { turns: turns(st).sort((a, b) => (later(a, b) ? 1 : -1)), lifted: (d) => days.has(d), off: (d) => isOff(st.away, d),
+    early: (d, at) => st.workouts.some((w) => w.date === d && w.exercises?.length && (w.endedAt || 0) <= at) });
+  return s && isPicked(st) ? bring(s, st.routine.pick.day) : s;
 }
 
-/** How many of these workouts, done in this order, come before the round's rest day. Null when they don't finish it, or it's had one. */
-export function untilRest(round, ids) {
-  const done = new Set(round?.done);
-  const i = round && !round.rested ? ids.findIndex((id) => done.add(id).size === round.n) : -1;
-  return i < 0 ? null : i + 1;
-}
-
-/** The rest day after every workout in the plan has been done: its date, today or tomorrow. Null when it isn't due, was trained through, or one was chosen during the round. */
+/** The rest day the schedule has now: its date, today or tomorrow, or null. */
 export function restDay(st, today) {
-  const { end, endRested } = roundNow(st, today) || {};
-  if (!end || endRested || st.workouts.some((w) => w.date > end && w.exercises?.length)) return null;
-  const rest = addDays(end, 1);
-  return rest >= today ? rest : null;
+  const s = whereIn(st, today);
+  return !s?.cards[s.i].rest ? null : liftedOn(st, today) ? addDays(today, 1) : today;
 }
 
-/** Is today, or tomorrow, a rest day? 'chosen' by hand, 'due' after a round, or null. */
+/** Is today, or tomorrow, a rest day? 'chosen' by hand, 'due' in the schedule, or null. */
 export function restOn(st, date, today) {
   if (isRestDay(st.away, date) && !liftedOn(st, date)) return 'chosen';
-  return restDay(st, today) === date ? 'due' : null;
+  const due = restDay(st, today);
+  if (due === date) return 'due';
+  // Two in a row: resting today, and tomorrow as well.
+  return due === today && date === addDays(today, 1) && coming(whereIn(st, today), 2)[1].rest ? 'due' : null;
 }
 
-/** The rest days in a list of dates: those chosen, and those due after a round, as each day saw it. Nothing past tomorrow is due yet. */
-export const restDays = (st, dates, today) => dates.filter((d) => !st.workouts.some((w) => w.date === d) && (isOff(st.away, d)
-  || (d <= today ? !!restOn({ ...st, workouts: st.workouts.filter((w) => w.date <= d) }, d, d) : d === addDays(today, 1) && !!restOn(st, d, today))));
-
-/** The most days a week this many workouts allow, with a rest day after each round. */
-export const mostDays = (n) => (n < 2 ? 7 : Math.floor((7 * n) / (n + 1)));
-
-/** The plan's workouts, next one first. Each goes to the back once it's done; the rest keep their order. */
-export function upNext(routine, last) {
-  const { since } = routine;
-  const done = (d) => (last[d.id] && !(since && since.date > last[d.id].date) ? last[d.id] : null);
-  const waiting = routine.sessions.filter((d) => !done(d));
-  const had = routine.sessions.filter(done).sort((a, b) => (later(done(a), done(b)) ? 1 : later(done(b), done(a)) ? -1 : 0));
-  return [...waiting, ...had];
+/** The rest days in a list of dates: those chosen, and those in the schedule, as each day saw it. Nothing past tomorrow is due yet. */
+export function restDays(st, dates, today) {
+  const { from } = st.routine || {};
+  const due = (d) => (d > today ? d === addDays(today, 1) && !!restOn(st, d, today) : from && d < from.date ? !!from.rested?.includes(d)
+    : !!restOn({ ...st, workouts: st.workouts.filter((w) => w.date <= d) }, d, d));
+  return dates.filter((d) => !st.workouts.some((w) => w.date === d) && (isOff(st.away, d) || due(d)));
 }
 
-/** Put the workouts in this order from now on. now: {date, at}. Any left out go last. */
-export function reorder(routine, ids, now) {
-  const rank = (d) => (ids.includes(d.id) ? ids.indexOf(d.id) : ids.length);
-  return { ...routine, sessions: [...routine.sessions].sort((a, b) => rank(a) - rank(b)), since: { ...now } };
+const isPicked = (st) => {
+  const { pick } = st.routine;
+  return !!pick && st.routine.sessions.some((d) => d.id === pick.day) && !turns(st).some((t) => t.id === pick.day && later(t, pick));
+};
+
+/** The plan's workouts, each once, next one first. */
+export function upNext(st, today) {
+  const s = whereIn(st, today);
+  if (!s) return [];
+  const ids = [...coming(s, 2 * s.cards.length).filter((c) => c.day).map((c) => c.day), ...st.routine.sessions.map((d) => d.id)];
+  return [...new Set(ids)].map((id) => st.routine.sessions.find((d) => d.id === id));
 }
+
+/** The cards after `main` (a workout's id, or null), leaving out today's rest. A rest chosen for today or tomorrow counts as the next one. */
+export function cardsAfter(st, today, main = null, n = 4) {
+  const s = whereIn(st, today);
+  if (!s) return [];
+  if (!liftedOn(st, today) && !main && (s.cards[s.i].rest || isOff(st.away, today))) dayOff(s, isOff(st.away, today));
+  if (main) train(s, main);
+  const off = isRestDay(st.away, addDays(today, 1)) && !liftedOn(st, addDays(today, 1));
+  if (off) dayOff(s, true);
+  return [...(off ? [{ id: 'chosen', rest: true }] : []), ...coming(s, n)].slice(0, n);
+}
+
+/** What was done today isn't next again until it comes round. */
+function doneLast(st, sessions, cards, date) {
+  const today = new Set(turns({ ...st, routine: { ...st.routine, sessions } }).filter((t) => t.date === date).map((t) => t.id));
+  const list = [...cards];
+  if (list.some((c) => c.day && !today.has(c.day))) while (today.has(list[0].day)) list.push(list.shift());
+  return list;
+}
+/** Rest days earlier this week, which only the order until now can tell. */
+const restedSoFar = (st, date) => (st.routine?.sessions?.length ? restDays(st, Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i)).filter((d) => d < date), date) : []);
+
+/** Change the schedule: the first card is next. Workouts without a card leave the plan. moved: a card put somewhere by hand comes round there, even if it was already done. now: {date, at}. */
+export function arrange(st, cards, now, { sessions = st.routine.sessions, moved = null } = {}) {
+  const { pick, ...routine } = st.routine;
+  const list = doneLast(st, sessions, cards, now.date);
+  const had = whereIn(st, now.date)?.had || new Set();
+  const at = (d) => list.findIndex((c) => c.day === d.id);
+  return { ...routine, cards: list, sessions: sessions.filter((d) => at(d) >= 0).sort((a, b) => at(a) - at(b)), since: { ...now },
+    from: { ...now, had: list.filter((c) => c.id !== moved && had.has(c.id)).map((c) => c.id), rested: restedSoFar(st, now.date) } };
+}
+
+/** A new plan: every workout, then a rest day. */
+export const newPlan = (st, sessions, now) => ({ active: true, sessions, cards: doneLast(st, sessions, startCards(sessions), now.date), since: { ...now }, from: { ...now, had: [], rested: restedSoFar(st, now.date) } });
+
+/** The cards as they stand, next one first. */
+export const cardsNow = (st, today) => { const s = whereIn(st, today); return s ? inOrder(s) : []; };
 
 /** Was the next workout picked in Something else, with nothing lifted since? Then it's meant for today. */
-export const pickedSince = ({ routine, workouts }, today) => !!routine.since?.picked && routine.since.date === today
-  && workouts.every((w) => w.date !== today || !w.exercises?.length || (w.endedAt || 0) < routine.since.at);
+export const pickedSince = ({ routine, workouts }, today) => routine.pick?.date === today && routine.sessions.some((d) => d.id === routine.pick.day)
+  && workouts.every((w) => w.date !== today || !w.exercises?.length || (w.endedAt || 0) < routine.pick.at);
 
 const isDoneIn = (workouts) => { const ids = new Set(workouts.map((w) => w.sessionId).filter(Boolean)); return (s) => ids.has(s.id); };
 
@@ -163,7 +180,7 @@ export function planNow(st, today, ctx) {
   const idFor = (dayId) => { const base = `s-${wk}-${dayId}`; let id = base; for (let n = 2; used.has(id); n++) id = `${base}~${n}`; return id; };
 
   const live = runningSession(st);
-  const order = upNext(st.routine, lastDone(st)).filter((d) => !live || dayIdOf(live) !== d.id);
+  const order = upNext(st, today).filter((d) => !live || dayIdOf(live) !== d.id);
   const plan = buildWeek({ ...ctx, weekStart: wk, routine: { ...st.routine, sessions: order }, deload });
   const place = { ...ctx, resting: st.resting, deload };
   plan.sessions = plan.sessions.map((s) => {
@@ -191,7 +208,7 @@ export function runningSession(st) {
 function testInTime(sessions, st, today) {
   const wk = weekStart(today);
   const i = sessions.findIndex((s) => s.test);
-  if (i < 1 || st.routine.since?.date >= wk) return sessions;
+  if (i < 1 || st.routine.since?.date >= wk || isPicked(st)) return sessions;
   const trained = new Set(st.workouts.filter((w) => w.date >= wk).map((w) => w.date)).size;
   const left = Math.max(1, goalFor(st.game?.goals, wk) - trained);
   if (i < left) return sessions;
@@ -231,8 +248,9 @@ export function lastTrained(st, session, today, exMuscle, last = lastDone(st)) {
 /** Sets per muscle in a normal week: the plan's workouts, at this many a week. */
 export function weeklySets(routine, perWeek) {
   const out = {};
-  for (const d of routine.sessions) for (const e of d.exercises) out[e.muscle] = (out[e.muscle] || 0) + e.sets;
-  for (const m of Object.keys(out)) out[m] = Math.round(out[m] * perWeek / routine.sessions.length);
+  const days = dayCards(routine);
+  for (const d of days) for (const e of d.exercises) out[e.muscle] = (out[e.muscle] || 0) + e.sets;
+  for (const m of Object.keys(out)) out[m] = Math.round(out[m] * perWeek / days.length);
   return out;
 }
 

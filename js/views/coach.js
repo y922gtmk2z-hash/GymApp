@@ -83,7 +83,7 @@ function makeLighter(wk, more) {
 export function coachCard(ctx, { today }) {
   const s = C.suggest(coachArgs(ctx.state, today));
   if (!s) return null;
-  return h('section.card.catchup', { 'aria-label': 'Suggested change to your plan' }, h('div.row.nowrap', icon('bolt'), h('h2', s.title)), body(s, today));
+  return h('section.card.catchup', { 'aria-label': 'Suggested change to your plan', 'data-kind': s.kind }, h('div.row.nowrap', icon('bolt'), h('h2', s.title)), body(s, today));
 }
 
 const ABOUT = { recover: 'Recovery', aim: 'Your week', time: 'Your week', swap: 'Your plan', rest: 'Your rests', order: 'Your plan', more: 'Your progress', gap: 'Your last 4 weeks' };

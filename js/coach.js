@@ -5,6 +5,7 @@ import { MUSCLE_LABEL, inSeconds, isTimed } from './data.js';
 import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
+import { dayCards, mostOf } from './schedule.js';
 import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
 import { isAwayWeek } from './away.js';
@@ -138,7 +139,7 @@ function aimTooLow({ st, weeks, today }) {
   const goal = goalFor(st.game?.goals, weekStart(today));
   const days = weeks.slice(0, MIN_WEEKS).map((w) => new Set(w.workouts.map((x) => x.date)).size);
   const to = Math.min(...days);
-  if (days.length < MIN_WEEKS || to <= goal || to > 6) return null;
+  if (days.length < MIN_WEEKS || to <= goal || to > Math.min(6, mostOf(st.routine))) return null; // the rest days have to fit too
   return { key: `up:${goal}`, kind: 'aim', title: `Aim for ${to} days a week instead of ${goal}?`, evidence: `You've trained at least ${to} days in each of the last ${days.length} weeks.`,
     act: `Aim for ${to}`, options: [{ label: `Aim for ${to}`, aim: to }] };
 }
@@ -407,7 +408,8 @@ function muscleGap(a) {
   // Helping out counts half: deadlifts are work for the back too.
   const load = (exId, m) => { const e = library.find((x) => x.id === exId); return !e ? 0 : e.primary === m ? 1 : e.secondary.includes(m) ? 0.5 : 0; };
   const did = (m) => last.reduce((n, w) => n + w.workouts.reduce((k, x) => k + x.exercises.reduce((t, e) => t + load(e.exId, m) * e.sets.filter(isWorking).length, 0), 0), 0) / last.length;
-  const planned = (m) => (st.routine.sessions.reduce((n, d) => n + d.exercises.reduce((t, e) => t + load(e.exId, m) * e.sets, 0), 0) * perWeek) / st.routine.sessions.length;
+  const cards = dayCards(st.routine);
+  const planned = (m) => (cards.reduce((n, d) => n + d.exercises.reduce((t, e) => t + load(e.exId, m) * e.sets, 0), 0) * perWeek) / cards.length;
   const target = weeklyTargets(goal, focus);
   const top = [...BIG].sort((x, y) => did(y) - did(x))[0];
   for (const m of [...BIG].sort((x, y) => did(x) - did(y))) {
