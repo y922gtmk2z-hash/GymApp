@@ -15,7 +15,40 @@ import { goalFor } from '../streak.js';
 const fmtGoal = (g, v, u) => (g.kind === 'reps' ? countText(Math.round(v), isTimed(g.exId)) : fmtWeight(v, u));
 export const goalTitle = (st, g) => `${exName(st, g.exId)}: ${fmtGoal(g, g.target, st.settings.units)}`;
 const args = (st, today) => ({ workouts: st.workouts, today, goals: G.activeGoals(st.liftGoals), away: st.away });
-export const goalStatus = (st, g, today) => G.status(g, args(st, today));
+/** `first`: for one that starts from none, how close the first is. */
+export function goalStatus(st, g, today) {
+  const s = G.status(g, args(st, today));
+  const first = G.fromNone(g, st.workouts) ? howClose(st, g, today) : null;
+  return first ? { ...s, first, state: first.ready && s.state !== 'late' ? 'ready' : s.state } : s;
+}
+const howClose = (st, g, today) => G.firstOne(g, { ...st, library: library(st), today });
+
+/** Why it's worth a try, in a sentence. */
+export function readyText(st, r) {
+  const u = st.settings.units;
+  if (r.why === 'strength') return `Your ${exName(st, r.lift).toLowerCase()} points to about ${near(r.have, u)}, and a first one can come from about ${near(r.need, u)} at your weight.`;
+  if (r.why === 'gain') return `Lifts for the same muscles are up about ${Math.round(r.gain.pct)}% since you started.`;
+  return 'You\'ve been building up to it for a while, so it\'s worth a go.';
+}
+/** Whole numbers: these are estimates. */
+const near = (kg, u) => `${Math.round(fromKg(kg, u))} ${u}`;
+
+/** How far off, while it's too soon. */
+function buildingText(st, r) {
+  const u = st.settings.units;
+  if (r.have && r.need) return `Your ${exName(st, r.lift).toLowerCase()} is at about ${near(r.have, u)} for one rep. From about ${near(r.need, u)}, you try a full one.`;
+  if (r.have && !r.weight) return 'Building strength. Add your weight with Check in to see how close you are.';
+  return 'Building strength. You\'ll be asked to try a full one when your lifts have moved up.';
+}
+
+/** Then and now for the lifts that work the same muscles. */
+export function liftsList(st, gain, title) {
+  if (!gain?.lifts.length) return null;
+  const u = st.settings.units;
+  const v = (x, n) => (x.body ? countText(Math.round((n - 1) * 30)) : near(n, u));
+  return h('div', h('h3', title), gain.lifts.slice(0, 5).map((x) => h('div.week-line', h('span.grow', exName(st, x.exId)),
+    h('span.small.num', { class: x.pct >= 1.5 ? 'good' : 'muted' }, `${v(x, x.was)} → ${v(x, x.now)}`))), h('p.tiny.muted', 'Weights are what you could lift once, worked out from your sets.'));
+}
 /** Test weeks and lighter weeks come from goals, so what's next follows a change. */
 const saveGoals = (fn, edits = []) => changePlan(edits, (s) => { s.liftGoals = fn(s.liftGoals); });
 
@@ -26,7 +59,7 @@ const PAUSED = { resting: 'Paused: resting this lift', away: 'Paused: away' };
 
 function stateBadge(st, g, s, today) {
   const p = G.pausedNow(g, { resting: st.resting, away: st.away, today });
-  const [cls, label] = p ? ['', PAUSED[p]] : STATE[s.state];
+  const [cls, label] = p ? ['', PAUSED[p]] : s.first?.ready && s.state === 'ready' ? ['good', 'Worth a try'] : STATE[s.state];
   return h('span.badge' + (cls ? '.' + cls : ''), label);
 }
 
@@ -34,7 +67,7 @@ function stateBadge(st, g, s, today) {
 function thisWeek(st, g, s) {
   const u = st.settings.units;
   if (s.next.kind !== 'test' && s.next.kind !== 'away' && G.fromNone(g, st.workouts)) {
-    return G.tryGoal([g], G.trainedBy(g, st.workouts), st.workouts) ? 'You\'re ready to try a full one. Your next workout with it will ask.' : 'Building up with slow lowering. After 3 sets of 5, you try a full one.';
+    return s.first?.ready ? `${readyText(st, s.first)} Your next workout for those muscles asks you.` : s.first ? buildingText(st, s.first) : '';
   }
   if (s.next.kind === 'test') return 'This is test week. Your first session with it is the day.';
   if (s.next.kind === 'light') return 'A lighter week. Recover, then push on.';
@@ -75,9 +108,9 @@ export function goalLine(st, today) {
 function ideaRow(st, g, today) {
   const u = st.settings.units;
   const month = g.kind === 'reps' ? round(g.own * 4, 0) : round(fromKg(g.own * 4, u), 1);
-  const why = `Now ${fmtGoal(g, g.now, u)}${month > 0 ? `, up ${month} a month` : ''}`;
+  const why = g.now === 0 ? 'Your lifts suggest you\'re close to your first' : `Now ${fmtGoal(g, g.now, u)}${month > 0 ? `, up ${month} a month` : ''}`;
   const name = exName(st, g.exId);
-  return h('div.idea', h('button.nav-row', { type: 'button', onclick: () => goalSheet({ exId: g.exId }) }, exIcon(exById(st, g.exId)),
+  return h('div.idea', h('button.nav-row', { type: 'button', onclick: () => goalSheet({ exId: g.exId, start: g.now === 0 ? 0 : null }) }, exIcon(exById(st, g.exId)),
     h('span.grow', h('b', name), h('span.small.block', h('b.num.accent-text', fmtGoal(g, g.target, u)), ` by ${fmtDate(g.by)}`), h('span.small.muted.block', why))),
   h('button.icon-btn', { type: 'button', 'aria-label': `Don't suggest ${name}`, onclick: () => {
     store.commit((s) => { s.dismissed[`goal:${g.exId}`] = today; });
@@ -89,7 +122,7 @@ function ideaRow(st, g, today) {
 export function newGoal(st, today) {
   const n = G.activeGoals(st.liftGoals).length;
   if (n >= G.MAX_GOALS) return null;
-  const ideas = G.suggestGoals({ workouts: st.workouts, goals: st.liftGoals, library: library(st), routine: st.routine, resting: st.resting, dismissed: st.dismissed, focus: st.builder.focus, today, units: st.settings.units });
+  const ideas = G.suggestGoals({ workouts: st.workouts, goals: st.liftGoals, library: library(st), routine: st.routine, resting: st.resting, dismissed: st.dismissed, focus: st.builder.focus, metrics: st.metrics, profiles: st.profiles, today, units: st.settings.units });
   if (ideas.length) return h('section.card', { 'aria-label': 'Suggested goals' },
     h('div', h('h2', n ? 'More goals for you' : 'Goals for you'), h('p.small.muted.sub', 'Worked out from your recent sets. Tap one to check or change it before you start.')),
     h('div', ideas.map((g) => ideaRow(st, g, today))),
@@ -110,11 +143,10 @@ export function weeksSheet(id) {
   if (!g) return;
   const u = st.settings.units;
   const a = args(st, today);
-  const s = G.status(g, a);
+  const s = goalStatus(st, g, today);
   const wk = weekStart(today);
   const series = G.goalSeries(g, st.workouts);
   const ex = exById(st, g.exId);
-  const build = G.trainedBy({ ...g, from: today }, []);
   const none = G.fromNone(g, st.workouts);
   // Got the first one early: no more weeks that ask for none.
   const row = (w0) => {
@@ -124,8 +156,8 @@ export function weeksSheet(id) {
     const set = g.kind === 'kg' ? G.asSet(m.value, ex, u) : null;
     // Before the first full one, what counts is the build-up getting done.
     const zero = g.start === 0 && m.value === 0;
-    const n = zero ? st.workouts.filter((w) => w.date >= m.wk && w.date <= addDays(m.wk, 6) && w.exercises.some((e) => e.exId === build)).length : 0;
-    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (zero ? 'Slow lowering' : g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`);
+    const n = zero ? st.workouts.filter((w) => w.date >= m.wk && w.date <= addDays(m.wk, 6) && w.exercises.some((e) => exById(st, e.exId)?.primary === ex.primary)).length : 0;
+    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (zero ? 'Building strength' : g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`);
     return h('div.week-line', { 'aria-current': m.wk === wk ? 'true' : undefined },
       h('span.grow', h('span.block', { class: m.wk === wk ? 'accent-text' : '' }, m.wk === wk ? 'This week' : fmtDate(m.wk)), h('span.small.muted.block', what)),
       zero && !best ? h('span.small', { class: n ? 'good' : 'muted' }, n ? `done ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}` : past ? 'not done' : '')
@@ -136,8 +168,10 @@ export function weeksSheet(id) {
   sheet(goalTitle(st, g), (close) => h('div.stack',
     h('div.row.between', h('span.small.muted', `${fmtGoal(g, g.start, u)} to ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by, { year: true })}`), stateBadge(st, g, s, today)),
     h('p', thisWeek(st, g, s)),
-    s.state === 'behind' && s.now === 0 ? h('p.small.muted', 'The first one takes longer for some people than others. Keep lowering slowly, or give it a later date.')
+    s.state === 'behind' && s.now === 0 ? h('p.small.muted', 'The first one takes longer for some people than others. Keep building, or give it a later date.')
       : s.state === 'behind' ? h('p.small.muted', `On track would be about ${fmtGoal(g, s.expected, u)} by now. You're at ${fmtGoal(g, s.now, u)}.${s.eta ? ` At your current pace you'd get there around ${fmtDate(s.eta, { year: true })}.` : ''}`) : null,
+    s.first ? liftsList(st, s.first.gain, 'Since you started') : null,
+    s.first ? h('h3', 'Week by week') : null,
     h('div.weeks', all.filter((m) => m.wk >= wk).map(row)),
     past.length ? h('h3', 'So far') : null,
     past.length ? h('div.weeks', past.map(row)) : null,
@@ -148,7 +182,7 @@ export function weeksSheet(id) {
 // ---------- Setting one ----------
 
 /** Set a new goal, or change one. exId starts with that lift; from an old chart target, `target` carries its number over. */
-export function goalSheet({ id = null, exId = null, target = null } = {}) {
+export function goalSheet({ id = null, exId = null, target = null, start = null } = {}) {
   const st = store.get();
   const u = st.settings.units;
   const today = todayFn();
@@ -166,6 +200,7 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
     g.kind = at.kind;
     known = at.now;
     g.start = known;
+    if (start === 0 && known === null && g.exId === exId) { g.kind = 'reps'; g.start = 0; g.target ??= 1; return; }
     if (g.target !== null || !known) return;
     // The same number and date as it's suggested with, or else a round number a bit above.
     const idea = G.recommend(at, { today, units: u });
@@ -183,7 +218,7 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
   const save = h('button.btn.primary.block.big', { type: 'button' }, old ? 'Save' : 'Start this goal');
   const others = () => G.activeGoals(st.liftGoals).filter((x) => x.id !== g.id);
   const edits = () => (g.plan && st.routine?.active ? G.goalEdits(st.routine, g, coachArgs(st, today)) : []);
-  const checked = () => G.check({ kind: g.kind, start: g.start, target: g.target, from: g.from, by: g.by, own: old ? 0 : own(), exId: g.exId });
+  const checked = () => G.check({ kind: g.kind, start: g.start, target: g.target, from: g.from, by: g.by, own: old ? 0 : own(), timed: isTimed(g.exId) });
 
   const refresh = () => {
     const c = checked();
@@ -197,17 +232,20 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
     const all = [...others(), g].sort((a, b) => (st.liftGoals.findIndex((x) => x.id === a.id) + 1 || 99) - (st.liftGoals.findIndex((x) => x.id === b.id) + 1 || 99));
     const light = G.lightWeeks(all).filter((w) => w > weekStart(today));
     const lines = describe(st.routine, applyEdits(st.routine, edits(), coachArgs(st, today)), (x) => exName(st, x));
+    const r = c.none ? howClose(st, g, today) : null;
+    const build = c.none ? edits().find((e) => e.type === 'first' || e.type === 'add' || e.type === 'reps')?.exId || r?.lift : null;
     changes.replaceChildren(...(c.none ? [h('h3', 'How you\'ll get there'), h('ol.steps-list', [
-      `Twice a week, get to the top with a box and lower yourself slowly. 3 sets of 3 to 5.`,
-      `Once you manage 3 sets of 5, your workout asks you to try a full ${lift()}.`,
-      `After your first, Home offers to swap in small sets of ${lift()}s${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
+      `Your plan puts ${build ? exName(st, build).toLowerCase() : 'a lift for the same muscles'} first, twice a week. Everything else you do for those muscles counts too.`,
+      r?.need && r.have ? `From about ${near(r.need, u)} for one rep, your workout asks you to try a full ${lift()}. You're at about ${near(r.have, u)}.`
+        : `When your lifts have moved up enough, your workout asks you to try a full ${lift()}.${r && !r.weight && r.lift ? ' Add your weight with Check in for a better guess.' : ''}`,
+      `After your first, Home offers to add small sets of ${lift()}s${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
       h('h3', 'What changes in your plan')] : []), h('ul.changes', lines.map((l) => h('li', l)),
       light.length ? h('li', `Lighter week${light.length > 1 ? 's' : ''}: ${light.slice(0, 4).map((w) => fmtDate(w)).join(', ')}${light.length > 4 ? ' and on' : ''}`) : null,
       h('li', `Test day in the week of ${fmtDate(weekStart(g.by))}`)));
   };
 
   const draw = () => {
-    const none = G.canStartAtZero(g.exId);
+    const none = !isTimed(g.exId);
     const date = h('input', { type: 'date', value: g.by, min: addDays(today, 28), onchange: (e) => { g.by = e.target.value || g.by; draw(); } });
     const count = isTimed(g.exId) ? 'Seconds' : 'Reps';
     const unit = g.kind === 'reps' ? `${count.toLowerCase()} in one set` : `${u}, for one rep`;
@@ -264,12 +302,17 @@ export function goalBanner(ctx, { today, wk }) {
       btn('Set the next one', () => { endGoal(g.id); goalSheet({ exId: g.exId }); }, true), btn('Done', () => endGoal(g.id)));
     if (G.moveOn(g, st.routine, st.workouts) && st.dismissed[`move:${g.id}`] !== wk) {
       const name = exName(st, g.exId).toLowerCase();
-      return box('good', `You've done your first ${name}`, `Swap the slow lowering for small sets of ${name}s? 4 sets of 1 to 5.`,
+      return box('good', `You've done your first ${name}`, `Add small sets of ${name}s to your plan? 4 sets of 1 to 5, twice a week.`,
         btn('Update my plan', () => { const undo = changePlan(G.goalEdits(st.routine, g, coachArgs(st, today))); toast(`Your plan has ${name}s now`, { action: 'Undo', ms: 7000, onAction: undo }); }, true),
         btn('Not yet', () => store.commit((x) => { x.dismissed[`move:${g.id}`] = wk; })));
     }
     if (s.state === 'late') return box('info', `${goalTitle(st, g)}: the date has passed`, s.now === 0 ? 'No full one yet, and that\'s common: the first takes the longest. Keep going?' : `You got to about ${fmtGoal(g, s.now, st.settings.units)}, from ${fmtGoal(g, g.start, st.settings.units)}. Keep going?`,
       btn('Pick a new date', () => goalSheet({ id: g.id }), true), btn('Finish here', () => endGoal(g.id)));
+    if (s.first?.ready) {
+      if (st.dismissed[`ready:${g.id}`] === wk) continue;
+      return box('good', `Worth trying a ${exName(st, g.exId).toLowerCase()}`, `${readyText(st, s.first)} Your next workout for those muscles asks you to try one.`,
+        btn('OK', () => store.commit((x) => { x.dismissed[`ready:${g.id}`] = wk; }), true), btn('See the goal', () => weeksSheet(g.id)));
+    }
     if (s.state === 'ready' && g.plan && !G.isTestWeek(g, wk) && st.dismissed[`ready:${g.id}`] !== wk) return box('good', `Ready to try ${goalTitle(st, g)}?`, `Your recent sets point to about ${fmtGoal(g, s.now, st.settings.units)}. Your next session with it can be the test.`,
       btn('Test it next', () => { const undo = saveGoals((gs) => gs.map((x) => (x.id === g.id ? { ...x, by: testWeekEnd(st, g, wk) } : x))); toast('Test day added to your plan', { action: 'Undo', ms: 7000, onAction: undo }); }, true),
       btn('Not yet', () => store.commit((x) => { x.dismissed[`ready:${g.id}`] = wk; })));

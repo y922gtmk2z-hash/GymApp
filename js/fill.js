@@ -19,7 +19,7 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
   const exclude = new Set(prefs.exclude || []);
   const fav = new Set(prefs.favourite || []);
   const elsewhere = new Set(avoid);
-  const pool = availableExercises(library, { equipment }).filter((e) => !exclude.has(e.id) && !e.buildUp);
+  const pool = availableExercises(library, { equipment }).filter((e) => !exclude.has(e.id));
   const order = (m) => (focus[m] === 'priority' ? 0 : load[m] ? 200 : 100) + PRIORITY.indexOf(m);
   const wanted = PRIORITY.filter((m) => muscles.includes(m)).sort((a, b) => order(a) - order(b));
   const byMuscle = {};

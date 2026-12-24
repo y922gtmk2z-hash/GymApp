@@ -303,7 +303,9 @@ Training days vary each week, so workouts no longer have one.
 - Bodyweight and band exercises ask for reps only. Weight can be added for a belt or vest, and taken off again.
 - Plank and side plank ask for seconds: 30 to 60, going up 5 at a time. Ones logged as reps before stay as they were, and don't count towards the longest hold.
 - Planks have a countdown: 5 seconds to get into position, then the hold. At zero it beeps, logs the set and starts the rest. Stopping early logs the seconds held.
-- A pull-up or chin-up goal can start from 0. The plan swaps in slow lowering (3 sets of 3 to 5, twice a week) with another pull beside it. After 3 sets of 5 the workout asks you to try a full one, and after the first, Home offers to swap in small sets. Rough guide: 8 weeks to the first, then about one more a month.
+- A bodyweight goal can start from 0. The plan trains the closest lift with a weight instead (lat pulldown for pull-ups, bench press for push-ups), 3 sets of 6 to 10, twice a week. After the first full rep, Home offers to add small sets of the real thing. Rough guide: 8 weeks to the first, then about one more a month.
+- When to try is worked out from every lift for the same muscles: a pulldown of about 0.8 of body weight (one small study: best pulldown is 0.75 to 0.8 of best pull-up), or a bench press of about 0.65 for push-ups (you lift roughly 65 to 75% of yourself). Without those, a 10% gain across the lifts or 6 weeks of training is enough to have a go. Studies differ and so do people, so it always says worth a try. "Not yet" keeps it quiet for 3 weeks.
+- For any bodyweight exercise done for reps, the workout suggests more when the other lifts have moved on (half their gain counts, plus any weight lost) since the current best was first reached. At most 3 more at a time.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

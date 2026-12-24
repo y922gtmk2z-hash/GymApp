@@ -103,8 +103,6 @@ export const LIBRARY = [
   X('cable_row', 'Seated cable row', 'back', ['biceps'], [['cable']], C, 'h_pull', ['machine_row']),
   X('machine_row', 'Machine row', 'back', ['biceps'], [['machine']], C, 'h_pull', ['cable_row']),
   { ...X('inverted_row', 'Inverted row', 'back', ['biceps', 'core'], [['rack', 'barbell']], C, 'h_pull', ['row_db']), load: 'bodyweight' }, // the bar only holds you up
-  // Builds up to a first pull-up. Only ever planned by a goal that starts from none (goals.js), or picked by hand.
-  { ...X('pullup_neg', 'Slow-lowering pull-up', 'back', ['biceps'], [['pullup_bar']], C, 'v_pull', ['lat_pulldown', 'pullup']), buildUp: true, cue: 'Take about 5 seconds to lower each one.' },
   X('straight_arm_pd', 'Straight-arm pulldown', 'back', [], [['cable']], I, 'v_pull', ['lat_pulldown']),
   X('band_row', 'Band row', 'back', ['biceps'], [['bands']], C, 'h_pull', ['row_db']),
   // Shoulders

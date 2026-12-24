@@ -9,15 +9,16 @@ import { lastDone, openSessions, restDay, upNext } from '../rotation.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
-import { attempts, activeGoals, trainedBy, tryGoal } from '../goals.js';
+import { attempts, activeGoals, firstOne, fromNone } from '../goals.js';
+import { moreReps, nearLifts } from '../ready.js';
 import * as D from '../day.js';
-import { goalTitle } from './goals.js';
+import { goalTitle, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
-import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText } from './common.js';
+import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
 import { doExport } from './settings.js';
 
@@ -94,7 +95,7 @@ const weighted = (st, w, e, ex) => usesWeight(ex, profileForSwap(st, w).equipmen
 
 /** Under a bodyweight exercise: add a weight, or take it off again. */
 function addedLine(st, w, e, i, ex) {
-  if (!ex || ex.buildUp || e.test?.kind === 'reps' || usesWeight(ex, profileForSwap(st, w).equipment)) return null;
+  if (!ex || e.test?.kind === 'reps' || usesWeight(ex, profileForSwap(st, w).equipment)) return null;
   const on = weighted(st, w, e, ex);
   return h('button.link-btn.added', { type: 'button', onclick: () => {
     if (on) addedWeight.delete(e.exId); else addedWeight.add(e.exId);
@@ -383,7 +384,7 @@ function whySheet(i) {
   const ex = exById(st, e.exId);
   const u = units();
   const hist = E.historyAt(E.exerciseHistory(e.exId, st.workouts), w.profileId, loadKind(ex)).slice(0, 3);
-  const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId || trainedBy(g, st.workouts) === e.exId);
+  const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId || (fromNone(g, st.workouts) && nearLifts(g.exId).includes(e.exId)));
   const planned = st.routine?.sessions.some((d) => d.exercises.some((x) => x.exId === e.exId));
   const priority = st.builder.focus[ex.primary] === 'priority';
   const reasons = [
@@ -391,9 +392,11 @@ function whySheet(i) {
     `It works your ${MUSCLE_LABEL[ex.primary].toLowerCase()}${priority ? ', one of your priorities' : ''}${ex.secondary?.length ? `, with help from ${ex.secondary.map((m) => MUSCLE_LABEL[m].toLowerCase()).join(' and ')}` : ''}.`,
     goal && goal.exId !== e.exId ? `It builds the strength for your first full one. Your goal: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
   ].filter(Boolean);
+  const m = moreReps(ex, { ...st, library: library(st), today: todayFn() });
   sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : e.timed ? 'this long' : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
     h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex))),
     hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u, isTimed(e.exId)))))) : null,
+    m ? liftsList(st, m.gain, 'Lifts for the same muscles') : null,
     h('div.stack.tight', h('h3', `Why ${ex.name.toLowerCase()}?`), h('p.small.muted', reasons.join(' '))),
     h('button.btn.block', { type: 'button', onclick: () => { close(); swapSheet(i); } }, icon('swap'), 'Do something else')));
 }
@@ -659,13 +662,13 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', e.test ? E.reasonText(sug) : ex?.cue || E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : ex?.cue ? `First time: ${rangeText(e)} reps. ${ex.cue}` : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     addedLine(st, w, e, i, ex),
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
-    next?.[0] === i ? tryCard(st, w, e, i) : null,
+    next?.[0] === i ? tryCard(st, w, e, i) || moreCard(st, w, e, i, ex) : null,
     !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
     h('div.set-row.head', { class: [effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') }, h('span.center', 'Set'), kg ? h('span.center', u) : null, h('span.center', inSeconds(e) ? 'Sec' : 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
@@ -868,12 +871,18 @@ function changeRest(i, sec, all, message = null) {
   } });
 }
 
-/** Lowering well enough that a full pull-up is worth a try. Getting one is a single tap, and moves the goal. */
+/** Close to a first full pull-up, going by everything else: have a go before the first set for those muscles. */
 function tryCard(st, w, e, i) {
-  const g = w.editingId ? null : tryGoal(st.liftGoals, e.exId, st.workouts);
-  if (!g || w.exercises.some((x) => x.exId === g.exId) || e.sets.some((s) => s.done)) return null;
+  if (w.editingId || w.deload || w.feel === 'rough') return null;
+  const lib = library(st);
+  const muscle = (x) => lib.find((y) => y.id === x.exId)?.primary;
+  const kit = profileForSwap(st, w);
+  const g = activeGoals(st.liftGoals).find((x) => { const ex = exById(st, x.exId); return ex && ex.primary === muscle(e) && fromNone(x, st.workouts) && E.isAvailable(ex, kit); });
+  if (!g || w.exercises.some((x) => x.exId === g.exId || (muscle(x) === muscle(e) && x.sets.some((s) => s.done)))) return null;
+  const r = firstOne(g, { ...st, library: lib, today: todayFn() });
+  if (!r?.ready) return null;
   const name = exName(st, g.exId).toLowerCase();
-  return h('div.banner.good', h('span.small', h('b', `Try a full ${name} first. `), 'You\'re lowering well enough to have a go. If it doesn\'t happen, carry on as usual.'),
+  return h('div.banner.good', h('span.small', h('b', `Try a full ${name} first. `), readyText(st, r)),
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => {
       commitAW((a, s) => {
         const one = makeEntry(s, exById(s, g.exId), { sets: 1, repMin: 1, repMax: 5, restSec: e.restSec });
@@ -884,7 +893,21 @@ function tryCard(st, w, e, i) {
       focusEx = null; lastLogged = null; scrollToNext = true;
       render();
       toast(`Your first full ${name}!`, { action: 'Undo', ms: 7000, onAction: () => { if (!aw()) return; commitAW((a, s) => { a.exercises = a.exercises.filter((x) => x.exId !== g.exId); s.timer = null; }); focusEx = null; render(); } });
-    } }, icon('check'), 'I did one')));
+    } }, icon('check'), 'I did one'),
+    h('button.btn.small', { type: 'button', onclick: () => {
+      commitAW((a, s) => { s.dismissed[`tried:${g.exId}`] = todayFn(); }, { rerender: true });
+      toast('No problem. You\'ll be asked again in a few weeks.');
+    } }, 'Not yet')));
+}
+
+/** The lifts for the same muscles have moved on since this number of reps was reached: go for more. */
+function moreCard(st, w, e, i, ex) {
+  if (w.editingId || w.deload || w.feel === 'rough' || !ex || e.test || e.sets.some((s) => s.done || s.kg > 0) || ['layoff', 'rusty', 'deload'].includes(e.suggestion?.reason)) return null;
+  const m = moreReps(ex, { ...st, library: library(st), today: todayFn() });
+  if (!m || m.target <= (e.sets[0].reps ?? targetReps(e, 0))) return null;
+  const kg = m.lighter >= 1 ? `, and you're ${fmtWeight(m.lighter, units())} lighter` : '';
+  return h('div.banner.good', h('span.small', h('b', `Try for ${m.target} in your first set. `), `Your best is ${m.now}, but lifts for the same muscles are up about ${Math.max(1, Math.round(m.gain.pct))}% since then${kg}.`),
+    h('div.row', h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].sets[0].reps = m.target; }, { rerender: true }) }, icon('target'), `Try for ${m.target}`)));
 }
 
 /** Short rests suit most sets, but heavy big lifts often need longer. Said once. */

@@ -5,9 +5,8 @@ import { applyEdits, describe, suggest, RULES } from '../js/coach.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults, validate, migrate } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
-import { buildWeek, estimateSessionSec, exerciseHistory, suggestAlternatives } from '../js/engine.js';
+import { buildWeek, estimateSessionSec, exerciseHistory } from '../js/engine.js';
 import { addDays, weekStart } from '../js/util.js';
-import { fillSession } from '../js/fill.js';
 import { routineOf } from './helpers.js';
 
 const today = '2026-03-11';
@@ -194,49 +193,55 @@ const planOf = (...days) => ({ active: true, sessions: days.map((ids, i) => ({ i
   exercises: ids.map((id) => { const e = LIBRARY.find((x) => x.id === id); return { exId: id, muscle: e.primary, type: e.type, sets: 3, repMin: 8, repMax: 12, restSec: 60 }; }) })) });
 const ctx0 = (workouts = []) => ({ library: LIBRARY, profiles: defaults().profiles, settings: {}, focus: {}, goal: 'general', workouts });
 
-test('a pull-up goal can start from none, and other lifts say what to do instead', () => {
-  const c = (o) => G.check({ kind: 'reps', start: 0, target: 1, from: today, by: addDays(wk, 7 * 12 + 6), exId: 'pullup', ...o });
-  assert.deepEqual([c().ok, c().level, c({ exId: 'chinup' }).ok], [true, 'fine', true]);
+test('a bodyweight goal can start from none', () => {
+  const c = (o) => G.check({ kind: 'reps', start: 0, target: 1, from: today, by: addDays(wk, 7 * 12 + 6), ...o });
+  assert.deepEqual([c().ok, c().level], [true, 'fine']);
   assert.equal(c({ target: 5 }).level, 'fast');
   assert.notEqual(c({ target: 5, by: c({ target: 5 }).suggest }).level, 'fast');
   assert.equal(c({ target: 0 }).ok, false);
-  assert.equal(c({ exId: 'pushup' }).ok, false);
+  assert.equal(c({ timed: true }).ok, false, 'not a hold');
   assert.equal(c({ start: null }).ok, false);
   assert.equal(c({ start: 1, target: 4, by: addDays(wk, 7 * 16 + 6) }).level, 'fine', 'a rep a month or so is realistic from one');
 });
 
-test('from none, the plan builds up with slow lowering, then moves to small sets', () => {
-  const plan = planOf(['bench_bb', 'pullup', 'row_bb'], ['squat_bb'], ['ohp_bb', 'pullup']);
+test('from none, the plan trains the closest lift instead, then adds small sets of the real one', () => {
+  const plan = planOf(['bench_bb', 'pullup', 'row_bb'], ['squat_bb'], ['ohp_bb', 'pullup', 'lat_pulldown']);
   const g = zero();
   const next = applyEdits(plan, G.goalEdits(plan, g, ctx0()), ctx0());
   const ids = next.sessions.map((d) => d.exercises.map((e) => e.exId));
   assert.ok(!ids.flat().includes('pullup'), 'none of what they can\'t do');
-  assert.deepEqual([ids[0][0], ids[2][0]], ['pullup_neg', 'pullup_neg']);
-  assert.ok(ids[2].includes('lat_pulldown') && !ids[0].includes('lat_pulldown'), 'another pull where there was none');
-  assert.deepEqual((({ repMin, repMax }) => [repMin, repMax])(next.sessions[0].exercises[0]), [3, 5]);
+  assert.deepEqual([ids[0][0], ids[2][0]], ['lat_pulldown', 'lat_pulldown']);
+  assert.equal(ids[2].length, 2, 'never twice in one workout');
+  for (const k of [0, 2]) assert.deepEqual((({ repMin, repMax }) => [repMin, repMax])(next.sessions[k].exercises[0]), [6, 10]);
   assert.deepEqual(G.goalEdits(next, g, ctx0()), [], 'and stays put');
 
   const first = [log(addDays(wk, 30), 'pullup', [1])];
   assert.equal(G.moveOn(g, next, []), false);
   assert.equal(G.moveOn(g, next, first), true);
   const later = applyEdits(next, G.goalEdits(next, g, ctx0(first)), ctx0(first));
-  const e = later.sessions[0].exercises[0];
-  assert.deepEqual([e.exId, e.sets, e.repMin, e.repMax], ['pullup', 4, 1, 5]);
-  assert.ok(!later.sessions.some((d) => d.exercises.some((x) => x.exId === 'pullup_neg')));
+  const has = later.sessions.filter((d) => d.exercises.some((e) => e.exId === 'pullup'));
+  assert.equal(has.length, 2);
+  for (const d of has) assert.deepEqual((({ exId, sets, repMin, repMax }) => [exId, sets, repMin, repMax])(d.exercises[0]), ['pullup', 4, 1, 5]);
   assert.equal(G.moveOn(g, later, first), false);
-  // Not in the plan at all yet: it goes in, twice.
+
+  // Nothing for it in the plan yet, at home without a cable, and press-ups.
   const none = planOf(['bench_bb'], ['squat_bb'], ['ohp_bb']);
-  assert.equal(applyEdits(none, G.goalEdits(none, g, ctx0()), ctx0()).sessions.filter((d) => d.exercises[0].exId === 'pullup_neg').length, 2);
+  assert.equal(applyEdits(none, G.goalEdits(none, g, ctx0()), ctx0()).sessions.filter((d) => d.exercises[0].exId === 'lat_pulldown').length, 2);
+  const home = { ...planOf(['pullup', 'curl_db'], ['pushup', 'curl_db']) };
+  home.sessions.forEach((d) => { d.profileId = 'home'; });
+  assert.equal(applyEdits(home, G.goalEdits(home, g, ctx0()), ctx0()).sessions[0].exercises[0].exId, 'cs_row_db');
+  assert.equal(applyEdits(home, G.goalEdits(home, zero({ exId: 'pushup' }), ctx0()), ctx0()).sessions[1].exercises[0].exId, 'bench_db');
 });
 
-test('a full one is offered after three sets of five, never before', () => {
-  const g = zero();
-  const lowered = (reps, o) => [log(addDays(wk, 2), 'pullup_neg', reps, o)];
-  assert.equal(G.tryGoal([g], 'pullup_neg', lowered([5, 5, 4])), null);
-  assert.equal(G.tryGoal([g], 'pullup_neg', lowered([5, 5])), null);
-  assert.equal(G.tryGoal([g], 'pullup_neg', lowered([5, 5, 5]))?.id, 'z');
-  assert.equal(G.tryGoal([g], 'pullup_neg', [...lowered([5, 5, 5]), log(addDays(wk, 4), 'pullup', [1])]), null, 'done one');
-  assert.equal(G.tryGoal([], 'pullup_neg', lowered([5, 5, 5])), null, 'no goal');
+test('a first pull-up is suggested once the lifts say so, and push-ups never push out a bench goal', () => {
+  const s = { metrics: [{ date: addDays(today, -10), weightKg: 75 }], profiles: defaults().profiles };
+  const lifts = (kg) => [20, 13, 6].flatMap((d) => ['lat_pulldown', 'bench_bb'].map((id) => ({ ...log(addDays(today, -d), id, []), exercises: [{ exId: id, sets: [{ kg, reps: 8, done: true }] }] })));
+  const strong = ideas(lifts(55), s);
+  assert.deepEqual([strong[0].exId, strong[0].now, strong[0].target], ['pullup', 0, 1]);
+  assert.ok(strong.some((g) => g.exId === 'bench_bb') && !strong.some((g) => g.exId === 'pushup'));
+  assert.ok(!ideas(lifts(40), s).some((g) => g.exId === 'pullup'), 'too soon');
+  assert.ok(!ideas(lifts(55), { ...s, metrics: [] }).some((g) => g.exId === 'pullup'), 'not without knowing your weight');
+  assert.ok(!ideas(lifts(55), { ...s, dismissed: { 'goal:pullup': addDays(today, -5) } }).some((g) => g.exId === 'pullup'));
 });
 
 test('from none, the first rep takes longest and nothing is behind until then', () => {
@@ -251,10 +256,4 @@ test('from none, the first rep takes longest and nothing is behind until then', 
   assert.equal(G.status(g, { workouts: old, today: addDays(wk, 3) }).now, 0, 'what was logged before doesn\'t count');
   assert.equal(G.status(zero({ target: 1 }), { workouts: [log(addDays(wk, 40), 'pullup', [1])], today: addDays(wk, 41) }).state, 'reached');
   assert.equal(G.milestones(zero({ target: 1 })).pop().value, 1);
-});
-
-test('nobody is given slow lowering without asking for it', () => {
-  const gym = defaults().profiles[0];
-  for (let shuffle = 0; shuffle < 8; shuffle++) for (const m of [['back'], ['back', 'biceps']]) assert.ok(!fillSession({ muscles: m, minutes: 60, equipment: gym.equipment, goal: 'general', library: LIBRARY, shuffle }).exercises.some((e) => e.exId === 'pullup_neg'));
-  assert.equal(suggestAlternatives('row_bb', gym, LIBRARY).pop().id, 'pullup_neg');
 });

@@ -20,8 +20,6 @@ export const REP_REST = {
 
 /** Holds: seconds, whatever the style. */
 export const HOLD = { repMin: 30, repMax: 60 };
-/** Lowering slowly is hard work: a few good ones, whatever the style. */
-export const SLOW = { repMin: 3, repMax: 5 };
 /** One step up or down: a rep, or 5 seconds of a hold. */
 export const repStep = (exId) => (isTimed(exId) ? 5 : 1);
 
@@ -53,7 +51,7 @@ export function weeklyTargets(goal, focus) {
 export function repRest(goal, type, exId, settings = {}) {
   const base = REP_REST[goal]?.[type] || REP_REST.general[type];
   const override = settings.restOverrides?.[exId] ?? settings.restDefaults?.[type] ?? null;
-  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : exId === 'pullup_neg' ? SLOW : {}), restSec: override ?? base.restSec };
+  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : {}), restSec: override ?? base.restSec };
 }
 
 /** True if the profile has any of the exercise's equipment alternatives. Bodyweight is always available. */
@@ -174,7 +172,7 @@ export function suggestAlternatives(exId, profile, library, prefs = {}) {
   const exclude = new Set(prefs.exclude || []);
   const fav = new Set(prefs.favourite || []);
   const cands = availableExercises(library, profile).filter((e) => e.primary === ex.primary && e.id !== exId && !exclude.has(e.id));
-  const rank = (e) => (fav.has(e.id) ? -1 : e.buildUp ? 3 : e.pattern === ex.pattern ? 0 : ex.alternatives?.includes(e.id) ? 1 : 2);
+  const rank = (e) => (fav.has(e.id) ? -1 : e.pattern === ex.pattern ? 0 : ex.alternatives?.includes(e.id) ? 1 : 2);
   return cands.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
 
