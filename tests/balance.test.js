@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHECK_QUIET, planCheck, problems, spaced } from '../js/balance.js';
+import { CHECK_QUIET, planCheck, plannedSets, problems, spaced, topUp } from '../js/balance.js';
 import { defaults, validate } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
 import { estimateSessionSec, isAvailable } from '../js/engine.js';
@@ -181,5 +181,59 @@ test('whatever the plan: it fits the time and the equipment, nothing\'s in twice
     }
     assert.ok(problems({ ...r.routine, cards: r.schedule.after }, argsOf(st)).length < problems({ ...st.routine, cards: r.schedule.before }, argsOf(st)).length, `${k}`);
     assert.equal(check({ ...st, routine: r.routine }), null, `${k}: asked again`);
+  }
+});
+
+const top = (st, o) => topUp(argsOf(st, o));
+const estOk = (r) => r.days.every((d) => !d.lines.length || estimateSessionSec(d.after) <= d.after.minutes * 60);
+/** Little for legs and core, plenty for everything else. */
+const SHORT_LEGS = (o) => [
+  day('a', [['bench_bb', 4], ['incline_bb', 4], ['cable_fly', 3], ['ohp_bb', 3], ['pushdown', 3]], o),
+  day('b', [['row_bb', 4], ['lat_pulldown', 4], ['curl_bb', 3], ['hammer_curl', 3], ['rdl_bb', 4]], o),
+  day('c', [['leg_press', 4], ['lying_leg_curl', 4], ['hip_thrust_bb', 3], ['calf_standing_m', 4], ['plank', 4]], o),
+  day('d', [['bench_db', 4], ['ohp_db', 4], ['lat_raise_db', 4], ['cable_row', 3], ['skull_bb', 3]], o),
+];
+
+test('muscles that help count for half towards the week', () => {
+  const st = stateOf([day('a', [['bench_bb', 4]]), day('b', [['pushdown', 3]])]);
+  st.game.goals = [{ from: '2026-01-05', n: 2 }];
+  const got = plannedSets(st.routine, argsOf(st));
+  assert.deepEqual([got.chest, got.triceps, got.back], [4, 5, 0]);
+});
+
+test('muscles under target are brought up to it, and nothing comes out', () => {
+  for (const minutes of [30, 45, 60]) {
+    const st = stateOf(SHORT_LEGS({ minutes }), [goal('bench_bb')]);
+    const args = argsOf(st, { goal: 'muscle' });
+    const r = topUp(args);
+    assert.deepEqual(r.short, ['quads', 'glutes', 'calves', 'core']);
+    assert.deepEqual(r.left, [], `${minutes} min`);
+    for (const m of Object.keys(r.after)) assert.ok(r.after[m] >= 8, `${m}: ${r.after[m]}`);
+    assert.ok(linesOf(r).every((l) => ['in', 'sets'].includes(l.type)));
+    assert.ok(estOk(r), 'fits the time it says');
+    assert.ok(!idsOf(r.routine.sessions[1]).some((id) => ex(id).primary === 'quads'), 'no squats on a back day');
+    assert.equal(r.routine.sessions[0].exercises[0].sets, 4, 'the goal lift is left alone');
+    const after = { ...st, routine: r.routine };
+    assert.equal(topUp({ ...args, st: after }), null, 'once is enough');
+    assert.equal(planCheck({ ...args, st: after }), null, 'and it never makes a plan that needs a tweak');
+    assert.deepEqual(validate(after), validate(st));
+  }
+});
+
+test('a plan on target has nothing to top up, and one that can\'t get there says what\'s left', () => {
+  assert.equal(top(stateOf([])), null);
+  const st = stateOf(SHORT_LEGS(), []);
+  st.game.goals = [{ from: '2026-01-05', n: 2 }];
+  const r = top(st, { goal: 'muscle' });
+  assert.ok(r.left.length && r.left.every((m) => r.short.includes(m) && r.after[m] >= r.before[m]));
+  assert.equal(topUp(argsOf({ ...st, routine: topUp(argsOf(st)).routine }))?.days.some((d) => d.lines.length) || false, false, 'asked again, it has no more to offer');
+});
+
+test('ready-made plans can always be brought closer', () => {
+  for (const style of ['strength', 'muscle', 'general']) for (const n of [3, 4]) {
+    const st = { ...stateOf([]), routine: routineOf(n, { goal: style }) };
+    st.game.goals = [{ from: '2026-01-05', n }];
+    const r = top(st, { goal: style });
+    if (r) assert.deepEqual(r.left, [], `${style} ${n}`);
   }
 });

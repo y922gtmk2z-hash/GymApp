@@ -170,18 +170,15 @@ export function backupState({ workouts = [], metrics = [], lastExportAt = null }
 
 // ---------- Weekly aggregates ----------
 
-/** Direct working sets per muscle per week: {weekStart: {muscle: sets}}. exMuscle(id) -> muscle. */
-export function weeklySetsByMuscle(workouts, exMuscle) {
+/** Working sets per muscle per week: {weekStart: {muscle: sets}}. sharesOf(id) -> what one set counts towards (setShares()). */
+export function weeklySetsByMuscle(workouts, sharesOf) {
   const out = {};
   for (const w of workouts) {
     const wk = weekOf(w.date);
     for (const e of w.exercises || []) {
-      const m = exMuscle(e.exId);
-      if (!m) continue;
       const n = (e.sets || []).filter(isWorking).length;
       if (!n) continue;
-      out[wk] ||= {};
-      out[wk][m] = (out[wk][m] || 0) + n;
+      for (const [m, share] of Object.entries(sharesOf(e.exId))) (out[wk] ||= {})[m] = (out[wk][m] || 0) + n * share;
     }
   }
   return out;

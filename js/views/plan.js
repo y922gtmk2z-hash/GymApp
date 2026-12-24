@@ -14,8 +14,9 @@ import { mostOf } from '../schedule.js';
 import { STYLES, addRest, addWorkout, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
-import { balanceCard } from './balance.js';
-import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText } from './common.js';
+import { balanceCard, topUpRow } from './balance.js';
+import { perWeek, plannedSets } from '../balance.js';
+import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText, library } from './common.js';
 
 export function render(root, ctx) {
   const st = ctx.state;
@@ -40,7 +41,7 @@ export function render(root, ctx) {
       h('button.btn', { type: 'button', 'aria-label': 'Add a rest day', onclick: () => addRest() }, icon('plus'), 'Rest day')));
   const fits = check || coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
   if (fits) stack.append(fits);
-  stack.append(volumeCard(st, today),
+  stack.append(volumeCard(st, today, !check),
     h('div.row.nowrap.even', h('button.btn', { type: 'button', onclick: () => openBuilder() }, icon('dumbbell'), 'Training style'), awayRow(today)),
     h('button.link-btn', { type: 'button', onclick: () => setupWizard() }, 'Start a new plan'));
 }
@@ -111,15 +112,17 @@ function queue(st, today) {
   return list;
 }
 
-function volumeCard(st, today) {
-  const n = goalFor(st.game.goals, weekStart(today));
+/** canFix: offer to make up what's short. Not while the plan needs a tweak: that comes first. */
+function volumeCard(st, today, canFix) {
+  const n = perWeek(st.routine, st, today);
   const targets = E.weeklyTargets(st.builder.goal, st.builder.focus);
-  const planned = Rot.weeklySets(st.routine, n);
+  const planned = plannedSets(st.routine, { st, today, library: library(st) });
   const max = Math.max(...MUSCLES.map((m) => Math.max(targets[m].max, planned[m] || 0)));
   return h('section.card', { 'aria-label': 'Sets planned per muscle' },
     h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', `In a week with ${n} workout${n > 1 ? 's' : ''}. The tick marks your target.`)),
     h('div.vol', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], planned[m] || 0, targets[m], max))),
-    h('p.tiny.muted', 'Targets are a guide. Muscles also get work from exercises aimed at others.'));
+    canFix ? topUpRow(st, today) : null,
+    h('p.tiny.muted', 'Exercises that also work a muscle count for half. Targets are a guide.'));
 }
 
 /** The training block that covers this week, if any: {startWeek, weeks, deloadLast, n}. */

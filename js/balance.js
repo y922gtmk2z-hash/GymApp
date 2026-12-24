@@ -1,7 +1,7 @@
 // Putting right a plan that needs it: too much one day, too little the next, the same muscles two days running, or a muscle or goal
 // nothing trains. planCheck() says nothing about a plan without one of those, and changes no more than it takes. Pure and deterministic.
-import { LEGS, MUSCLES, findExercise } from './data.js';
-import { cleanGroups, estimateSessionSec, isAvailable, maxExercises, weeklyTargets, WARMUP_SEC, SEC_PER_SET, CHANGEOVER_SEC } from './engine.js';
+import { LEGS, MUSCLES, findExercise, setShares } from './data.js';
+import { cleanGroups, estimateSessionSec, isAvailable, maxExercises, weeklyTargets, worthwhile, WARMUP_SEC, SEC_PER_SET, CHANGEOVER_SEC } from './engine.js';
 import { cardsOf, mostDays, mostOf, newCard } from './schedule.js';
 import { fillDay, newDay, setExercises, list as L } from './routine.js';
 import { cardsNow, lastDone } from './rotation.js';
@@ -99,10 +99,7 @@ const CLOSE = 4;
 /** How hard a workout works each muscle: its own sets, and half for muscles that only help. */
 function loads(d, library) {
   const out = {};
-  for (const e of d.exercises) {
-    out[e.muscle] = (out[e.muscle] || 0) + e.sets;
-    for (const m of (library.find((x) => x.id === e.exId) || findExercise(e.exId))?.secondary || []) out[m] = (out[m] || 0) + e.sets / 2;
-  }
+  for (const e of d.exercises) for (const [m, share] of Object.entries(setShares(library.find((x) => x.id === e.exId) || findExercise(e.exId) || { primary: e.muscle }))) out[m] = (out[m] || 0) + e.sets * share;
   return out;
 }
 
@@ -190,7 +187,7 @@ function missing(routine, ctx, need) {
 /** The muscles that get far too little in a week. */
 function lightIn(routine, { st, today, focus }, need) {
   const cards = cardsOf(routine).filter((c) => c.day);
-  const per = Math.min(goalFor(st.game.goals, weekStart(today)), mostOf(routine)) / cards.length;
+  const per = perWeek(routine, st, today) / cards.length;
   const got = {};
   for (const c of cards) for (const e of routine.sessions.find((d) => d.id === c.day).exercises) got[e.muscle] = (got[e.muscle] || 0) + e.sets * per;
   return MUSCLES.filter((m) => focus?.[m] !== 'minimal' && (got[m] || 0) < need[m].min * SHORT);
@@ -247,7 +244,7 @@ export function problems(routine, args) {
   }
   // Work that helps counts for half, as squats do for glutes. Nobody needs telling about calves or core.
   const all = cardsOf(routine).filter((c) => c.day);
-  const week = Math.min(goalFor(st.game.goals, weekStart(args.today)), mostOf(routine)) / all.length;
+  const week = perWeek(routine, st, args.today) / all.length;
   const need = weeklyTargets(args.goal, focus);
   const few = MUSCLES.filter((m) => !none.includes(m) && !QUICK.includes(m) && focus?.[m] !== 'minimal' && sum(all, (c) => load[c.day][m] || 0) * week < need[m].min * SHORT);
   if (few.length) out.push({ key: `light:${few}`, type: 'light', muscles: few });
@@ -356,10 +353,10 @@ function once({ st, today, ...rest }) {
   // What each muscle needs in a week, with a bit more for those a goal is built on.
   const lead = Object.fromEntries(goals.map((g) => [byId(g.exId).primary, 'priority']));
   const need = weeklyTargets(goal, { ...focus, ...lead });
-  const perWeek = Math.min(goalFor(st.game.goals, weekStart(today)), mostOf(was));
+  const weekly = perWeek(was, st, today);
   const cards = cardsOf(was).filter((c) => c.day);
   const times = Object.fromEntries(was.sessions.map((d) => [d.id, cards.filter((c) => c.day === d.id).length]));
-  const week = (n) => (n * perWeek) / cards.length;
+  const week = (n) => (n * weekly) / cards.length;
 
   const place = Object.fromEntries(was.sessions.map((d) => [d.id, profiles.find((p) => p.id === d.profileId) || profiles[0]]));
   const pool = Object.fromEntries(was.sessions.map((d) => [d.id, library.filter((e) => isAvailable(e, place[d.id]) && !no.has(e.id) && !hard.includes(e.id))]));
@@ -370,7 +367,7 @@ function once({ st, today, ...rest }) {
   const rest1 = rests[Math.floor(rests.length / 2)] || 60;
   const fits = (d) => Math.min(slots(d) * 3.5, (d.minutes * 60 - WARMUP_SEC) / (SEC_PER_SET + rest1 + CHANGEOVER_SEC / 3.5));
   const there = MUSCLES.filter((m) => was.sessions.some((d) => d.exercises.some((e) => e.muscle === m)));
-  const enough = Math.max(sum(start.routine.sessions, (d) => setsOf(d.exercises)) / was.sessions.length, sum(there, (m) => need[m].min) / perWeek);
+  const enough = Math.max(sum(start.routine.sessions, (d) => setsOf(d.exercises)) / was.sessions.length, sum(there, (m) => need[m].min) / weekly);
   const usual = sum(was.sessions, (d) => d.minutes) / was.sessions.length;
   const size = Object.fromEntries(was.sessions.map((d) => [d.id, Math.min(fits(d), (enough * d.minutes) / usual)]));
   // What each one is about. Only what goes with that can come in.
@@ -473,6 +470,101 @@ function once({ st, today, ...rest }) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const sessions = was.sessions.map((d) => { const n = days.find((x) => x.id === d.id); return same(d.exercises, n.exercises) ? d : setExercises(d, n.exercises); });
   return { routine: { ...st.routine, sessions }, changed: sessions.some((d) => !was.sessions.includes(d)) };
+}
+
+// ---------- Reaching the weekly targets ----------
+
+/** Workouts in a normal week: the weekly goal, or what the rest days leave room for. */
+export const perWeek = (routine, st, today) => Math.min(goalFor(st.game.goals, weekStart(today)), mostOf(routine));
+/** Sets for each muscle in a normal week, unrounded. Exercises that also work a muscle count for half. */
+function weekSets(routine, { st, today, library }) {
+  const cards = cardsOf(routine).filter((c) => c.day);
+  const load = Object.fromEntries(routine.sessions.map((d) => [d.id, loads(d, library)]));
+  const share = perWeek(routine, st, today) / cards.length;
+  return Object.fromEntries(MUSCLES.map((m) => [m, sum(cards, (c) => load[c.day][m] || 0) * share]));
+}
+/** The same in whole sets, as shown: {muscle: sets}. */
+export const plannedSets = (routine, args) => Object.fromEntries(Object.entries(weekSets(routine, args)).map(([m, n]) => [m, Math.round(n)]));
+
+const LONGER = 15;
+/**
+ * The fewest changes that bring every muscle up to its weekly target: {routine, days, before, after, short, left}. short: the muscles under it now;
+ * left: those still under it after. Null when none is. Nothing is taken out: when a workout has no room, a muscle with sets to spare
+ * gives one up, and when that isn't enough it gets up to LONGER minutes more. A goal's lifts never give any up, and it never makes a
+ * plan that needs a tweak.
+ */
+export function topUp(args) {
+  const { st, library, profiles, goal, focus, settings, supersets } = args;
+  const prefs = args.prefs || {};
+  if (!st.routine?.sessions?.length) return null;
+  const need = weeklyTargets(goal, focus);
+  const under = (r) => { const got = plannedSets(r, args); return MUSCLES.filter((m) => got[m] < need[m].min); };
+  const short = under(st.routine);
+  if (!short.length) return null;
+  const byId = (id) => library.find((e) => e.id === id) || findExercise(id);
+  const orig = (id) => st.routine.sessions.find((d) => d.id === id);
+  const goals = goalsOf(st, prefs, library);
+  const keep = new Set([...keepIds(st, library), ...goals.map((g) => g.exId)]);
+  const helps = (id) => !!goalRole(id, { goals, library, workouts: st.workouts });
+  const hard = notYet({ goals: st.liftGoals, workouts: st.workouts, known: st.routine.sessions.flatMap((d) => d.exercises.map((e) => e.exId)) });
+  // Anything already wrong stays the business of planCheck().
+  const wrong = (r) => problems(r, args).filter((p) => !['light', 'missing'].includes(p.type)).map((p) => p.key);
+  const was = new Set(wrong(st.routine));
+  let extra = 0;
+  const room = (d) => { const most = orig(d.id).minutes + extra; return d.exercises.length <= maxExercises(most, supersets) + 1 && estimateSessionSec(d) <= most * 60; };
+  /** The time it's given goes up with it, in quarters of an hour. */
+  const timed = (d) => (estimateSessionSec(d) > d.minutes * 60 ? { ...d, minutes: Math.ceil(estimateSessionSec(d) / 900) * 15 } : d);
+  const missingSets = (r) => { const got = weekSets(r, args); return sum(MUSCLES, (m) => Math.max(0, need[m].min - 0.5 - got[m])); };
+  const swapIn = (r, d) => ({ ...r, sessions: r.sessions.map((x) => (x.id === d.id ? d : x)) });
+
+  /** A workout as it is if that fits, and with up to four sets fewer for muscles with plenty: [{d, cuts}]. */
+  const eased = (r, d, added) => {
+    const out = [];
+    for (let cuts = 0; ; cuts++) {
+      if (room(d)) out.push({ d, cuts });
+      if (cuts === 4) return out;
+      const got = weekSets(swapIn(r, d), args);
+      const spare = (e) => Math.min(...Object.entries(setShares(byId(e.exId) || { primary: e.muscle })).map(([m, share]) => (got[m] - share * cardsOf(r).filter((c) => c.day === d.id).length - need[m].min) / (share === 1 ? 1 : 0.5)));
+      const [from] = d.exercises.filter((e) => e.sets > 2 && !keep.has(e.exId) && e.exId !== added && spare(e) >= 0).sort((a, b) => spare(b) - spare(a) || b.sets - a.sets);
+      if (!from) return out;
+      d = { ...d, exercises: L.patch(d.exercises, d.exercises.indexOf(from), { sets: from.sets - 1 }) };
+    }
+  };
+  /** The best new exercise for a muscle in a workout: one a goal needs, for a movement it lacks. */
+  const pick = (r, d, m) => {
+    const profile = profiles.find((p) => p.id === d.profileId) || profiles[0];
+    const planned = r.sessions.flatMap((x) => x.exercises.map((e) => e.exId));
+    const pool = library.filter((e) => isAvailable(e, profile) && !prefs.exclude?.includes(e.id) && !hard.includes(e.id));
+    const score = (e) => (planned.includes(e.id) ? 4 : 0) + (d.exercises.some((x) => byId(x.exId)?.pattern === e.pattern) ? 3 : 0) - (helps(e.id) ? 3 : 0) - (prefs.favourite?.includes(e.id) ? 2 : 0) - (e.type === 'compound' ? 1 : 0);
+    const mine = pool.filter((e) => e.primary === m && !d.exercises.some((x) => x.exId === e.id));
+    return worthwhile(mine).sort((a, b) => score(a) - score(b) || pool.indexOf(a) - pool.indexOf(b))[0];
+  };
+  /** Every way to do one more thing for a muscle. */
+  const ways = (r, m) => r.sessions.flatMap((d) => {
+    const own = d.exercises.filter((e) => e.muscle === m);
+    const more = own.filter((e) => e.sets < 4).map((e) => ({ d: { ...d, exercises: L.patch(d.exercises, d.exercises.indexOf(e), { sets: e.sets + 1 }) }, exId: e.exId, price: 1 }));
+    // Something new only goes where most of the workout goes with it: no squats on a back day for the sake of one deadlift.
+    const suits = m === 'core' || sum(d.exercises, (e) => (e.muscle === m || WITH[m].includes(e.muscle) ? e.sets : 0)) * 2 >= setsOf(d.exercises);
+    const ex = suits ? pick(r, d, m) : null;
+    const [item] = ex ? L.add([], ex, goal, settings) : [];
+    return [...more, ...(item ? [2, 3].map((sets) => ({ d: { ...d, exercises: insert(d.exercises, { ...item, sets }, ex.type) }, exId: ex.id, price: own.length ? 2 : 2.5 })) : [])];
+  });
+
+  let now = st.routine;
+  for (let n = 0; n < 24; n++) {
+    const start = missingSets(now);
+    const best = under(now).flatMap((m) => ways(now, m)).flatMap((w) => eased(now, w.d, w.exId).flatMap((e) => {
+      const next = swapIn(now, timed(e.d));
+      const gain = start - missingSets(next);
+      return gain > 0.01 ? [{ next, worth: gain / (w.price + e.cuts / 2) - estimateSessionSec(e.d) / 1e5 }] : [];
+    })).sort((a, b) => b.worth - a.worth).find(({ next }) => wrong(next).every((k) => was.has(k)));
+    if (best) now = best.next;
+    else if (!extra && under(now).length) extra = LONGER;
+    else break;
+  }
+  const sessions = now.sessions.map((d) => (d === orig(d.id) ? d : { ...setExercises(orig(d.id), d.exercises), minutes: d.minutes }));
+  const routine = { ...st.routine, sessions };
+  return { routine, days: changes(st.routine.sessions, sessions), before: plannedSets(st.routine, args), after: plannedSets(routine, args), short, left: under(routine) };
 }
 
 /** What changes in each workout. An exercise that changes workouts is said where it leaves, and where it goes. */

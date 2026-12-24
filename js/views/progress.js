@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
 import * as E from '../engine.js';
-import { MUSCLES, MUSCLE_LABEL, isAssisted, isTimed } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, isAssisted, isTimed, setShares } from '../data.js';
 import { countText, fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, icon, exIcon, volRow } from './common.js';
@@ -375,15 +375,16 @@ function musclesCard(ctx, sets, today, weeks) {
   const st = ctx.state;
   const wk = weekStart(today);
   const t = st.routine?.active ? E.weeklyTargets(st.builder.goal, st.builder.focus) : null;
-  const now = (m) => sets[wk]?.[m] || 0;
+  const now = (m) => Math.round(sets[wk]?.[m] || 0);
   const max = Math.max(1, ...MUSCLES.map((m) => Math.max(t?.[m].max || 0, now(m))));
   const tgt = t?.[ui.muscle];
   return h('section.card', { 'aria-label': 'Sets per muscle' },
     h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', `Done this week${t ? '. The tick marks your target.' : '.'} Tap a muscle for its history.`)),
     h('div.vol.pick', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], now(m), t?.[m] || { min: 1, max: 1 }, max, { 'aria-pressed': String(m === ui.muscle), 'aria-label': `${MUSCLE_LABEL[m]}, ${now(m)} sets this week. Show history`, onclick: () => { ui.muscle = m; ctx.rerender(); } }))),
+    h('p.tiny.muted', 'Exercises that also work a muscle count for half.'),
     h('div.hr'),
     h('h3', `${MUSCLE_LABEL[ui.muscle]}, sets each week`),
-    chartBox(C.barChart({ bars: weekBars(weeks, wk, (w) => sets[w]?.[ui.muscle] || 0), target: tgt ? tgt.min : null, fmt: (v) => `${Math.round(v)}`, title: `Weekly ${ui.muscle} sets` }),
+    chartBox(C.barChart({ bars: weekBars(weeks, wk, (w) => Math.round(sets[w]?.[ui.muscle] || 0)), target: tgt ? tgt.min : null, fmt: (v) => `${Math.round(v)}`, title: `Weekly ${ui.muscle} sets` }),
       { legend: tgt ? legend([['accent', 'Sets done'], ['text', `Target ${tgt.min === tgt.max ? tgt.max : `${tgt.min}–${tgt.max}`}`]]) : null }));
 }
 
@@ -423,6 +424,6 @@ function renderVolume(stack, ctx) {
   const from = C.rangeStart(ui.range, today, earliest);
   // Weeks from before the first workout would only be empty bars.
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
-  const sets = S.weeklySetsByMuscle(st.workouts, (id) => exById(st, id)?.primary);
+  const sets = S.weeklySetsByMuscle(st.workouts, (id) => setShares(exById(st, id)));
   stack.append(summaryCard(st, today, wk), recentWorkouts(ctx), trendCard(ctx, today, weeks), musclesCard(ctx, sets, today, weeks), consistencyCard(st, today));
 }

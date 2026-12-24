@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../js/charts.js';
+import { setShares } from '../js/data.js';
 import * as S from '../js/stats.js';
 
 test('nice ticks', () => {
@@ -51,8 +52,9 @@ test('target progress either direction', () => {
 test('weekly aggregation uses Monday weeks across a year boundary', () => {
   const w = (date, sets) => ({ id: date, date, exercises: [{ exId: 'b', sets: sets.map((r) => ({ kg: 50, reps: r, done: true })) }] });
   const ws = [w('2026-12-28', [5, 5]), w('2027-01-03', [5]), w('2027-01-04', [5, 5, 5])];
-  const by = S.weeklySetsByMuscle(ws, () => 'chest');
-  assert.deepEqual(by, { '2026-12-28': { chest: 3 }, '2027-01-04': { chest: 3 } });
+  const by = S.weeklySetsByMuscle(ws, () => setShares({ primary: 'chest', secondary: ['triceps'] }));
+  assert.deepEqual(by, { '2026-12-28': { chest: 3, triceps: 1.5 }, '2027-01-04': { chest: 3, triceps: 1.5 } }, 'a muscle that helps gets half');
+  assert.deepEqual(S.weeklySetsByMuscle(ws, () => setShares(undefined)), {}, 'an exercise that\'s gone counts for nothing');
   assert.deepEqual(S.sessionsByWeek(ws), { '2026-12-28': 2, '2027-01-04': 1 });
   assert.deepEqual(S.weeksBetween('2026-12-30', '2027-01-12'), ['2026-12-28', '2027-01-04', '2027-01-11']);
   assert.equal(S.volumeByWeek(ws)['2027-01-04'], 750);

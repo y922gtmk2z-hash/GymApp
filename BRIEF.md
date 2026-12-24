@@ -393,6 +393,12 @@ Training days vary each week, so workouts no longer have one.
 - **Assisted pull-up:** the number is help, so it goes down as you get stronger. Records are the least help used, it adds nothing to the total lifted, and it says how close a first full pull-up is.
 - Left out: shrugs and the inner-thigh machine (muscles the app doesn't track), and dumbbell exercises for home.
 
+## 7y. [R27] Reach your targets (2026-12-24)
+- **Home after a workout:** the next workout is named once. Its button says "Tomorrow", and "Need a break? Rest tomorrow" is a line with the goal and strength.
+- **Sets per muscle:** exercises that also work a muscle count for half, in Plan and Progress. Bench press is work for triceps too.
+- **Reach my targets:** when muscles are under target, one button shows exactly what would bring them up, in which workouts and how much longer they get. Nothing changes until it's confirmed, and it can be undone.
+- Sets come out only for muscles with plenty, never from a goal's lift. If there's no room left, it says which muscles need another workout.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

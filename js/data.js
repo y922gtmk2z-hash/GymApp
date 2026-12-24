@@ -73,6 +73,8 @@ const X = (id, name, primary, secondary, equip, type, pattern, alternatives = []
   ({ id, name, primary, secondary, equip, type, pattern, alternatives });
 /** Held for time. Their `reps`, everywhere they're stored, are seconds. */
 const TIMED = ['plank', 'side_plank', 'wall_sit', 'hollow_hold'];
+/** What a set of an exercise counts towards: a whole one for the muscle it's for, half for each that helps. {muscle: 1 | 0.5} */
+export const setShares = (ex) => (ex ? { ...Object.fromEntries((ex.secondary || []).map((m) => [m, 0.5])), [ex.primary]: 1 } : {});
 export const isTimed = (exId) => TIMED.includes(exId);
 /** Was this finished exercise logged in seconds? Holds used to be logged as reps, but nobody does 20 planks: that was seconds. */
 export const inSeconds = (e) => isTimed(e.exId) && (!!e.timed || (e.sets || []).some((s) => s.reps >= 20));

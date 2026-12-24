@@ -1,8 +1,8 @@
 // The card at the top of Plan when the plan really needs a change: what's wrong, one tap to fix it. The rules are in ../balance.js.
 import { h, sheet, toast } from '../ui.js';
 import * as store from '../store.js';
-import { CHECK_QUIET, daysApart, planCheck } from '../balance.js';
-import { muscleGroups } from '../data.js';
+import { CHECK_QUIET, daysApart, planCheck, topUp } from '../balance.js';
+import { MUSCLE_LABEL, muscleGroups } from '../data.js';
 import { rangeText } from '../units.js';
 import { clone, today as todayFn } from '../util.js';
 import { arrange } from '../rotation.js';
@@ -20,18 +20,18 @@ const MOST = 3;
 /** Set changes past this many are added up. */
 const FEW = 2;
 
-let last = {};
-/** Worked out once for each version of the plan and what it depends on: Plan draws often. */
-function check(st, today) {
+const kept = new Map();
+/** Worked out once for each version of the plan and what it depends on: Plan draws often. rule: planCheck or topUp. */
+function once(rule, st, today) {
   const { routine, liftGoals, profiles, builder, game, resting, exercisePrefs, customExercises, coach, dismissed, settings, workouts } = st;
   const key = JSON.stringify([today, routine, liftGoals, profiles, builder, game, resting, exercisePrefs, customExercises, coach, dismissed, settings, workouts.length, workouts[workouts.length - 1]]);
-  if (last.key !== key) last = { key, r: planCheck(coachArgs(st, today)) };
-  return last.r;
+  if (kept.get(rule)?.key !== key) kept.set(rule, { key, r: rule(coachArgs(st, today)) });
+  return kept.get(rule).r;
 }
 
 /** Null when there's nothing worth saying, which is most of the time. */
 export function balanceCard(st, today) {
-  const r = check(st, today);
+  const r = once(planCheck, st, today);
   if (!r) return null;
   const lines = r.fixes.map((p) => says(st, r, p));
   return h('section.card.catchup', { 'aria-label': 'Suggested fix for your plan' }, h('div.row.nowrap', icon('balance'), h('h2', 'Your plan needs a tweak')),
@@ -61,16 +61,16 @@ function putOff(r) {
 }
 
 /** Changes made for next time only give way in the workouts that change, as when a workout is edited by hand. */
-function fix(r) {
+function fix(r, said = 'Your plan is fixed') {
   const before = clone((({ routine, plans, dismissed }) => ({ routine, plans, dismissed }))(store.get()));
   store.commit((s) => {
     const sessions = r.routine.sessions.map(clone);
-    if (r.schedule.changed) s.routine = arrange(s, clone(r.schedule.after), { date: todayFn(), at: Date.now() }, { sessions });
+    if (r.schedule?.changed) s.routine = arrange(s, clone(r.schedule.after), { date: todayFn(), at: Date.now() }, { sessions });
     else s.routine.sessions = sessions;
     for (const d of r.days) if (d.lines.length) dropNext(s, d.id);
     s.dismissed.balance = todayFn();
   });
-  toast('Your plan is fixed', { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
+  toast(said, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
 }
 
 function details(st, r) {
@@ -83,6 +83,28 @@ function details(st, r) {
     r.days.filter((d) => d.lines.length).map((d) => dayRow(st, d, nameOf)),
     r.left.map((p) => h('p.small.muted', p.type === 'close' ? `Not fixed: ${parts(p.muscles)} two days running, in ${nameOf(p.a)} and ${nameOf(p.b)}.` : `Not fixed: too little for ${parts(p.muscles)}.`)),
     h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); fix(r); } }, 'Fix it'))));
+}
+
+// ---------- Under target ----------
+
+/** Under the bars in Plan: which muscles are short, and a way to do something about it. Null when none is. */
+export function topUpRow(st, today) {
+  const r = once(topUp, st, today);
+  if (!r) return null;
+  const some = r.days.some((d) => d.lines.length);
+  return h('div.stack.tight', h('p.small', `${upper(names(r.short))} ${r.short.length > 1 || r.short[0].endsWith('s') ? 'are' : 'is'} under target.${some ? '' : ' Your workouts are full, so it takes another one.'}`),
+    some ? h('button.btn.block.big', { type: 'button', onclick: () => topUpSheet(st, r) }, icon('plus'), 'Reach my targets') : null);
+}
+
+const names = (muscles) => listed(muscles.map((m) => lower(MUSCLE_LABEL[m])));
+
+/** Exactly what would change. Nothing does until it's tapped. */
+function topUpSheet(st, r) {
+  const close = sheet('Reach your targets', h('div.stack',
+    h('p.muted', `${upper(listed(r.short.filter((m) => r.after[m] > r.before[m]).map((m) => `${lower(MUSCLE_LABEL[m])} from ${r.before[m]} to ${r.after[m]}`)))} sets a week.`),
+    r.days.filter((d) => d.lines.length).map((d) => dayRow(st, d)),
+    r.left.length ? h('p.small.muted', `Still a little under: ${names(r.left)}. Your workouts are full, so that takes another one.`) : null,
+    h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); fix(r, 'Your plan is updated'); } }, 'Change my plan'))));
 }
 
 function dayRow(st, { before, after, lines }, nameOf) {

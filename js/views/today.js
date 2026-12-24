@@ -70,16 +70,21 @@ export function render(root, ctx) {
   const goal = homeGoal(st, today);
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
+  let ahead = null;
   if (done && !st.activeWorkout) {
     const next = todo[0]; // the same one again only when that's what the plan says
-    if (next) stack.append(h('div.home-lines', tomorrowRow(next, isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow, next !== then[0])));
-    stack.append(againRow(ctx, then[0]));
+    const off = isAway(st.away, tomorrow) ? 'away' : restNext;
+    // The next workout is named once: on its button, or in the line about tomorrow when it has none.
+    const shown = next === then[0];
+    stack.append(againRow(ctx, then[0], shown && !off ? 'Tomorrow' : 'Next in your plan'));
+    ahead = next ? tomorrowRow(next, off, tomorrow, shown) : null;
   }
   // What follows, with the rest day in its place, so it's never a surprise.
   const names = plan && !done ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
   const strength = strengthLine(st, today, { small: !!insight });
   const three = !!(insight && goal && strength);
   const lines = [
+    ahead,
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // An insight takes this line's room when there's a backup to do as well. The order is in Plan.
     names.length && !done && !(insight && backup) ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
@@ -147,11 +152,11 @@ function didSheet(ctx, did) {
   sheet('Done today', h('div.did-rows', did.map((w) => didRow(ctx, w))));
 }
 
-/** After finishing: what tomorrow holds, and a way to rest instead. rest: 'chosen' | 'due' | 'away' | null. say: name the workout after the rest, when it isn't on the button below. */
-function tomorrowRow(next, rest, date, say) {
-  const what = rest === 'away' ? 'Time off' : rest ? 'Rest day' : next.name;
-  return h('div.home-line.tomorrow', icon(rest ? 'moon' : 'plan'), h('span.grow', h('span.muted', 'Tomorrow: '), what, say && rest && rest !== 'away' ? h('span.small.muted.block', `Then ${next.name}`) : null),
-    rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest instead'));
+/** After finishing: what tomorrow holds, and a way to rest instead. rest: 'chosen' | 'due' | 'away' | null. shown: the button above already names the next workout. */
+function tomorrowRow(next, rest, date, shown) {
+  const [text, then] = rest === 'away' ? ['Time off'] : rest ? ['Rest day', shown ? null : `Then ${next.name}`] : [shown ? null : next.name];
+  return h('div.home-line.tomorrow', icon(rest || shown ? 'moon' : 'plan'), h('span.grow', text ? [h('span.muted', 'Tomorrow: '), text] : 'Need a break?', then ? h('span.small.muted.block', then) : null),
+    rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest tomorrow'));
 }
 
 /** What's in a workout, before deciding to do it. Only its button starts it. */
@@ -169,9 +174,9 @@ function lookSheet(ctx, s) {
 }
 
 /** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Both open first: neither starts on one tap. */
-function againRow(ctx, s) {
+function againRow(ctx, s, when) {
   return h('div.quick-row.again',
-    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Next in your plan: ${s.name}`, onclick: () => lookSheet(ctx, s) }, icon('plan'), h('span', h('small', 'Next in your plan'), h('b', s.name))) : null,
+    s ? h('button.quick-btn', { type: 'button', 'aria-label': `${when}: ${s.name}`, onclick: () => lookSheet(ctx, s) }, icon('plan'), h('span', h('small', when), h('b', s.name))) : null,
     h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('b', 'Quick workout')));
 }
 
