@@ -351,6 +351,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .vol.pick .vol-row[aria-pressed="true"] { background: var(--fill); font-weight: 650; }
 .gain-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 6px 10px; border: 0; border-radius: 16px; background: none; text-align: left; cursor: pointer; }
 .gain-row[aria-pressed="true"] { background: var(--fill); }
+.lift-card { scroll-margin-top: calc(env(safe-area-inset-top) + 5rem); }
 .chart-box { display: flex; flex-direction: column; gap: 6px; }
 .readout { min-height: 1.4em; font-weight: 600; font-variant-numeric: tabular-nums; }
 .no-data { display: grid; place-items: center; min-height: 120px; border-radius: var(--r-md); background: var(--fill); }

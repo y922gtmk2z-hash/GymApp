@@ -11,6 +11,8 @@ import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
 import { attempts, activeGoals, firstOne, fromNone } from '../goals.js';
 import { moreReps, nearLifts } from '../ready.js';
+import { maxKgAt, nextFor } from '../steps.js';
+import { earnedCard } from './steps.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
@@ -55,27 +57,17 @@ function findSession(st, sessionId) {
   return { plan: null, session: null };
 }
 
-function maxKgFor(profile, ex) {
-  const kind = loadKind(ex);
-  if (kind === 'dumbbell') return profile?.weights?.dumbbellMaxKg || null;
-  if (kind === 'kettlebell') return profile?.weights?.kettlebellMaxKg || null;
-  return null;
-}
-
 /** Estimated one-rep best over the last six weeks. */
 const bestNow = (st, exId) => Math.max(0, ...e1rmSeries(exId, st.workouts).filter((p) => p.x > addDays(todayFn(), -42)).map((p) => p.y));
 
 function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false } = {}) {
-  const history = E.exerciseHistory(ex.id, st.workouts);
   const goal = planned.goal || st.builder.goal;
   // A range in reps is no use for a hold.
   const fits = planned.repMin && (planned.test || !isTimed(ex.id) || planned.repMax >= 20);
   const rr = fits ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
   const nSets = planned.sets || 3;
   const tries = planned.test ? attempts(planned.test, bestNow(st, ex.id), ex, st.settings.units) : null;
-  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : E.suggestNext(ex, history, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, st.settings.units, { deload, maxKg: maxKgFor(profile, ex), place: profile?.id || null, today: todayFn(),
-    // Just back from resting this exercise: go by its own gap, even if everything else carried on.
-    dates: st.resting.some((r) => r.exId === ex.id) ? [] : E.liftDates(st.workouts) });
+  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : nextFor(st, ex, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, { deload, profile, today: todayFn() });
   const sets = Array.from({ length: nSets }, (_, i) => ({ kg: tries ? tries[i].kg : sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
   if (warmups && sug) {
     sets.unshift(...L.warmupSets(sug.kg, loadKind(ex), st.settings.units, st.settings.barKg).map((w) => ({ ...w, done: false, warmup: true })));
@@ -340,7 +332,7 @@ function surpriseCard(st, w, e, i, ex) {
   if (!lastLogged || lastLogged[0] !== i) return null;
   const j = lastLogged[1];
   const profile = w.profileId ? profileOf(st, w.profileId) : null;
-  const r = D.surprise(e, j, ex, units(), maxKgFor(profile, ex));
+  const r = D.surprise(e, j, ex, units(), maxKgAt(profile, ex));
   if (!r) return null;
   const now = fmtWeight(e.sets[j].kg, units());
   const to = fmtWeight(r.kg, units());
@@ -1243,6 +1235,7 @@ function summarySheet(w) {
   sheet('Workout saved', (close) => h('div.stack',
     verdict ? h('div.row.nowrap.verdict', icon('target'), h('b.grow', verdict)) : null,
     h('p.muted', weekLine(st)),
+    earnedCard(st, w, todayFn()),
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,

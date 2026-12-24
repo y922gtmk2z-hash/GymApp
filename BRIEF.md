@@ -315,6 +315,12 @@ Training days vary each week, so workouts no longer have one.
 - The finish screen says where the workout leaves the goal.
 - Left out: streak warnings, a weekly review, and guesses about sleep or food.
 
+## 7o. [R17] Next weights you can see (2026-12-24)
+- Weights already went up by themselves, but only showed mid-workout. Now the finish screen says what goes up next time, or which exercise is nearly there.
+- Progress > Lifts opens with every exercise's next weight: ready ones first, then how many reps the others are away. Tap one for its last sessions and what it takes.
+- An exercise is "finding your level" for its first 3 sessions, and again after 8 weeks without it.
+- No question for each increase: the weight is filled in and can be changed. Nothing on Home.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

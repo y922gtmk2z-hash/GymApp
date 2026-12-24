@@ -12,6 +12,7 @@ import { goalSheet, goalTitle, renderGoals } from './goals.js';
 import { recentWorkouts, renderHistory } from './history.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
+import { stepsCard } from './steps.js';
 import { liftGains, stalledLifts } from '../trends.js';
 
 export const METRICS = [
@@ -23,7 +24,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'goals', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false };
+const ui = { tab: 'goals', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allSteps: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -249,6 +250,8 @@ function renderLifts(stack, ctx) {
     return;
   }
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
+  const next = stepsCard(st, today, { all: ui.allSteps, more: (label) => moreButton(ctx, 'allSteps', label), show: (id) => { ui.lift = id; ui.allPrs = false; ctx.rerender(); document.querySelector('.lift-card')?.scrollIntoView({ block: 'start' }); } });
+  if (next) stack.append(next);
   const gains = gainsCard(ctx, today);
   if (gains) stack.append(gains);
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
@@ -260,7 +263,7 @@ function renderLifts(stack, ctx) {
   const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, fmt: (v) => String(round(v, 1)), title: 'Estimated max chart', goal: goalLine(st, 'kg') });
   const bests = S.exerciseBests(ui.lift, st.workouts);
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === ui.lift).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
-  stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
+  stack.append(h('section.card.lift-card', { 'aria-label': exName(st, ui.lift) },
     liftButton(ctx, ids),
     h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'Est. max'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
     chartBox(chart),
@@ -321,7 +324,7 @@ function renderRepsLift(stack, ctx, ids) {
   const key = `lift:${ui.lift}:reps`;
   const target = st.targets[key];
   const best = Math.max(0, ...series.map((p) => p.y));
-  stack.append(h('section.card', { 'aria-label': exName(st, ui.lift) },
+  stack.append(h('section.card.lift-card', { 'aria-label': exName(st, ui.lift) },
     liftButton(ctx, ids),
     h('div.tiles', tile(isTimed(ui.lift) ? `${best} sec` : String(best), isTimed(ui.lift) ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions')),
     chartBox(C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target ?? null, from, to: today, fmt: (v) => String(Math.round(v)), title: isTimed(ui.lift) ? 'Longest hold chart' : 'Best reps chart', goal: goalLine(st, 'reps') })),
