@@ -18,7 +18,8 @@ More things you can do:
 - **Change what you train:** tap **Edit** on Home (or the pencil during a workout). Its muscles are highlighted: tap to add one or take it out, and the exercises follow. It's for the next time only unless you choose **Every time**. In Plan, changes are for every time.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Training style:** in Plan > Training style, choose fitness, muscle or strength, give some muscles extra work, pair exercises to fit more into short sessions, or set a 4–6 week block that ends with a lighter week. A strength goal plans its own lighter weeks.
-- **Bodyweight exercises:** pull-ups, push-ups and the like only ask for reps. Using a belt or vest? Tap **Add weight**. Planks ask for seconds.
+- **Bodyweight exercises:** pull-ups, push-ups and the like only ask for reps. Using a belt or vest? Tap **Add weight**. Planks count down the seconds for you: tap **Start**, get into position, and it beeps and logs the set at the end.
+- **Can't do a pull-up yet?** Set a pull-up goal and put 0 for what you can do now. Your plan builds up with slow lowering, asks you to try a full one when you're ready, then moves on to small sets.
 - **Rest:** 30 seconds after every set to start with. Tap the countdown to change it, for every exercise or just that one. Your plan follows.
 - **Fewer workouts:** Plan > **Choose**, then untick what you don't want. Three that cover everything are plenty, however often you train.
 - **Change the order:** drag workouts in Plan. They take turns in that order from then on.

@@ -302,6 +302,8 @@ Training days vary each week, so workouts no longer have one.
 - Changing the style leaves the reps of a goal lift alone.
 - Bodyweight and band exercises ask for reps only. Weight can be added for a belt or vest, and taken off again.
 - Plank and side plank ask for seconds: 30 to 60, going up 5 at a time. Ones logged as reps before stay as they were, and don't count towards the longest hold.
+- Planks have a countdown: 5 seconds to get into position, then the hold. At zero it beeps, logs the set and starts the rest. Stopping early logs the seconds held.
+- A pull-up or chin-up goal can start from 0. The plan swaps in slow lowering (3 sets of 3 to 5, twice a week) with another pull beside it. After 3 sets of 5 the workout asks you to try a full one, and after the first, Home offers to swap in small sets. Rough guide: 8 weeks to the first, then about one more a month.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

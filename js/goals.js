@@ -31,6 +31,36 @@ export function lightWeeks(goals) {
 export const isLightWeek = (goals, wk) => lightWeeks(goals).includes(wk);
 export const isTestWeek = (g, wk) => !g.done && g.plan && weekStart(g.by) === wk;
 
+// ---------- From none ----------
+
+/** Lifts most people can't do one of at first, and what builds up to it. */
+const BUILD_UP = { pullup: 'pullup_neg', chinup: 'pullup_neg' };
+export const canStartAtZero = (exId) => !!BUILD_UP[exId];
+/** Rough guides: weeks to a first rep, and reps gained a week while there are only a few. */
+export const FIRST_WEEKS = 8;
+const FEW = 0.2;
+/** What to do beside the build-up, best first. */
+const HELPS = ['lat_pulldown', 'cable_row', 'machine_row', 'cs_row_db', 'row_db', 'band_row'];
+/** Doing few reps: small sets, more of them. */
+const SMALL = { repMin: 1, repMax: 5 };
+
+/** Still working up to the first rep. */
+export const fromNone = (g, workouts) => g.kind === 'reps' && g.start === 0 && canStartAtZero(g.exId) && !lifted(g, workouts);
+/** The exercise that's trained for a goal at the moment. */
+export const trainedBy = (g, workouts) => (fromNone(g, workouts) ? BUILD_UP[g.exId] : g.exId);
+
+/** Lowering well enough (three sets of five) that a full one is worth trying: the goal it's for, or null. */
+export function tryGoal(goals, exId, workouts) {
+  const g = activeGoals(goals).find((x) => BUILD_UP[x.exId] === exId && fromNone(x, workouts));
+  if (!g) return null;
+  const last = workouts.filter((w) => w.date >= g.from).sort((a, b) => (a.date < b.date ? 1 : -1)).flatMap((w) => (w.exercises || []).filter((e) => e.exId === exId && !e.eased))[0];
+  return last && last.sets.filter((s) => isWorking(s) && s.reps >= 5).length >= 3 ? g : null;
+}
+
+/** The first full rep is done, but the plan still has the build-up in it. */
+export const moveOn = (g, routine, workouts) => !!g.plan && g.start === 0 && canStartAtZero(g.exId) && !fromNone(g, workouts) && !!routine?.active
+  && routine.sessions.some((d) => d.exercises.some((e) => e.exId === BUILD_UP[g.exId]));
+
 /** Week by week: [{wk, value, kind: 'build'|'light'|'away'|'test'}]. Only harder weeks move the number. */
 export function milestones(g, goals = [g], away = []) {
   const light = new Set(lightWeeks(goals));
@@ -38,10 +68,12 @@ export function milestones(g, goals = [g], away = []) {
   const kind = (w, k) => (k === ws.length - 1 ? 'test' : isAwayWeek(away, w) ? 'away' : light.has(w) ? 'light' : 'build');
   const kinds = ws.map(kind);
   const steps = Math.max(1, kinds.filter((x) => x === 'build' || x === 'test').length);
+  // From none, nothing counts until the first rep: that takes the longest.
+  const first = g.start === 0 ? Math.max(1, Math.round((steps * FIRST_WEEKS) / (FIRST_WEEKS + (g.target - 1) / FEW))) : 0;
   let n = 0;
   return ws.map((wk, i) => {
     if (kinds[i] === 'build' || kinds[i] === 'test') n++;
-    const v = g.start + ((g.target - g.start) * n) / steps;
+    const v = !first ? g.start + ((g.target - g.start) * n) / steps : n < first ? 0 : first === steps ? g.target : 1 + ((g.target - 1) * (n - first)) / (steps - first);
     return { wk, kind: kinds[i], value: g.kind === 'reps' ? Math.round(v) : Math.round(v * 10) / 10 };
   });
 }
@@ -62,7 +94,8 @@ function lifted(g, workouts) {
 export function status(g, { workouts, today, goals = [g], away = [] }) {
   const wk = weekStart(today);
   const ms = milestones(g, goals, away);
-  const all = goalSeries(g, workouts);
+  // Starting from none, anything logged before says nothing.
+  const all = goalSeries(g, workouts).filter((p) => g.start > 0 || p.x >= g.from);
   const recent = all.filter((p) => p.x > addDays(today, -28) && p.x <= today);
   const now = recent.length ? Math.max(...recent.map((p) => p.y)) : all.length ? all[all.length - 1].y : g.start;
   const gone = ms.filter((m) => m.wk < wk);
@@ -74,10 +107,11 @@ export function status(g, { workouts, today, goals = [g], away = [] }) {
   const perWeek = pace(all.filter((p) => p.x >= addDays(today, -56) && p.x <= today));
   const need = g.target - now;
   const eta = perWeek > 0 && need > 0 ? addDays(today, Math.ceil(need / perWeek) * 7) : null;
+  const none = fromNone(g, workouts);
   const since = all.filter((p) => p.x >= g.from).length;
   const slack = Math.max(g.kind === 'reps' ? 1 : g.target * 0.015, (g.target - g.start) * 0.1);
   const state = best >= g.target ? 'reached' : today > g.by ? 'late' : now >= g.target ? 'ready'
-    : daysBetween(g.from, today) < 21 || since < 3 ? 'new' : now >= expected - slack ? 'on_track' : 'behind';
+    : daysBetween(g.from, today) < 21 || (since < 3 && !none) ? 'new' : now >= expected - (none ? 0 : slack) ? 'on_track' : 'behind';
   return { state, now, expected, next, weeksLeft, pct, perWeek, eta, best };
 }
 
@@ -92,17 +126,24 @@ export function pace(series) {
 }
 
 /** How realistic a goal is: {ok, level: 'fine'|'ambitious'|'fast', perWeek, pctWeek, suggest?} or {ok: false, reason}. */
-export function check({ kind, start, target, from, by, own = 0 }) {
-  if (!start || start <= 0) return { ok: false, reason: kind === 'reps' ? 'Enter the most you can do now.' : 'Enter your best now.' };
+export function check({ kind, start, target, from, by, own = 0, exId = null }) {
+  const none = start === 0 && kind === 'reps' && canStartAtZero(exId);
+  if (start === 0 && kind === 'reps' && !none) return { ok: false, reason: 'Start with an easier version, and set a goal once you can do one.' };
+  if (!none && (!start || start <= 0)) return { ok: false, reason: kind === 'reps' ? 'Enter the most you can do now.' : 'Enter your best now.' };
   if (!target || target <= start) return { ok: false, reason: 'Pick a number above your best now.' };
   if (!by) return { ok: false, reason: 'Pick a date.' };
   const weeks = Math.round(daysBetween(weekStart(from), weekStart(by)) / 7);
   if (weeks < MIN_WEEKS) return { ok: false, reason: `Give it at least ${MIN_WEEKS} weeks.` };
   if (weeks > 104) return { ok: false, reason: 'Pick a date within two years.' };
   const perWeek = (target - start) / weeks;
+  if (none) {
+    const need = FIRST_WEEKS + (target - 1) / FEW;
+    const level = weeks >= need ? 'fine' : weeks >= need / 2 ? 'ambitious' : 'fast';
+    return { ok: true, level, perWeek, pctWeek: null, weeks, none, ...(level === 'fast' && need <= 104 ? { suggest: addDays(weekStart(from), 7 * Math.ceil(need / 1.5) + 6) } : {}) };
+  }
   const pctWeek = (perWeek / start) * 100;
   // Your own recent pace counts for more than a rule of thumb.
-  const fine = Math.max(kind === 'reps' ? 2 : 0.6, (own / start) * 110);
+  const fine = Math.max(kind === 'reps' ? Math.max(2, (FEW / start) * 100) : 0.6, (own / start) * 110);
   const level = pctWeek <= fine ? 'fine' : pctWeek <= fine * 2 ? 'ambitious' : 'fast';
   const out = { ok: true, level, perWeek, pctWeek, weeks };
   const need = Math.ceil((((target - start) / start) * 100) / (fine * 1.5));
@@ -144,7 +185,7 @@ export function recommend({ kind, now, own = 0 }, { today, units = 'kg' }) {
   const reps = kind === 'reps';
   if (!now || (reps && now >= 20)) return null; // past 20 reps it's time for something harder, not a bigger number
   // Percent a week. Yours if it's quicker than the usual, but nobody keeps up a fast start.
-  const rate = reps ? 2 : Math.min(1, Math.max(0.5, (own / now) * 90));
+  const rate = reps ? Math.max(2, (FEW / now) * 100) : Math.min(1, Math.max(0.5, (own / now) * 90));
   const v = reps ? now : fromKg(now, units);
   const [low, high] = [reps ? v + 1 : v * 1.03, v * (1 + (rate * 16) / 100)];
   // The roundest number in reach, as near as it can be to twelve weeks' work.
@@ -174,7 +215,7 @@ export function suggestGoals({ workouts, goals = [], library, routine = null, re
   const quiet = (id) => { const d = dismissed[`goal:${id}`]; return d && daysBetween(d, today) < QUIET_DAYS; };
   const out = ids.flatMap((exId) => {
     const ex = find(exId);
-    if (!ex || ex.type !== 'compound' || quiet(exId) || active.some((g) => g.exId === exId) || resting.some((r) => r.exId === exId && !r.back)) return [];
+    if (!ex || ex.type !== 'compound' || ex.buildUp || quiet(exId) || active.some((g) => g.exId === exId) || resting.some((r) => r.exId === exId && !r.back)) return [];
     const at = standing(exId, workouts, today);
     const load = loadKind(ex);
     // Added weight on a pull-up says little without knowing what you weigh.
@@ -194,11 +235,25 @@ export function asSet(value, ex, units, reps = 5) {
   return { kg: roundDownToIncrement(value / (1 + reps / 30), loadKind(ex), units), reps };
 }
 
-/** Changes that make the weekly plan work towards a goal: the lift first, twice a week, in heavier sets. For applyEdits(). */
-export function goalEdits(routine, g, { library, profiles, settings = {} }) {
-  const ex = library.find((e) => e.id === g.exId);
-  if (!ex || !routine?.sessions.length) return [];
-  const has = routine.sessions.filter((d) => d.exercises.some((e) => e.exId === g.exId));
+/**
+ * Changes that make the weekly plan work towards a goal: the lift first, twice a week, in heavier sets. For applyEdits().
+ * From none it's the build-up that goes in, with another pull beside it, and the lift takes its place once the first rep is done.
+ */
+export function goalEdits(plan, g, { library, profiles, settings = {}, st = null, workouts = st?.workouts || [] }) {
+  const id = trainedBy(g, workouts);
+  const ex = library.find((e) => e.id === id);
+  if (!ex || !plan?.sessions.length) return [];
+  const range = (e) => { const { repMin, repMax } = repRest('general', e.type, e.id, settings); return { repMin, repMax }; };
+  const from = BUILD_UP[g.exId] === id ? g.exId : BUILD_UP[g.exId];
+  const edits = [];
+  // The build-up and the lift itself take each other's place. The rest is worked out as if that's done.
+  const routine = { ...plan, sessions: plan.sessions.map((d) => {
+    if (!from || !d.exercises.some((e) => e.exId === from)) return d;
+    const both = d.exercises.some((e) => e.exId === id);
+    edits.push(both ? { type: 'drop', dayId: d.id, exId: from } : { type: 'swap', dayId: d.id, exId: from, to: id });
+    return { ...d, exercises: both ? d.exercises.filter((e) => e.exId !== from) : d.exercises.map((e) => (e.exId === from ? { ...e, exId: id, muscle: ex.primary, ...range(ex) } : e)) };
+  }) };
+  const has = routine.sessions.filter((d) => d.exercises.some((e) => e.exId === id));
   const can = routine.sessions.filter((d) => !has.includes(d) && isAvailable(ex, profiles.find((p) => p.id === d.profileId)));
   const rr = repRest(g.kind === 'kg' ? 'strength' : 'general', ex.type, ex.id, settings);
   const heavy = g.kind === 'kg' && ex.type === 'compound';
@@ -215,17 +270,23 @@ export function goalEdits(routine, g, { library, profiles, settings = {} }) {
     if (on.length && Math.min(...on.map((o) => gap(o, d))) < least) continue;
     on.push(d); add.push(d);
   }
-  const edits = [];
+  const few = id === g.exId && canStartAtZero(id) && g.kind === 'reps' && Math.max(g.start, lifted(g, workouts)) < SMALL.repMax;
   for (const d of on) {
-    const was = d.exercises.find((e) => e.exId === g.exId);
-    const reps = heavy ? { repMin: rr.repMin, repMax: rr.repMax } : was ? { repMin: was.repMin, repMax: was.repMax } : { repMin: rr.repMin, repMax: rr.repMax };
+    const was = d.exercises.find((e) => e.exId === id);
+    const reps = few ? SMALL : heavy ? { repMin: rr.repMin, repMax: rr.repMax } : was ? { repMin: was.repMin, repMax: was.repMax } : { repMin: rr.repMin, repMax: rr.repMax };
+    // Lowering is only a few reps, so something else has to do the rest of the work.
+    const other = id !== g.exId && !d.exercises.some((e) => e.exId !== id && e.muscle === ex.primary && e.type === 'compound')
+      ? HELPS.map((x) => library.find((e) => e.id === x)).find((e) => e && isAvailable(e, profiles.find((p) => p.id === d.profileId))) : null;
+    if (other) edits.push({ type: 'add', dayId: d.id, exId: other.id, item: { exId: other.id, muscle: other.primary, type: other.type, sets: 3, ...repRest('general', other.type, other.id, settings) } });
     if (add.includes(d)) {
-      edits.push({ type: 'add', dayId: d.id, exId: ex.id, item: { exId: ex.id, muscle: ex.primary, type: ex.type, sets: 3, restSec: rr.restSec, ...reps } });
+      edits.push({ type: 'add', dayId: d.id, exId: ex.id, item: { exId: ex.id, muscle: ex.primary, type: ex.type, sets: few ? 4 : 3, restSec: rr.restSec, ...reps } });
       edits.push({ type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: ex.id });
       continue;
     }
-    if (d.exercises[0].exId !== ex.id) edits.push({ type: 'first', dayId: d.id, exId: ex.id });
+    if (other || d.exercises[0].exId !== ex.id) edits.push({ type: 'first', dayId: d.id, exId: ex.id });
     if (was.repMin !== reps.repMin || was.repMax !== reps.repMax) edits.push({ type: 'reps', dayId: d.id, exId: ex.id, ...reps });
+    if (few && was.sets < 4) edits.push({ type: 'sets', dayId: d.id, exId: ex.id, by: 4 - was.sets });
+    if (other || (few && was.sets < 4)) edits.push({ type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: ex.id });
   }
   return edits;
 }
@@ -239,7 +300,7 @@ export function applyGoals(plan, goals, { library, done = [] }) {
     const ex = library.find((e) => e.id === g.exId);
     if ([...done, ...p.sessions].some((s) => s.exercises.some((e) => e.test?.goalId === g.id))) continue;
     const open = p.sessions.filter((s) => s.exercises.length);
-    const s = open.find((x) => x.exercises.some((e) => e.exId === g.exId)) || open.find((x) => x.exercises.some((e) => e.muscle === ex?.primary));
+    const s = open.find((x) => x.exercises.some((e) => e.exId === g.exId)) || open.find((x) => x.exercises.some((e) => e.exId === BUILD_UP[g.exId])) || open.find((x) => x.exercises.some((e) => e.muscle === ex?.primary));
     if (!ex || !s) continue;
     const reps = g.kind === 'reps';
     const item = { exId: ex.id, muscle: ex.primary, type: ex.type, sets: reps ? 2 : 3, repMin: reps ? g.target : 1, repMax: reps ? g.target : 1, restSec: TEST_REST, test: { goalId: g.id, target: g.target, kind: g.kind } };

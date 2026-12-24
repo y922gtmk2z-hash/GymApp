@@ -1,16 +1,16 @@
 // Learns from what really happens and suggests changes to the plan. Pure: only ever proposes.
 // Every suggestion shows its evidence, and nothing changes until it's accepted. At most one a week.
 // st.coach = { log: [{key, date, answer}], trials: [...] }
-import { MUSCLE_LABEL } from './data.js';
+import { MUSCLE_LABEL, isTimed } from './data.js';
 import { MUSCLE_PRIORITY, SET_TARGETS, cleanGroups, estimateSessionSec, isAvailable, suggestAlternatives } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
 import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
 import { isAwayWeek } from './away.js';
-import { activeGoals, goalEdits, pausedNow, status } from './goals.js';
+import { activeGoals, canStartAtZero, goalEdits, pausedNow, status, trainedBy } from './goals.js';
 import { addDays, clone, daysBetween, fmtDate, weekStart } from './util.js';
-import { fmtWeight } from './units.js';
+import { countText, fmtWeight } from './units.js';
 import { activeTrial, liftTrend } from './trends.js';
 
 /** After an answer, the same suggestion stays quiet for this long. */
@@ -104,7 +104,7 @@ export function describe(before, after, name) {
     else for (const [e, o] of less) out.push(`${day}: ${lower(name(e.exId))} goes from ${o.sets} to ${e.sets} sets`);
     for (const e of n.exercises) {
       const o = d.exercises.find((x) => x.exId === e.exId);
-      if (o && (o.repMin !== e.repMin || o.repMax !== e.repMax)) out.push(`${day}: ${lower(name(e.exId))} in heavier sets of ${e.repMin}–${e.repMax}`.replace('heavier ', e.repMax < o.repMax ? 'heavier ' : ''));
+      if (o && (o.repMin !== e.repMin || o.repMax !== e.repMax)) out.push(`${day}: ${lower(name(e.exId))} in heavier sets of ${e.repMin}–${e.repMax}`.replace('heavier ', e.repMax >= o.repMax ? '' : canStartAtZero(e.exId) ? 'small ' : 'heavier '));
     }
     const top = n.exercises[0]?.exId;
     if (top && d.exercises.some((x) => x.exId === top) && d.exercises[0].exId !== top && !gone.some((x) => x.exId === d.exercises[0].exId)) out.push(`${day}: ${lower(name(top))} goes first`);
@@ -197,17 +197,19 @@ function goalBehind(a) {
     if (a.quiet.has(`goal:${g.id}`)) continue;
     const s = status(g, { workouts: st.workouts, today, goals, away: st.away });
     if (s.state !== 'behind') continue;
-    const f = (v) => (g.kind === 'reps' ? `${Math.round(v)} reps` : fmtWeight(v, settings.units));
-    const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === g.exId));
-    const sets = days.reduce((n, d) => n + d.exercises.find((e) => e.exId === g.exId).sets, 0);
-    const setup = goalEdits(st.routine, g, a).filter((e) => e.type === 'add' || e.type === 'trim');
-    const more = setup.length ? setup : sets < 10 ? days.filter((d) => d.exercises.find((e) => e.exId === g.exId).sets < 5).flatMap((d) => [{ type: 'sets', dayId: d.id, exId: g.exId, by: 1 },
+    const f = (v) => (g.kind === 'reps' ? `${countText(Math.round(v), isTimed(g.exId))}` : fmtWeight(v, settings.units));
+    const id = trainedBy(g, st.workouts);
+    const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === id));
+    const sets = days.reduce((n, d) => n + d.exercises.find((e) => e.exId === id).sets, 0);
+    const all = goalEdits(st.routine, g, a);
+    const setup = all.some((e) => e.type === 'add' && e.exId === id) ? all.filter((e) => e.type === 'add' || e.type === 'trim') : [];
+    const more = setup.length ? setup : sets < 10 ? days.filter((d) => d.exercises.find((e) => e.exId === id).sets < 5).flatMap((d) => [{ type: 'sets', dayId: d.id, exId: id, by: 1 },
       // Same time as before: the set comes from muscles you're only maintaining.
-      { type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: g.exId }]) : [];
+      { type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: id }]) : [];
     const least = addDays(g.by, 28);
     const by = addDays(weekStart(s.eta && s.eta > least ? s.eta : least), 6);
     return { key: `goal:${g.id}`, kind: 'goal', title: `${name(g.exId)} is behind your goal`,
-      evidence: `You're at about ${f(s.now)}. On track for ${f(g.target)} by ${fmtDate(g.by)} would be ${f(s.expected)} by now.`,
+      evidence: s.now === 0 ? `No full one yet. On track for ${f(g.target)} by ${fmtDate(g.by)} would be ${f(s.expected)} by now.` : `You're at about ${f(s.now)}. On track for ${f(g.target)} by ${fmtDate(g.by)} would be ${f(s.expected)} by now.`,
       options: [...(more.length ? [{ label: setup.length ? 'Do it more often' : 'Add a set each time', edits: more }] : []),
         ...(by <= addDays(today, 730) ? [{ label: `Move the date to ${fmtDate(by)}`, goal: { id: g.id, by }, lines: [`Goal date moves from ${fmtDate(g.by)} to ${fmtDate(by, { year: true })}`] }] : [])] };
   }
@@ -252,7 +254,7 @@ function oneStuck(a) {
   if (!deep(weeks)) return null;
   const t = trends(a);
   const muscle = (id) => library.find((e) => e.id === id)?.primary;
-  const goals = new Set(activeGoals(st.liftGoals).map((g) => g.exId));
+  const goals = new Set(activeGoals(st.liftGoals).flatMap((g) => [g.exId, trainedBy(g, st.workouts)]));
   const inPlan = new Set(st.routine.sessions.flatMap((d) => d.exercises.map((e) => e.exId)));
   for (const x of Object.values(t).filter((y) => y.state !== 'up' && y.weeks >= 4 && !goals.has(y.exId)).sort((p, q) => q.weeks - p.weeks)) {
     if (a.quiet.has(`change:${x.exId}`)) continue;
@@ -296,7 +298,7 @@ function stalledMuscle(a) {
     const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === main.exId));
     const inPlan = new Set(st.routine.sessions.flatMap((d) => d.exercises.map((e) => e.exId)));
     const to = days.length && suggestAlternatives(main.exId, profiles.find((p) => p.id === days[0].profileId) || profiles[0], library, prefs).find((e) => !inPlan.has(e.id) && fits(e, days, profiles));
-    if (!to || a.quiet.has(`change:${main.exId}`) || activeGoals(st.liftGoals).some((g) => g.exId === main.exId)) continue;
+    if (!to || a.quiet.has(`change:${main.exId}`) || activeGoals(st.liftGoals).some((g) => g.exId === main.exId || trainedBy(g, st.workouts) === main.exId)) continue;
     return { key: `change:${main.exId}`, kind: 'swap', trial: 6, watch: [to.id], title: `Something new for ${label}?`, evidence: `${evidence} That's already plenty, so a different exercise is worth trying before more sets.`,
       options: [{ label: 'Change my plan', edits: days.map((d) => ({ type: 'swap', dayId: d.id, exId: main.exId, to: to.id })) }] };
   }

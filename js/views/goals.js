@@ -33,10 +33,13 @@ function stateBadge(st, g, s, today) {
 /** This week's number, and a set that would show it. */
 function thisWeek(st, g, s) {
   const u = st.settings.units;
+  if (s.next.kind !== 'test' && s.next.kind !== 'away' && G.fromNone(g, st.workouts)) {
+    return G.tryGoal([g], G.trainedBy(g, st.workouts), st.workouts) ? 'You\'re ready to try a full one. Your next workout with it will ask.' : 'Building up with slow lowering. After 3 sets of 5, you try a full one.';
+  }
   if (s.next.kind === 'test') return 'This is test week. Your first session with it is the day.';
   if (s.next.kind === 'light') return 'A lighter week. Recover, then push on.';
   if (s.next.kind === 'away') return 'You\'re away this week.';
-  if (g.kind === 'reps') return `This week: aim for ${countText(s.next.value, isTimed(g.exId))} in one set.`;
+  if (g.kind === 'reps') return `This week: aim for ${countText(Math.max(s.next.value, g.start === 0 ? Math.min(s.now, g.target) : 0), isTimed(g.exId))} in one set.`;
   const set = G.asSet(s.next.value, exById(st, g.exId), u);
   return `This week: aim for about ${fmtWeight(set.kg, u)} × ${set.reps}.`;
 }
@@ -52,7 +55,7 @@ export function goalProgressCard(st, g, today) {
     h('div.row.between.nowrap', h('h2', goalTitle(st, g)), stateBadge(st, g, s, today)),
     h('div.stack.tight', bar(s.pct, 100, { cls: '.good.thick', label: `Progress to ${goalTitle(st, g)}` }),
       h('div.row.between.small', h('span', h('b.num', fmtGoal(g, g.start, u)), h('span.muted', ` ${fmtDate(g.from)}`)), h('b.num', `${Math.round(s.pct)}%`), h('span', h('b.num', fmtGoal(g, g.target, u)), h('span.muted', ` ${fmtDate(g.by)}`)))),
-    h('p.small', `Now about ${fmtGoal(g, s.now, u)}${g.kind === 'reps' ? '' : ' for one rep'}. `, h('span.muted', live ? thisWeek(st, g, s) : s.state === 'reached' ? 'You did it.' : 'Pick a new date or finish it.')),
+    h('p.small', s.now === 0 ? '' : `Now about ${fmtGoal(g, s.now, u)}${g.kind === 'reps' ? '' : ' for one rep'}. `, h('span.muted', live ? thisWeek(st, g, s) : s.state === 'reached' ? 'You did it.' : 'Pick a new date or finish it.')),
     h('div.row.even', h('button.btn', { type: 'button', onclick: () => weeksSheet(g.id) }, 'Week by week'), h('button.btn', { type: 'button', onclick: () => goalSheet({ id: g.id }) }, 'Change')));
 }
 
@@ -111,21 +114,30 @@ export function weeksSheet(id) {
   const wk = weekStart(today);
   const series = G.goalSeries(g, st.workouts);
   const ex = exById(st, g.exId);
-  const row = (m) => {
+  const build = G.trainedBy({ ...g, from: today }, []);
+  const none = G.fromNone(g, st.workouts);
+  // Got the first one early: no more weeks that ask for none.
+  const row = (w0) => {
+    const m = g.start === 0 && !none && w0.wk >= wk ? { ...w0, value: Math.max(1, w0.value) } : w0;
     const best = Math.max(0, ...series.filter((p) => p.x >= m.wk && p.x <= addDays(m.wk, 6)).map((p) => p.y));
     const past = m.wk < wk;
     const set = g.kind === 'kg' ? G.asSet(m.value, ex, u) : null;
-    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`);
+    // Before the first full one, what counts is the build-up getting done.
+    const zero = g.start === 0 && m.value === 0;
+    const n = zero ? st.workouts.filter((w) => w.date >= m.wk && w.date <= addDays(m.wk, 6) && w.exercises.some((e) => e.exId === build)).length : 0;
+    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (zero ? 'Slow lowering' : g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`);
     return h('div.week-line', { 'aria-current': m.wk === wk ? 'true' : undefined },
       h('span.grow', h('span.block', { class: m.wk === wk ? 'accent-text' : '' }, m.wk === wk ? 'This week' : fmtDate(m.wk)), h('span.small.muted.block', what)),
-      best && (past || m.wk === wk) ? h('span.small.num', { class: best >= m.value * 0.985 ? 'good' : 'muted' }, `did ${fmtGoal(g, best, u)}`) : past ? h('span.small.muted', 'not done') : h('span.small.muted.num', fmtGoal(g, m.value, u)));
+      zero && !best ? h('span.small', { class: n ? 'good' : 'muted' }, n ? `done ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}` : past ? 'not done' : '')
+        : best && (past || m.wk === wk) ? h('span.small.num', { class: best >= m.value * 0.985 ? 'good' : 'muted' }, `did ${fmtGoal(g, best, u)}`) : past ? h('span.small.muted', 'not done') : h('span.small.muted.num', fmtGoal(g, m.value, u)));
   };
   const all = G.milestones(g, a.goals, st.away);
   const past = all.filter((m) => m.wk < wk).reverse();
   sheet(goalTitle(st, g), (close) => h('div.stack',
     h('div.row.between', h('span.small.muted', `${fmtGoal(g, g.start, u)} to ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by, { year: true })}`), stateBadge(st, g, s, today)),
     h('p', thisWeek(st, g, s)),
-    s.state === 'behind' ? h('p.small.muted', `On track would be about ${fmtGoal(g, s.expected, u)} by now. You're at ${fmtGoal(g, s.now, u)}.${s.eta ? ` At your current pace you'd get there around ${fmtDate(s.eta, { year: true })}.` : ''}`) : null,
+    s.state === 'behind' && s.now === 0 ? h('p.small.muted', 'The first one takes longer for some people than others. Keep lowering slowly, or give it a later date.')
+      : s.state === 'behind' ? h('p.small.muted', `On track would be about ${fmtGoal(g, s.expected, u)} by now. You're at ${fmtGoal(g, s.now, u)}.${s.eta ? ` At your current pace you'd get there around ${fmtDate(s.eta, { year: true })}.` : ''}`) : null,
     h('div.weeks', all.filter((m) => m.wk >= wk).map(row)),
     past.length ? h('h3', 'So far') : null,
     past.length ? h('div.weeks', past.map(row)) : null,
@@ -162,6 +174,7 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
   };
   if (!old) pickLift(); else known = old.start;
   let typed = { kg: null, reps: 5 };
+  const lift = () => exName(st, g.exId).toLowerCase();
   const own = () => G.standing(g.exId, st.workouts, today).own;
 
   const body = h('div.stack');
@@ -170,11 +183,11 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
   const save = h('button.btn.primary.block.big', { type: 'button' }, old ? 'Save' : 'Start this goal');
   const others = () => G.activeGoals(st.liftGoals).filter((x) => x.id !== g.id);
   const edits = () => (g.plan && st.routine?.active ? G.goalEdits(st.routine, g, coachArgs(st, today)) : []);
-  const checked = () => G.check({ kind: g.kind, start: g.start, target: g.target, from: g.from, by: g.by, own: old ? 0 : own() });
+  const checked = () => G.check({ kind: g.kind, start: g.start, target: g.target, from: g.from, by: g.by, own: old ? 0 : own(), exId: g.exId });
 
   const refresh = () => {
     const c = checked();
-    const per = c.ok ? (g.kind === 'reps' ? `About ${round(c.perWeek * 4, 1)} ${isTimed(g.exId) ? 'seconds' : 'reps'} a month.` : `About ${round(fromKg(c.perWeek, u), 1)} ${u} a week.`) : '';
+    const per = !c.ok ? '' : c.none ? (g.target > 1 ? `Allow about ${G.FIRST_WEEKS} weeks for the first one, then about one more a month.` : `Allow about ${G.FIRST_WEEKS} weeks. It varies a lot.`) : (g.kind === 'reps' ? `About ${round(c.perWeek * 4, 1)} ${isTimed(g.exId) ? 'seconds' : 'reps'} a month.` : `About ${round(fromKg(c.perWeek, u), 1)} ${u} a week.`);
     verdict.replaceChildren(...(!c.ok ? [h('p.small.muted', c.reason)] : [
       h('p.small', { class: c.level === 'fine' ? 'good' : 'warn' }, `${per} ${{ fine: 'A realistic pace.', ambitious: 'Ambitious, but worth trying.', fast: 'Faster than most people manage.' }[c.level]}`),
       c.level === 'fast' && !c.suggest ? h('p.small.muted', 'Try a smaller number first.') : null,
@@ -184,24 +197,35 @@ export function goalSheet({ id = null, exId = null, target = null } = {}) {
     const all = [...others(), g].sort((a, b) => (st.liftGoals.findIndex((x) => x.id === a.id) + 1 || 99) - (st.liftGoals.findIndex((x) => x.id === b.id) + 1 || 99));
     const light = G.lightWeeks(all).filter((w) => w > weekStart(today));
     const lines = describe(st.routine, applyEdits(st.routine, edits(), coachArgs(st, today)), (x) => exName(st, x));
-    changes.replaceChildren(h('ul.changes', lines.map((l) => h('li', l)),
+    changes.replaceChildren(...(c.none ? [h('h3', 'How you\'ll get there'), h('ol.steps-list', [
+      `Twice a week, get to the top with a box and lower yourself slowly. 3 sets of 3 to 5.`,
+      `Once you manage 3 sets of 5, your workout asks you to try a full ${lift()}.`,
+      `After your first, Home offers to swap in small sets of ${lift()}s${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
+      h('h3', 'What changes in your plan')] : []), h('ul.changes', lines.map((l) => h('li', l)),
       light.length ? h('li', `Lighter week${light.length > 1 ? 's' : ''}: ${light.slice(0, 4).map((w) => fmtDate(w)).join(', ')}${light.length > 4 ? ' and on' : ''}`) : null,
       h('li', `Test day in the week of ${fmtDate(weekStart(g.by))}`)));
   };
 
   const draw = () => {
+    const none = G.canStartAtZero(g.exId);
     const date = h('input', { type: 'date', value: g.by, min: addDays(today, 28), onchange: (e) => { g.by = e.target.value || g.by; draw(); } });
     const count = isTimed(g.exId) ? 'Seconds' : 'Reps';
     const unit = g.kind === 'reps' ? `${count.toLowerCase()} in one set` : `${u}, for one rep`;
+    const goalIn = numInput({ value: g.target ? round(g.kind === 'reps' ? g.target : fromKg(g.target, u), 1) : '', decimal: g.kind !== 'reps', label: 'Goal', onInput: (v) => { const n = parseNum(v); g.target = n && (g.kind === 'reps' ? n : toKg(n, u)); refresh(); } });
     body.replaceChildren(...[
       old ? null : field('Lift', h('select', { onchange: (e) => { g.exId = e.target.value; g.target = null; pickLift(); draw(); } },
         groups.map(([label, xs]) => h('optgroup', { label }, xs.map((x) => h('option', { value: x, selected: x === g.exId }, exName(st, x))))))),
-      known ? h('p.small.muted', old ? `You started at ${fmtGoal(g, g.start, u)}.` : `Your best now is about ${fmtGoal(g, known, u)}${g.kind === 'reps' ? '' : ' for one rep, going by your recent sets'}.`)
+      known !== null ? h('p.small.muted', old ? `You started at ${fmtGoal(g, g.start, u)}.` : `Your best now is about ${fmtGoal(g, known, u)}${g.kind === 'reps' ? '' : ' for one rep, going by your recent sets'}.`)
         : h('div.stack.tight', h('p.small.muted', 'Nothing logged for this lately. What can you do now?'), g.kind === 'reps'
-          ? field(`${count} in one set`, numInput({ value: g.start ?? '', decimal: false, label: `${count} now`, onInput: (v) => { g.start = parseNum(v) || null; refresh(); } })) : h('div.grid2',
+          ? field(`${count} in one set`, numInput({ value: g.start ?? '', decimal: false, label: `${count} now`, onInput: (v) => {
+            g.start = parseNum(v);
+            // Can't do one yet: the first one is the goal, unless they've picked another.
+            if (g.start === 0 && none && !g.target) { g.target = 1; goalIn.value = '1'; }
+            refresh();
+          } }), none ? 'Can\'t do one yet? Put 0, and your plan builds up to it.' : null) : h('div.grid2',
           field(`Weight (${u})`, numInput({ value: typed.kg === null ? '' : round(fromKg(typed.kg, u), 1), label: 'Weight now', onInput: (v) => { typed.kg = toKg(parseNum(v), u); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })),
           field('Reps', numInput({ value: typed.reps, decimal: false, label: 'Reps now', onInput: (v) => { typed.reps = parseNum(v); g.start = epley(typed.kg, typed.reps) || null; refresh(); } })))),
-      field(`Goal (${unit})`, numInput({ value: g.target ? round(g.kind === 'reps' ? g.target : fromKg(g.target, u), 1) : '', decimal: g.kind !== 'reps', label: 'Goal', onInput: (v) => { const n = parseNum(v); g.target = n && (g.kind === 'reps' ? n : toKg(n, u)); refresh(); } })),
+      field(`Goal (${unit})`, goalIn),
       field('By', date),
       h('div.row', [8, 12, 16, 24].map((n) => { const by = addDays(weekStart(today), 7 * n + 6); return h('button.chip', { type: 'button', 'aria-pressed': String(g.by === by), onclick: () => { g.by = by; draw(); } }, `${n} weeks`); })),
       verdict,
@@ -238,7 +262,13 @@ export function goalBanner(ctx, { today, wk }) {
     const btn = (label, onclick, main) => h('button.btn.small' + (main ? '.primary' : ''), { type: 'button', onclick }, label);
     if (s.state === 'reached') return box('good', `You did it: ${goalTitle(st, g)}`, `Up from ${fmtGoal(g, g.start, st.settings.units)} on ${fmtDate(g.from)}.`,
       btn('Set the next one', () => { endGoal(g.id); goalSheet({ exId: g.exId }); }, true), btn('Done', () => endGoal(g.id)));
-    if (s.state === 'late') return box('info', `${goalTitle(st, g)}: the date has passed`, `You got to about ${fmtGoal(g, s.now, st.settings.units)}, from ${fmtGoal(g, g.start, st.settings.units)}. Keep going?`,
+    if (G.moveOn(g, st.routine, st.workouts) && st.dismissed[`move:${g.id}`] !== wk) {
+      const name = exName(st, g.exId).toLowerCase();
+      return box('good', `You've done your first ${name}`, `Swap the slow lowering for small sets of ${name}s? 4 sets of 1 to 5.`,
+        btn('Update my plan', () => { const undo = changePlan(G.goalEdits(st.routine, g, coachArgs(st, today))); toast(`Your plan has ${name}s now`, { action: 'Undo', ms: 7000, onAction: undo }); }, true),
+        btn('Not yet', () => store.commit((x) => { x.dismissed[`move:${g.id}`] = wk; })));
+    }
+    if (s.state === 'late') return box('info', `${goalTitle(st, g)}: the date has passed`, s.now === 0 ? 'No full one yet, and that\'s common: the first takes the longest. Keep going?' : `You got to about ${fmtGoal(g, s.now, st.settings.units)}, from ${fmtGoal(g, g.start, st.settings.units)}. Keep going?`,
       btn('Pick a new date', () => goalSheet({ id: g.id }), true), btn('Finish here', () => endGoal(g.id)));
     if (s.state === 'ready' && g.plan && !G.isTestWeek(g, wk) && st.dismissed[`ready:${g.id}`] !== wk) return box('good', `Ready to try ${goalTitle(st, g)}?`, `Your recent sets point to about ${fmtGoal(g, s.now, st.settings.units)}. Your next session with it can be the test.`,
       btn('Test it next', () => { const undo = saveGoals((gs) => gs.map((x) => (x.id === g.id ? { ...x, by: testWeekEnd(st, g, wk) } : x))); toast('Test day added to your plan', { action: 'Undo', ms: 7000, onAction: undo }); }, true),

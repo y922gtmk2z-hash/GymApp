@@ -27,6 +27,16 @@ export function retime(timer, sec, now = Date.now()) {
   return { ...timer, endAt, durationSec: sec, alerted: endAt > now ? false : timer.alerted };
 }
 
+// A hold (planks): {i, j, exId, sec, startAt}. A few seconds to get into position, then it counts down. From timestamps too.
+export const READY_SEC = 5;
+export const startHold = (i, j, exId, sec, now = Date.now()) => ({ i, j, exId, sec, startAt: now + READY_SEC * 1000 });
+/** {phase: 'ready'|'hold'|'done', left, held}: left counts down in whole seconds, held is what's been done so far. */
+export function holdState(hold, now = Date.now()) {
+  const t = (now - hold.startAt) / 1000;
+  if (t < 0) return { phase: 'ready', left: Math.ceil(-t), held: 0 };
+  return t < hold.sec ? { phase: 'hold', left: Math.ceil(hold.sec - t), held: Math.floor(t) } : { phase: 'done', left: 0, held: hold.sec };
+}
+
 export function display(sec) {
   const s = Math.max(0, Math.ceil(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -51,17 +61,18 @@ export function unlockAudio() {
   } catch { /* ignore */ }
 }
 
-export function beep() {
+/** Three beeps, or one short one to say go. */
+export function beep(short = false) {
   try {
     if (!audioCtx) return;
     if (audioCtx.state === 'suspended') audioCtx.resume();
     const t0 = audioCtx.currentTime + 0.02;
-    for (let i = 0; i < 3; i++) {
+    for (let i = short ? 2 : 0; i < 3; i++) {
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = 'sine';
       osc.frequency.value = i === 2 ? 1320 : 880;
-      const t = t0 + i * 0.28;
+      const t = t0 + (short ? 0 : i * 0.28);
       gain.gain.setValueAtTime(0.0001, t);
       gain.gain.exponentialRampToValueAtTime(0.6, t + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);

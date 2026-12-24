@@ -81,6 +81,11 @@ add('pullup', ['Hang', 'Pull'], [{ ...hung(45.5), elbow: [75, 9.5], hand: [77, -
   'Pull your shoulders down, then drive your elbows towards your ribs.',
   'Keep going until your chin is over the bar.',
   'Lower all the way until your arms are straight.'], 'Swinging or kicking. Use a band or a box for help if you need it.', 'Seen from behind.');
+add('pullup_neg', ['Top', 'Lower slowly'], [{ ...hung(31), elbow: [81, 10], hand: [77, -2] }, { ...hung(45.5), elbow: [75, 9.5], hand: [77, -2] }], [['line', [26, -2], [94, -2], 'eq-bar', 'one']], [
+  'Stand on a box or bench so your chin starts over the bar. Palms away for pull-ups, towards you for chin-ups.',
+  'Hold the bar and step off, keeping your chin up.',
+  'Lower yourself as slowly as you can, about 5 seconds, until your arms are straight.',
+  'Step back up on the box for the next one. Don\'t pull yourself up.'], 'Dropping the last part. Stay in control all the way down.', 'Seen from behind.');
 add('row_bb', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [59, 52.5] }], [['plate', 'hand']], [
   'Stand with feet hip width. Push your hips back until your chest faces the floor at about 45°.',
   'Let the bar hang from straight arms, back flat.',

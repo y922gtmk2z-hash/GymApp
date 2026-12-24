@@ -9,7 +9,7 @@ import { lastDone, openSessions, restDay, upNext } from '../rotation.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
-import { attempts, activeGoals } from '../goals.js';
+import { attempts, activeGoals, trainedBy, tryGoal } from '../goals.js';
 import * as D from '../day.js';
 import { goalTitle } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
@@ -28,6 +28,8 @@ let audioUnlocked = false;
 let scrollToNext = false;
 let focusEx = null; // exercise the user chose to work on; null = in order
 let lastLogged = null; // [i, j] of the set just ticked, for Undo
+let holdPhase = null; // to hear when a hold starts
+let heldFor = null; // what the last hold was meant to be, so undoing one stopped early puts it back
 let lastDoneAt = 0;
 const intervalPhase = {};
 
@@ -92,7 +94,7 @@ const weighted = (st, w, e, ex) => usesWeight(ex, profileForSwap(st, w).equipmen
 
 /** Under a bodyweight exercise: add a weight, or take it off again. */
 function addedLine(st, w, e, i, ex) {
-  if (!ex || e.test?.kind === 'reps' || usesWeight(ex, profileForSwap(st, w).equipment)) return null;
+  if (!ex || ex.buildUp || e.test?.kind === 'reps' || usesWeight(ex, profileForSwap(st, w).equipment)) return null;
   const on = weighted(st, w, e, ex);
   return h('button.link-btn.added', { type: 'button', onclick: () => {
     if (on) addedWeight.delete(e.exId); else addedWeight.add(e.exId);
@@ -381,13 +383,13 @@ function whySheet(i) {
   const ex = exById(st, e.exId);
   const u = units();
   const hist = E.historyAt(E.exerciseHistory(e.exId, st.workouts), w.profileId, loadKind(ex)).slice(0, 3);
-  const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId);
+  const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId || trainedBy(g, st.workouts) === e.exId);
   const planned = st.routine?.sessions.some((d) => d.exercises.some((x) => x.exId === e.exId));
   const priority = st.builder.focus[ex.primary] === 'priority';
   const reasons = [
     e.was ? `It's standing in for ${exName(st, e.was).toLowerCase()} while you rest that one.` : planned ? 'It\'s in your weekly plan.' : null,
     `It works your ${MUSCLE_LABEL[ex.primary].toLowerCase()}${priority ? ', one of your priorities' : ''}${ex.secondary?.length ? `, with help from ${ex.secondary.map((m) => MUSCLE_LABEL[m].toLowerCase()).join(' and ')}` : ''}.`,
-    goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
+    goal && goal.exId !== e.exId ? `It builds the strength for your first full one. Your goal: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
   ].filter(Boolean);
   sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : e.timed ? 'this long' : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
     h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex))),
@@ -425,6 +427,8 @@ function dockBody(st, w, next) {
   const ex = exById(st, e.exId);
   const label = setLabel(e, j);
   const u = units();
+  const holding = holdNow(w);
+  if (holding) return holdBody(st, w, holding);
   const step = increment(ex ? loadKind(ex) : 'bodyweight', u) || (u === 'lb' ? 5 : 1);
   const reps = s.reps ?? targetReps(e, j);
   const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
@@ -442,12 +446,67 @@ function dockBody(st, w, next) {
       stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: e.timed ? 'sec' : 'reps', value: reps, key: `${i}:${j}:reps`,
         onInput: (v) => setReps(i, j, parseNum(v)),
         onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d * (e.timed ? 5 : 1))) })),
-    h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), doneText));
+    e.timed ? h('button.done-btn.start', { type: 'button', 'aria-label': `Start the timer for ${label.toLowerCase()}`, onclick: () => startHold(i, j) }, icon('play'), doneText)
+      : h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), doneText));
 }
 
 const targetReps = (e, j) => e.suggestion?.reps?.[j - e.sets.findIndex((s) => !s.warmup)] ?? e.repMin;
-/** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. */
-const doneLabel = (e, j, reps) => `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
+/** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. A hold is started, and logs itself. */
+const doneLabel = (e, j, reps) => e.timed ? `Start · ${countText(reps ?? '–', true)}` : `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
+
+// ---------- Holding (planks) ----------
+
+/** The hold being timed, as long as its set is still there to do. */
+function holdNow(w) {
+  const e = w?.hold && w.exercises[w.hold.i];
+  return e?.exId === w?.hold?.exId && e?.sets[w.hold.j] && !e.sets[w.hold.j].done ? w.hold : null;
+}
+
+function startHold(i, j) {
+  const e = aw().exercises[i];
+  const sec = e.sets[j].reps ?? targetReps(e, j);
+  if (!(sec > 0)) { toast('Enter the seconds first'); return; }
+  unlockOnce();
+  lastLogged = null;
+  commitAW((a, st) => { a.hold = T.startHold(i, j, e.exId, sec); st.timer = null; }, { rerender: true });
+}
+
+/** Log what was held, then rest as after any set. Stopped before it began, nothing's logged. */
+function endHold(sec) {
+  const hold = holdNow(aw());
+  commitAW((a) => { delete a.hold; if (hold && sec > 0) a.exercises[hold.i].sets[hold.j].reps = sec; });
+  holdPhase = null;
+  if (!hold || !(sec > 0)) { render(); return; }
+  toggleDone(hold.i, hold.j);
+  heldFor = hold.sec;
+}
+
+function holdBody(st, w, hold) {
+  const e = w.exercises[hold.i];
+  const s = T.holdState(hold);
+  return h('div.dock-main.holding', { 'data-phase': s.phase },
+    h('div.rest-bar', h('i', { 'data-holdbar': '1' })),
+    h('div.dock-head', howBtn(st, e.exId), h('div.grow', h('div.ex-name.clip', exName(st, e.exId)), h('div.small.muted', setLabel(e, hold.j)))),
+    h('div.hold-count', { role: 'timer', 'aria-live': 'off' }, h('span', { 'data-hold-text': '1' }), h('b.num', { 'data-hold': '1' })),
+    h('button.done-btn.stop', { type: 'button', onclick: () => endHold(T.holdState(holdNow(aw()) || hold).held) }, h('span', { 'data-hold-stop': '1' })));
+}
+
+function tickHold(w) {
+  const hold = holdNow(w);
+  if (!hold || !dockEl) return;
+  const s = T.holdState(hold);
+  if (holdPhase === 'ready' && s.phase === 'hold') { T.beep(true); T.vibrate(); }
+  holdPhase = s.phase;
+  if (s.phase === 'done') { T.beep(); T.vibrate(); endHold(hold.sec); return; }
+  const set = (sel, text) => { const el = dockEl.querySelector(sel); if (el && el.textContent !== text) el.textContent = text; };
+  set('[data-hold]', String(s.left));
+  set('[data-hold-text]', s.phase === 'ready' ? 'Get into position' : 'Hold');
+  set('[data-hold-stop]', s.held ? `Stop at ${countText(s.held, true)}` : 'Cancel');
+  const main = dockEl.querySelector('.holding');
+  if (main) main.dataset.phase = s.phase;
+  const b = dockEl.querySelector('[data-holdbar]');
+  if (b) b.style.width = `${s.phase === 'ready' ? 100 : Math.max(0, ((hold.startAt + hold.sec * 1000 - Date.now()) / (hold.sec * 10)))}%`;
+}
 
 function stepField({ label, unit, value, key, decimal = false, onInput, onStep }) {
   const inp = numInput({ value, decimal, label, placeholder: '–', onInput: (v) => { onInput(v); syncInputs(); } });
@@ -508,9 +567,10 @@ function undoLast() {
   if (!lastLogged) return;
   const [i, j] = lastLogged;
   lastLogged = null;
-  commitAW((a, st) => { const s = a.exercises[i]?.sets[j]; if (s) s.done = false; st.timer = null; });
+  commitAW((a, st) => { const s = a.exercises[i]?.sets[j]; if (s) s.done = false; if (s && heldFor && a.exercises[i].timed) s.reps = heldFor; st.timer = null; });
   focusEx = i;
   lastDoneAt = 0;
+  heldFor = null;
   render();
 }
 
@@ -599,12 +659,13 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', e.test ? E.reasonText(sug) : ex?.cue || E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : ex?.cue ? `First time: ${rangeText(e)} reps. ${ex.cue}` : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? plateLine(st, ex, e) : null,
     addedLine(st, w, e, i, ex),
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
+    next?.[0] === i ? tryCard(st, w, e, i) : null,
     !w.editingId ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
     h('div.set-row.head', { class: [effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') }, h('span.center', 'Set'), kg ? h('span.center', u) : null, h('span.center', inSeconds(e) ? 'Sec' : 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
     rows,
@@ -639,6 +700,7 @@ const WARMUP_REST = 45;
 /** Tick or untick ONE set. Ticking starts the rest timer (after the pair, for supersets). */
 function toggleDone(i, j) {
   unlockOnce();
+  heldFor = null;
   let partnerHint = null;
   let ticked = false;
   commitAW((a, st) => {
@@ -804,6 +866,25 @@ function changeRest(i, sec, all, message = null) {
     });
     if (aw()) render();
   } });
+}
+
+/** Lowering well enough that a full pull-up is worth a try. Getting one is a single tap, and moves the goal. */
+function tryCard(st, w, e, i) {
+  const g = w.editingId ? null : tryGoal(st.liftGoals, e.exId, st.workouts);
+  if (!g || w.exercises.some((x) => x.exId === g.exId) || e.sets.some((s) => s.done)) return null;
+  const name = exName(st, g.exId).toLowerCase();
+  return h('div.banner.good', h('span.small', h('b', `Try a full ${name} first. `), 'You\'re lowering well enough to have a go. If it doesn\'t happen, carry on as usual.'),
+    h('div.row', h('button.btn.small', { type: 'button', onclick: () => {
+      commitAW((a, s) => {
+        const one = makeEntry(s, exById(s, g.exId), { sets: 1, repMin: 1, repMax: 5, restSec: e.restSec });
+        const at = e.group && a.exercises[i - 1]?.group === e.group ? i - 1 : i;
+        a.exercises.splice(at, 0, { ...one, suggestion: null, sets: [{ kg: null, reps: 1, done: true, warmup: false }] });
+        s.timer = T.startTimer(e.restSec, g.exId);
+      });
+      focusEx = null; lastLogged = null; scrollToNext = true;
+      render();
+      toast(`Your first full ${name}!`, { action: 'Undo', ms: 7000, onAction: () => { if (!aw()) return; commitAW((a, s) => { a.exercises = a.exercises.filter((x) => x.exId !== g.exId); s.timer = null; }); focusEx = null; render(); } });
+    } }, icon('check'), 'I did one')));
 }
 
 /** Short rests suit most sets, but heavy big lifts often need longer. Said once. */
@@ -982,8 +1063,9 @@ function tick() {
       delete intervalPhase[i];
     }
   });
+  tickHold(w);
   if (!restEl) return;
-  const t = st.timer;
+  const t = store.get().timer;
   const now = Date.now();
   const state = !t ? 'idle' : T.isOver(t, now) ? 'over' : 'run';
   if (restEl.dataset.state !== state) {

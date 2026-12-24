@@ -84,3 +84,14 @@ test('a running rest follows a change, counting time already rested', () => {
   assert.ok(T.isOver(shorter, 50000));
   assert.equal(shorter.alerted, false);
 });
+
+test('a hold counts down from its start, after time to get into position', () => {
+  const { startHold, holdState, READY_SEC } = T;
+  const at = (sec, hold = startHold(0, 1, 'plank', 30, 0)) => { const { phase, left, held } = holdState(hold, sec * 1000); return [phase, left, held]; };
+  assert.deepEqual(at(0), ['ready', READY_SEC, 0]);
+  assert.deepEqual(at(READY_SEC - 0.5), ['ready', 1, 0]);
+  assert.deepEqual(at(READY_SEC), ['hold', 30, 0]);
+  assert.deepEqual(at(READY_SEC + 12.4), ['hold', 18, 12]);
+  assert.deepEqual(at(READY_SEC + 30), ['done', 0, 30]);
+  assert.deepEqual(at(9999), ['done', 0, 30], 'a locked phone never adds to it');
+});

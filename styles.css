@@ -736,6 +736,13 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .done-btn .ic { width: 1.625rem; height: 1.625rem; }
 /* While resting the clock leads; the button wakes up when it's time to lift. */
 .rest.run + .dock-main .done-btn { background: color-mix(in srgb, var(--good) 20%, transparent); color: color-mix(in srgb, var(--good) 82%, var(--text)); }
+.done-btn.start { background: var(--accent); color: var(--accent-ink); }
+.rest.run + .dock-main .done-btn.start { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+/* Holding: big enough to read from the floor. */
+.done-btn.stop { background: var(--fill); color: var(--text); }
+.hold-count { display: flex; flex-direction: column; align-items: center; font-size: 1.05rem; font-weight: 650; color: var(--muted); }
+.hold-count b { font-family: var(--rounded); font-size: 7rem; line-height: 1.05; font-weight: 750; letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.holding[data-phase="ready"] .hold-count b { color: var(--muted); }
 .rest { margin: 0 -14px; padding: 0 14px; }
 .rest.run, .rest.over { position: relative; padding-top: 14px; padding-bottom: 8px; background: color-mix(in srgb, var(--accent) 20%, var(--card-2)); }
 .rest.over { padding-bottom: 12px; background: var(--good); color: var(--good-ink); }
