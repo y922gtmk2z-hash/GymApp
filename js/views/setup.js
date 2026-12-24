@@ -8,7 +8,7 @@ import * as I from '../ideas.js';
 import { lastDone, mostDays, reorder, upNext } from '../rotation.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone } from '../util.js';
-import { bodyFig, exById, exName, howBtn, icon, library, planCtx, profileOf } from './common.js';
+import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 
 const MINUTES = [30, 45, 60, 90];
@@ -161,7 +161,7 @@ export function editDay(id) {
         drawIdeas();
         toast(`Hidden for ${I.IDEAS_QUIET / 7} weeks`, { action: 'Undo', onAction: () => { store.commit((s) => { delete s.dismissed[`ideas:${id}`]; }); drawIdeas(); } });
       } }, 'Not now')),
-      found.map((x) => h('div.try-row', howBtn(st, x.exId), h('span.grow', h('div.ex-name', exName(st, x.exId)), h('div.small.muted', x.instead ? [h('b', `Instead of ${lower(exName(st, x.instead))}.`), ' '] : null, x.why)),
+      found.map((x) => h('div.try-row', howBtn(st, x.exId), h('span.grow', h('div.ex-name', exName(st, x.exId)), h('div.small.muted', x.instead ? [h('b', `Instead of ${lower(exName(st, x.instead))}.`), ' '] : null, x.why), goalLine(st, x.exId)),
         h('button.btn.small', { type: 'button', 'aria-label': x.instead ? `Swap ${exName(st, x.instead)} for ${exName(st, x.exId)}` : `Add ${exName(st, x.exId)}`, onclick: () => {
           const before = d;
           const ex = exById(st, x.exId);

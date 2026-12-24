@@ -5,12 +5,14 @@ import { iconSvg } from '../icons.js';
 import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap.js';
 import { poseSvg, cropFor } from '../figure.js';
 import { howTo, cardioHowTo } from '../howto.js';
+import { goalRole } from '../goals.js';
 import * as store from '../store.js';
 import { streakState } from '../streak.js';
-import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity } from '../data.js';
+import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity, isTimed } from '../data.js';
+import { countText, fmtWeight } from '../units.js';
 import { estimateSessionSec } from '../engine.js';
 import { restingIds } from '../away.js';
-import { addDays, daysBetween, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
+import { today as todayFn, addDays, daysBetween, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
 
 export const library = (st) => allExercises(st.customExercises);
 export const activities = (st) => allActivities(st.customActivities);
@@ -25,6 +27,33 @@ export const prefsOf = (st) => ({ ...st.exercisePrefs, exclude: [...st.exerciseP
 /** What filling a day needs to know about this person. */
 export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets,
   library: library(st), profiles: st.profiles, settings: st.settings, prefs: prefsOf(st) });
+
+// ---------- Goals ----------
+
+const roleOf = (st, exId) => goalRole(exId, { goals: st.liftGoals, library: library(st), workouts: st.workouts });
+const listed = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+const forLifts = (st, r) => listed(r.goals.map((g) => exName(st, g.exId).toLowerCase()));
+
+const goalText = (st, g) => `${g.kind === 'reps' ? countText(g.target, isTimed(g.exId)) : fmtWeight(g.target, st.settings.units)} by ${fmtDate(g.by, { year: g.by > addDays(todayFn(), 300) })}`;
+
+/** Under an exercise in a list, what it does for a goal: 'Goal: 60 kg by 21 Feb', 'Helps barbell bench press', or nothing. */
+export function goalLine(st, exId) {
+  const r = roleOf(st, exId);
+  return r && h('div.goal-line', { class: r.kind }, icon('target'), h('span', r.kind === 'goal' ? `Goal: ${goalText(st, r.goals[0])}` : r.kind === 'build' ? `Builds up to your first ${forLifts(st, r)}` : `Helps ${forLifts(st, r)}`));
+}
+/** Just the target, where there's only room for a name. */
+export function goalDot(st, exId) {
+  const r = roleOf(st, exId);
+  return r && h('span.goal-dot', { class: r.kind, role: 'img', 'aria-label': r.kind === 'goal' ? 'Goal' : r.kind === 'build' ? `Builds up to ${forLifts(st, r)}` : `Helps ${forLifts(st, r)}` }, icon('target'));
+}
+/** The same in full, for its how-to. */
+function goalNote(st, exId) {
+  const r = roleOf(st, exId);
+  if (!r) return null;
+  const text = r.kind === 'goal' ? `${goalText(st, r.goals[0])}.`
+    : r.kind === 'build' ? `Getting stronger at this builds up to your first ${forLifts(st, r)}.` : `Works the same muscles as ${forLifts(st, r)}, so getting stronger here helps there too.`;
+  return h('div.avoid.mine', h('strong', r.kind === 'goal' ? 'Your goal' : 'Helps your goal'), h('span', text));
+}
 
 // ---------- Pictures ----------
 
@@ -61,6 +90,7 @@ export function exerciseInfo(st, exId, { action = null } = {}) {
   sheet(ex.name, (close) => h('div.stack',
     how ? h('div.pose', { class: how.frames.length > 1 ? '' : 'one', role: 'img', 'aria-label': `${ex.name}: ${how.frames.map(([l]) => l.toLowerCase()).join(', then ')}` }, poseFrames(ex, how)) : null,
     how?.note ? h('p.tiny.muted.center', how.note) : null,
+    goalNote(st, exId),
     how ? h('ol.steps-list', how.steps.map((t) => h('li', h('span', t)))) : h('p.muted', 'This is your own exercise, so there are no instructions. You can keep setup notes for it during a workout.'),
     how ? h('div.avoid', h('strong', 'Avoid'), h('span', how.avoid)) : null,
     counts.length ? h('div.avoid.mine', h('strong', 'What to enter'), counts.map(([what, text]) => h('span', h('b', `${what}: `), text))) : null,

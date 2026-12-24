@@ -49,6 +49,26 @@ export const firstOne = (g, { workouts, metrics, library, dismissed = {}, today 
   const ex = library.find((e) => e.id === g.exId);
   return ex ? readyFor(ex, { workouts, metrics, library, since: g.from, tried: dismissed[`tried:${g.exId}`] || null, today }) : null;
 };
+/** Does one lift help another? The same movement for muscles it uses, or another big lift for the same main muscle. Smaller ones help too little to say so. */
+const helps = (ex, goal) => (ex.pattern === goal.pattern ? ex.primary === goal.primary || goal.secondary.includes(ex.primary) : ex.type === 'compound' && ex.primary === goal.primary);
+
+/**
+ * What an exercise does for the goals someone has: {kind, goals} or null.
+ * 'goal': the lift itself. 'build': what's trained until the first full one. 'helps': a different lift that carries over; `goals` can be several.
+ */
+export function goalRole(exId, { goals, library, workouts = [] }) {
+  const open = activeGoals(goals);
+  const own = open.find((g) => g.exId === exId);
+  if (own) return { kind: 'goal', goals: [own] };
+  const ex = open.length && library.find((e) => e.id === exId);
+  if (!ex) return null;
+  const at = open.map((g) => [g, library.find((e) => e.id === g.exId)]).filter(([, e]) => e);
+  const first = at.find(([g, e]) => fromNone(g, workouts) && buildWith(e, library, () => true)?.id === exId);
+  if (first) return { kind: 'build', goals: [first[0]] };
+  const to = at.filter(([, e]) => helps(ex, e)).map(([g]) => g);
+  return to.length ? { kind: 'helps', goals: to } : null;
+}
+
 /** The first full rep is done, but it isn't in the plan yet. */
 export const moveOn = (g, routine, workouts) => !!g.plan && g.start === 0 && !fromNone(g, workouts) && !!routine?.active && !routine.sessions.some((d) => d.exercises.some((e) => e.exId === g.exId));
 

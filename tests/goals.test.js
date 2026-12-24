@@ -305,3 +305,27 @@ test('from none, the first rep takes longest and nothing is behind until then', 
   assert.equal(G.status(zero({ target: 1 }), { workouts: [log(addDays(wk, 40), 'pullup', [1])], today: addDays(wk, 41) }).state, 'reached');
   assert.equal(G.milestones(zero({ target: 1 })).pop().value, 1);
 });
+
+test('a goal\'s own lift, its stand-in and what helps are told apart', async () => {
+  const { goalRole } = await import('../js/goals.js');
+  const { LIBRARY: library } = await import('../js/data.js');
+  const g = (exId, o = {}) => ({ id: exId, exId, kind: 'kg', start: 50, target: 60, from: '2026-11-01', by: '2027-02-01', plan: true, ...o });
+  const kind = (exId, goals, workouts = []) => goalRole(exId, { goals, library, workouts })?.kind || null;
+  const bench = [g('bench_bb')];
+  assert.equal(kind('bench_bb', bench), 'goal');
+  for (const id of ['incline_bb', 'bench_db', 'cgbp', 'pushup']) assert.equal(kind(id, bench), 'helps', id);
+  for (const id of ['cable_fly', 'pushdown', 'row_bb', 'squat_bb', 'nope']) assert.equal(kind(id, bench), null, id);
+  assert.equal(kind('bench_bb', []), null);
+  assert.equal(kind('bench_bb', [g('bench_bb', { done: '2026-12-01' })]), null, 'a finished goal marks nothing');
+  // Smaller goals: the same movement helps.
+  assert.equal(kind('hammer_curl', [g('curl_db')]), 'helps');
+  assert.equal(kind('sumo_dl', [g('deadlift')]), 'helps');
+  // No pull-up yet: the pulldown is what builds up to it, until the first one.
+  const none = [g('pullup', { kind: 'reps', start: 0, target: 3 })];
+  assert.equal(kind('lat_pulldown', none), 'build');
+  assert.equal(kind('row_bb', none), 'helps');
+  assert.equal(kind('lat_pulldown', none, [{ id: 'w', date: '2026-12-01', exercises: [{ exId: 'pullup', sets: [{ kg: 0, reps: 1, done: true }] }] }]), 'helps');
+  // Its own goal comes first; helping two names both.
+  assert.equal(kind('cgbp', [...bench, g('cgbp')]), 'goal');
+  assert.deepEqual(goalRole('incline_db', { goals: [...bench, g('incline_bb')], library }).goals.map((x) => x.exId), ['bench_bb', 'incline_bb']);
+});

@@ -340,6 +340,7 @@ Training days vary each week, so workouts no longer have one.
 - Opening a workout in Plan has "Shuffle": other exercises for the same muscles, with the same sets, in the same places. It takes the place of "Pick others", which rebuilt the workout, lost changes made by hand and could drop a goal's lift. Lifts a goal or a trial is built on stay.
 - Under the exercises, "Worth a try" suggests two others at most, each with what it replaces and why: a movement the plan lacks, a favourite that isn't in it, a change from a smaller exercise done for months, or one never done. "Not now" hides them for 4 weeks. Big lifts aren't offered a change for its own sake, because that's where progress shows.
 - The rest sound is switched on with every tap in a workout, so it comes back after leaving the app. Settings has a button to test it. It can't play in silent mode or while the phone is locked.
+- Lifts with a goal show it, "Goal: 60 kg by 21 Feb", in the plan, in workouts and wherever exercises are chosen. Ones that carry over say so: "Helps barbell bench press". That's the same movement, or another big lift for the same main muscle. Until a first pull-up, the lift that builds up to it says that. On Home it's a small target after the name.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

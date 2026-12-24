@@ -5,7 +5,7 @@ import * as store from '../store.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed } from '../data.js';
 import { rangeText } from '../units.js';
-import { library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, dragGrip } from './common.js';
+import { goalLine, library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, dragGrip } from './common.js';
 
 /** Muscle filter chips with pictures. Single choice; '' = all. */
 export function muscleFilter(value, onChange) {
@@ -42,7 +42,7 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
           mark.classList.add('on');
           done.textContent = `Done (${added} added)`;
         } }, h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name),
-          h('div.small.muted', [ex.primary, ...ex.secondary].map((m) => MUSCLE_LABEL[m]).join(', '))), mark));
+          h('div.small.muted', [ex.primary, ...ex.secondary].map((m) => MUSCLE_LABEL[m]).join(', ')), goalLine(st, ex.id)), mark));
       }) : [h('p.muted.pad', 'Nothing matches with this equipment.')]));
     };
     draw();
@@ -60,7 +60,7 @@ export function swapPicker({ exId, profile, onPick, used = [] }) {
   const alts = E.suggestAlternatives(exId, profile, library(st), prefsOf(st)).filter((e) => !used.includes(e.id));
   sheet(`Instead of ${exName(st, exId)}`, (close) => alts.length
     ? h('div', alts.map((ex, i) => h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => { close(); onPick(ex); } },
-      h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name), h('div.small.muted', i === 0 ? h('b.good', 'Closest match · ') : null, equipText(ex.equip))), icon('chev_r', '.go')))))
+      h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name), h('div.small.muted', i === 0 ? h('b.good', 'Closest match · ') : null, equipText(ex.equip)), goalLine(st, ex.id)), icon('chev_r', '.go')))))
     : h('p.muted', 'No other exercises for this muscle with this equipment.'));
 }
 
@@ -127,7 +127,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw, action = n
           howBtn(st, e.exId, '', { action: action?.(e.exId) }),
           h('button.edit-main', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? -1 : i; draw(); } },
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
-              h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`)),
+              h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId)),
             icon(isOpen ? 'chev_u' : 'chev_d', '.go')),
           xs.length > 1 ? dragGrip(ex?.name || e.exId, i, xs.length, (d) => { reorder(i, i + d); el.querySelectorAll('.grip')[i + d]?.focus(); }) : null),
         isOpen ? h('div.edit-body',

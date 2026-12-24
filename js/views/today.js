@@ -20,7 +20,7 @@ import * as S from '../stats.js';
 import { rangeText, setText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName } from './common.js';
+import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalDot } from './common.js';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -287,7 +287,7 @@ function heroList(st, s, done = false) {
   const best = (e) => e.sets.filter(S.isWorking).sort((a, b) => (b.kg || 0) - (a.kg || 0) || b.reps - a.reps)[0];
   const rows = done ? s.exercises.map((e) => [e.exId, best(e), inSeconds(e)]).filter(([, x]) => x).map(([id, x, timed]) => [id, setText(x, st.settings.units, timed)])
     : s.exercises.map((e) => [e.exId, `${e.sets} × ${rangeText(e)}`]);
-  return h('div.hero-list', rows.map(([id, text]) => h('div', h('span.clip', exName(st, id)), h('span.num.muted', text))));
+  return h('div.hero-list', rows.map(([id, text]) => h('div', h('span.clip', exName(st, id), goalDot(st, id)), h('span.num.muted', text))));
 }
 
 const atPlace = (name) => (/^home$/i.test(name) ? 'At home' : /^gym$/i.test(name) ? 'At the gym' : `At ${name}`);
