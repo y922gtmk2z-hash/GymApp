@@ -15,6 +15,7 @@ import { backupLine } from './banners.js';
 import { workoutFacts, workoutSheet } from './history.js';
 import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restOn, roundNow, untilRest } from '../rotation.js';
 import { goalLine } from './goals.js';
+import { strengthLine } from './strength.js';
 import * as store from '../store.js';
 import * as S from '../stats.js';
 import { rangeText, setText } from '../units.js';
@@ -79,13 +80,16 @@ export function render(root, ctx) {
   const restAt = restNow || restNext ? null : untilRest(round, [...(main ? [main] : []), ...then].map((s) => s.dayId));
   if (restNext && !done) names.unshift('Rest day');
   if (restAt !== null) names.splice(restAt - (main ? 1 : 0), 0, 'Rest day');
+  const strength = strengthLine(st, today, { small: !!insight });
+  const three = !!(insight && goal && strength);
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // An insight takes this line's room when there's a backup to do as well. The order is in Plan.
     names.length && !done && !(insight && backup) ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !rest && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
-    insight ? h('div.home-split', weekLine(ctx, g, today), goal ? line('target', [h('span.clip', goal.name), h('span.small.muted.num', goal.path)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null)
-      : goal ? line('target', [h('span.clip', goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
+    insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three), goal ? line('target', [h('span.clip', goal.name), h('span.small.muted.num', goal.path)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
+      : goal ? line('target', [h('span.clip', goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
+    insight ? null : strength].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
   if (!insight) stack.append(weekCard(ctx, g, today));
@@ -155,8 +159,12 @@ function weekCard(ctx, g, today) {
     weekStrip(ctx.state, weekStart(today), today));
 }
 
-/** The week as half a line, while there's an insight. */
-const weekLine = (ctx, g, today) => line('flame', g.week.away ? 'Week paused' : `${g.week.days} of ${g.week.goal} days`, { onclick: () => weekGoalSheet(ctx, g, today), label: `${weekText(g)}. Weekly goal and muscles trained`, tone: g.streak ? 'half-week streaky' : 'half-week' });
+/** The week as half a line, or a third, while there's an insight. */
+function weekLine(ctx, g, today, three = false) {
+  const text = g.week.away ? 'Week paused' : `${g.week.days} of ${g.week.goal} days`;
+  return line('flame', three ? [h('span', text), h('span.small.muted', g.streak ? `${g.streak} week streak` : 'This week')] : text,
+    { onclick: () => weekGoalSheet(ctx, g, today), label: `${weekText(g)}. Weekly goal and muscles trained`, tone: `half-week${g.streak ? ' streaky' : ''}${three ? ' two' : ''}` });
+}
 
 /** The first thing worth saying. Nothing while away or mid-workout, and nothing new once one's been answered today. */
 function findInsight(ctx, { today, wk, away }) {

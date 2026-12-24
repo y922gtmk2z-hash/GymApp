@@ -4,7 +4,7 @@ import { HOLD } from './engine.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 10;
+export const VERSION = 11;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -27,6 +27,7 @@ export function defaults() {
       logEffort: false,
       autoWarmups: true,
       barKg: 20,
+      standards: null, // 'male' or 'female': who strength is compared with, see level.js
       plates: [...DEFAULT_PLATES],
     },
     profiles: defaultProfiles(),
@@ -187,6 +188,9 @@ MIGRATIONS[9] = (s) => {
     ...(last ? { plans: { ...s.plans, [last]: { ...s.plans[last], sessions: s.plans[last].sessions.map((x) => (x.date || x.kind === 'cardio' || done.has(x.id) ? x : fix(x))) } } } : {}) };
 };
 
+// Version 11: strength levels need to know who to compare with. Nobody's asked until they want to see theirs.
+MIGRATIONS[10] = (s) => ({ ...s, version: 11, settings: { ...s.settings, standards: s.settings?.standards ?? null } });
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -220,6 +224,7 @@ export function validate(s) {
   else {
     if (!['kg', 'lb'].includes(s.settings.units)) err('settings.units must be kg or lb');
     if (!['dark', 'light', 'auto'].includes(s.settings.theme)) err('settings.theme must be dark, light or auto');
+    if (![null, 'male', 'female'].includes(s.settings.standards)) err('settings.standards must be male, female or null');
   }
   if (!Array.isArray(s.profiles) || !s.profiles.length) err('profiles must be a non-empty list');
   else s.profiles.forEach((p, i) => {

@@ -342,6 +342,13 @@ Training days vary each week, so workouts no longer have one.
 - The rest sound is switched on with every tap in a workout, so it comes back after leaving the app. Settings has a button to test it. It can't play in silent mode or while the phone is locked.
 - Lifts with a goal show it, "Goal: 60 kg by 21 Feb", in the plan, in workouts and wherever exercises are chosen. Ones that carry over say so: "Helps barbell bench press". That's the same movement, or another big lift for the same main muscle. Until a first pull-up, the lift that builds up to it says that. On Home it's a small target after the name.
 
+## 7s. [R21] Strength level (2026-12-24)
+- One line on Home says how strong the owner is: Weak, Capable, Strong or Powerful, with a bar in four parts and how much stronger they are than when they started. It measures strength and nothing else. It isn't a return of XP or badges: turning up doesn't move it.
+- Behind a tap are push, pull, squat and deadlift, each with its own level, the lift behind it and where the next level starts. The overall level is their average.
+- Levels are set by estimated one-rep maxes against body weight, for men or women. For a man of 80 kg, Capable, Strong and Powerful start at 60, 80 and 100 kg on the bench press, 55, 75 and 95 kg on a row or pulldown, 80, 100 and 120 kg on the squat and 100, 120 and 160 kg on the deadlift. For a woman of 65 kg: 32.5, 42.5 and 52.5; 32.5, 45 and 57.5; 50, 65 and 80; 60, 80 and 100. They rise with body weight, but more slowly. Published tables disagree, so these are a guide and the app says so.
+- The best of the last 12 weeks counts, from at least three sessions of a lift. The app asks once whether to compare with men or women, and for a weight if there isn't one. "Not now" hides it for 4 weeks.
+- Everything already on Home stays. While there's an insight, the week, a goal and strength share a line.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

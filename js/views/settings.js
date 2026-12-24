@@ -119,7 +119,10 @@ function renderSettings(root, ctx) {
     onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { type })); }); } });
   root.append(h('div.stack.roomy.settings',
     group('You',
-      field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) }))),
+      field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) })),
+      h('div.field', h('span.lab', 'Compare your strength with'),
+        segmented({ label: 'Compare your strength with', value: s.standards, options: [{ value: 'male', label: 'Men' }, { value: 'female', label: 'Women' }],
+          onChange: (v) => quiet((st) => { st.settings.standards = v; }) }), h('small.hint', 'For your strength level on Home. It also uses your weight.'))),
     group('Display',
       h('div.field', h('span.lab', 'Theme'),
         segmented({ label: 'Theme', value: s.theme, options: [{ value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }],

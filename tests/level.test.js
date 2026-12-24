@@ -1,0 +1,109 @@
+// Strength levels: what counts, where levels start, and what never moves them.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as L from '../js/level.js';
+import { LIBRARY, findExercise } from '../js/data.js';
+import { defaults, migrate, validate, VERSION } from '../js/schema.js';
+import { addDays } from '../js/util.js';
+
+const TODAY = '2026-12-24';
+const ago = (n) => addDays(TODAY, -n);
+/** One workout a week, the latest a week ago: `kgs` from first to last. */
+const done = (exId, kgs, { reps = 1, gap = 7, last = 7, ...o } = {}) => kgs.map((kg, i) => ({ id: `${exId}${i}`, date: ago(last + gap * (kgs.length - 1 - i)), place: 'gym',
+  exercises: [{ exId, ...o, sets: [{ kg, reps, done: true, warmup: false }] }] }));
+const run = (workouts, { kg = 80, standards = 'male', metrics = [{ date: ago(3), weightKg: kg }] } = {}) => L.strength({ workouts, metrics, library: LIBRARY, standards, today: TODAY });
+const of = (s, id) => s.moves.find((m) => m.id === id);
+
+test('every exercise that counts is in the library', () => {
+  for (const m of L.MOVEMENTS) for (const id of [...m.lifts, ...Object.keys(m.like)]) assert.ok(findExercise(id), id);
+});
+
+test('levels start higher for heavier people, but not in step with their weight', () => {
+  assert.deepEqual(L.targets('push', 'male', 80), [60, 80, 100]);
+  assert.deepEqual(L.targets('push', 'male', 100), [70, 92.5, 115]);
+  assert.deepEqual(L.targets('squat', 'male', 100), [92.5, 115, 140]);
+  assert.deepEqual(L.targets('hinge', 'male', 100), [115, 140, 185]);
+  for (const s of ['male', 'female']) for (const m of L.MOVEMENTS) for (const kg of [45, 60, 80, 100, 140]) {
+    const t = L.targets(m.id, s, kg);
+    assert.ok(t[0] > 0 && t[0] < t[1] && t[1] < t[2], `${s} ${m.id} ${kg}`);
+  }
+});
+
+test('it asks for what it can\'t know, and needs two movements with three sessions', () => {
+  const two = [...done('bench_bb', [60, 60, 60]), ...done('squat_bb', [80, 80, 80])];
+  assert.equal(run(two, { standards: null }).need, 'setup');
+  assert.equal(run(two, { metrics: [] }).need, 'setup');
+  assert.equal(run(two, { metrics: [{ date: ago(200), weightKg: 80 }] }).need, 'setup', 'an old weight is asked for again');
+  assert.equal(run([]).need, 'sessions');
+  const s = run([...done('bench_bb', [60, 60, 60]), ...done('squat_bb', [80, 80])]);
+  assert.equal(s.need, 'sessions');
+  assert.deepEqual([of(s, 'squat').finding, of(s, 'squat').sessions, of(s, 'hinge').exId], [true, 2, null]);
+  assert.equal(run(two).need, null);
+});
+
+test('the level is the average of the movements known', () => {
+  const s = run([...done('bench_bb', [80, 80, 80]), ...done('squat_bb', [40, 40, 40])]);
+  assert.deepEqual([of(s, 'push').score, of(s, 'push').level], [2, 3]);
+  assert.deepEqual([of(s, 'squat').score, of(s, 'squat').level], [0.5, 1]);
+  assert.deepEqual([s.score, s.level], [1.25, 2]);
+  assert.equal(s.behind.id, 'squat');
+  const all = run(['bench_bb', 'row_bb', 'squat_bb', 'deadlift'].flatMap((id) => done(id, [200, 200, 200])));
+  assert.deepEqual([all.score, all.level, all.behind], [3, 4, null], 'the top is the top');
+  assert.equal(L.levelAt(0), 1);
+});
+
+test('it works out one rep from normal sets, and leaves out long ones', () => {
+  const s = run([...done('bench_bb', [60, 60, 60], { reps: 10 }), ...done('squat_bb', [60, 60, 60], { reps: 20 })]);
+  assert.equal(Math.round(of(s, 'push').kg), 80);
+  assert.equal(of(s, 'squat').finding, true);
+});
+
+test('a lighter day changes nothing, a test day counts, and a long break starts again', () => {
+  const squat = done('squat_bb', [80, 80, 80]);
+  const base = done('bench_bb', [80, 80, 80], { last: 14 });
+  const bad = { id: 'x', date: ago(1), place: 'gym', exercises: [{ exId: 'bench_bb', eased: true, sets: [{ kg: 40, reps: 1, done: true }] }] };
+  assert.equal(of(run([...squat, ...base, bad]), 'push').kg, 80);
+  const best = { ...bad, exercises: [{ exId: 'bench_bb', test: { kind: 'kg' }, sets: [{ kg: 100, reps: 1, done: true }] }] };
+  assert.equal(of(run([...squat, ...base, best]), 'push').level, 4);
+  assert.equal(of(run([...squat, ...done('bench_bb', [80, 80, 80], { last: 90 })]), 'push').finding, true);
+  assert.equal(of(run([...squat, ...done('bench_bb', [80, 80, 80], { last: 100 }), bad]), 'push').sessions, 1);
+});
+
+test('the lift itself comes before anything converted, and dumbbells count as a pair', () => {
+  const squat = done('squat_bb', [80, 80, 80]);
+  const db = done('bench_db', [40, 40, 40]);
+  const only = of(run([...squat, ...db]), 'push');
+  assert.deepEqual([only.exId, only.rough, only.level], ['bench_db', true, 3]);
+  assert.ok(Math.abs(only.targets[0] - 60 / 2.35) < 1e-9, 'what to reach is in the weight of one dumbbell');
+  assert.equal(of(run([...squat, ...db, ...done('bench_bb', [60, 60, 60])]), 'push').exId, 'bench_bb');
+  assert.equal(of(run([...squat, ...done('pushup', [0, 0, 0], { reps: 12 })]), 'push').finding, true, 'push-ups say too little');
+});
+
+test('pull-ups count what you weigh', () => {
+  const s = of(run([...done('squat_bb', [80, 80, 80]), ...done('pullup', [0, 0, 0], { reps: 5 })]), 'pull');
+  assert.deepEqual([s.exId, s.reps, Math.round(s.kg), s.body, s.rough], ['pullup', 5, 75, true, false]);
+  assert.equal(of(run([...done('squat_bb', [80, 80, 80]), ...done('pullup', [10, 10, 10], { reps: 5 })]), 'pull').reps, null);
+});
+
+test('how much stronger: the best now against the first three sessions, on the same lift', () => {
+  const s = run([...done('bench_bb', [50, 48, 50, 55, 60]), ...done('squat_bb', [80, 80, 80, 80])]);
+  assert.equal(Math.round(s.gain), 10);
+  assert.equal(run([...done('bench_bb', [50, 55, 60]), ...done('squat_bb', [80, 80, 80])]).gain, 0, 'nothing to compare yet');
+});
+
+test('gaining weight is named when that\'s what lowered the level', () => {
+  const w = [...done('bench_bb', [60, 60, 60]), ...done('squat_bb', [80, 80, 80])];
+  const m = [{ date: ago(100), weightKg: 80 }, { date: ago(3), weightKg: 90 }];
+  const s = run(w, { metrics: m });
+  assert.deepEqual([s.level, s.heavier], [1, 10]);
+  assert.equal(run(w).heavier, 0);
+  assert.equal(run(done('bench_bb', [100, 100, 100]).concat(done('squat_bb', [120, 120, 120])), { metrics: [m[0], { date: ago(3), weightKg: 80.5 }] }).heavier, 0);
+});
+
+test('version 11 asks nothing until it\'s wanted', () => {
+  const v10 = { ...defaults(), version: 10 };
+  delete v10.settings.standards;
+  const s = migrate(v10);
+  assert.deepEqual([s.version, s.settings.standards, validate(s)], [VERSION, null, []]);
+  assert.ok(validate({ ...s, settings: { ...s.settings, standards: 'x' } }).length);
+});
