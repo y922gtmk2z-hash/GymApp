@@ -15,6 +15,7 @@ More things you can do:
 
 - **Training at home today?** Tap **At home** on Home. Exercises you can't do there are swapped for the same muscle, and it still counts as the planned workout. It's for that day only; tap again to go back. It uses the equipment under Settings > Equipment.
 - **Do something else:** tap **Something else** on Home to put another workout first, make a quick one, or log cardio.
+- **Only got 15 minutes?** **Quick workout** has ready-made ones for your goals and for what's rested, or you can choose your own. They're extra, so your plan carries on where it was.
 - **Change what you train:** tap **Edit** on Home (or the pencil during a workout). Its muscles are highlighted: tap to add one or take it out, and the exercises follow. It's for the next time only unless you choose **Every time**. In Plan, changes are for every time.
 - **How-tos:** tap any exercise, or its picture with a **?**, for diagrams, steps and what to avoid. During a workout, tap **How to** beside the exercise.
 - **Training style:** in Plan > Training style, choose fitness, muscle or strength, give some muscles extra work, pair exercises to fit more into short sessions, or set a 4–6 week block that ends with a lighter week. A strength goal plans its own lighter weeks.

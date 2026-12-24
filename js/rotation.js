@@ -30,6 +30,9 @@ function dayLike(w, st) {
   return fits.sort((a, b) => b.ms.length - a.ms.length)[0]?.id || null;
 }
 
+/** A short one from Quick workout is on top of the plan, so it never takes a planned workout's turn. More exercises added make it a workout like any other. */
+const isExtra = (w) => !!w.extra && (w.exercises || []).filter((e) => (e.sets || []).some(isWorking)).length <= 3;
+
 /** Every finished workout that's in the plan: [{id, date, at}]. */
 function turns(st) {
   const inPlan = new Set((st.routine?.sessions || []).map((d) => d.id));
@@ -37,7 +40,7 @@ function turns(st) {
   for (const p of Object.values(st.plans)) for (const s of p.sessions) if (s.kind !== 'cardio') known[s.id] = dayIdOf(s);
   return st.workouts.flatMap((w) => {
     const from = w.sessionId && (known[w.sessionId] || dayOfId(w.sessionId));
-    const id = inPlan.has(from) ? from : dayLike(w, st);
+    const id = inPlan.has(from) ? from : isExtra(w) ? null : dayLike(w, st);
     return id ? [{ id, date: w.date, at: w.endedAt || 0 }] : [];
   });
 }

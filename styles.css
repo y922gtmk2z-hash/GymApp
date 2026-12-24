@@ -540,6 +540,9 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 .pick-btn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px; background: var(--fill); text-align: left; cursor: pointer; transition: transform .12s ease; }
 .swap-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; border-radius: 18px; background: var(--fill); padding: 10px 12px; min-height: 64px; cursor: pointer; transition: transform .12s ease; }
 .swap-row .grow > span, .swap-row .grow b { display: block; }
+.swap-row b.tip-now { display: inline; color: var(--accent); }
+.swap-row .own-ic { display: grid; place-items: center; flex: none; width: 52px; color: var(--accent); }
+.swap-row > .ic:last-child { flex: none; color: var(--muted); }
 .swap-row .ex-ic { width: 58px; height: 58px; }
 .was { display: block; font-size: .86rem; color: var(--muted); text-decoration: line-through; }
 .edit-ex { background: var(--fill); border-radius: 18px; padding: 8px 12px 8px 8px; }

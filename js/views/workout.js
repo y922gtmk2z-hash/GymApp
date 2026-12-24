@@ -119,7 +119,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   const kit = (xs) => STRENGTH_EQUIPMENT.filter((t) => t !== 'bodyweight' && xs.includes(t)).join();
   const profile = session?.profileId ? profileOf(st, session.profileId) : equipment ? st.profiles.find((p) => kit(p.equipment) === kit(equipment)) || null : null;
   const w = {
-    id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(equipment ? { equipment } : {}),
+    id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(quick?.extra ? { extra: true } : {}), ...(equipment ? { equipment } : {}),
     name: session?.name || 'Workout', goal: quick?.goal || plan?.goal || st.builder.goal, profileId: profile?.id || null, deload,
     note: '', exercises: [], cardio: [],
   };
@@ -128,7 +128,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
     for (const pe of session.exercises) {
       const ex = exById(st, pe.exId);
       if (!ex) continue;
-      const warm = st.settings.autoWarmups && !warmed && !(quick && quick.minutes <= 20) && ex.type === 'compound' && ['barbell', 'dumbbell', 'machine'].includes(loadKind(ex));
+      const warm = st.settings.autoWarmups && !warmed && !(quick && quick.minutes <= 20 && !quick.warm) && ex.type === 'compound' && ['barbell', 'dumbbell', 'machine'].includes(loadKind(ex));
       const entry = makeEntry(st, ex, { ...pe, goal: w.goal }, { deload, profile, warmups: warm });
       if (warm && entry.sets.some((s) => s.warmup)) warmed = true;
       w.exercises.push(entry);
@@ -1214,7 +1214,7 @@ async function finish() {
     return;
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
-    sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}) };
+    sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}) };
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));
   store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true, finished: saved.id });
   closeOverlay();

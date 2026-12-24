@@ -4,7 +4,7 @@ import { HOLD } from './engine.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { uid } from './util.js';
 
-export const VERSION = 11;
+export const VERSION = 12;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -191,6 +191,9 @@ MIGRATIONS[9] = (s) => {
 // Version 11: strength levels need to know who to compare with. Nobody's asked until they want to see theirs.
 MIGRATIONS[10] = (s) => ({ ...s, version: 11, settings: { ...s.settings, standards: s.settings?.standards ?? null } });
 
+// Version 12: workouts can be `extra`, on top of the plan. Those already done stay as they were.
+MIGRATIONS[11] = (s) => ({ ...s, version: 12 });
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -242,6 +245,7 @@ export function validate(s) {
   if (Array.isArray(s.workouts)) s.workouts.forEach((w, i) => {
     if (!w || typeof w.id !== 'string' || !isDate(w.date)) { err(`workouts[${i}] needs id and date`); return; }
     if (w.place != null && typeof w.place !== 'string') err(`workouts[${i}].place must be a profile id`);
+    if (w.extra !== undefined && typeof w.extra !== 'boolean') err(`workouts[${i}].extra must be true or false`);
     if (!Array.isArray(w.exercises)) { err(`workouts[${i}].exercises must be a list`); return; }
     w.exercises.forEach((e, j) => {
       if (!e || typeof e.exId !== 'string' || !Array.isArray(e.sets)) err(`workouts[${i}].exercises[${j}] is malformed`);

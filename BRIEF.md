@@ -357,6 +357,14 @@ Training days vary each week, so workouts no longer have one.
 - After a workout, the two buttons are "Next in your plan" with the workout's name, and "Quick workout" with nothing above it. The green card no longer lists exercises: they're in Details.
 - "Next in your plan" opens the workout to look at, with Edit and Start workout. One tap never starts a workout unless the button says Start.
 
+## 7u. [R23] Ready-made quick workouts (2026-12-24)
+- Quick workout opens on a few to choose from, about 15 minutes and three exercises each. "Choose my own" opens the old setup, with time, muscles and equipment.
+- Each goal gets one: its lift, then two exercises for the muscles that help it. They're marked "Recommended".
+- If those muscles were trained today or yesterday, it goes last and says so. The same in the week of a goal's test, and in lighter weeks. A goal whose lift is being rested gets none.
+- There are always at least two. The others are for the muscles rested longest; with no goals, upper body, legs and full body.
+- They're on top of the plan: they count towards the week and the goal, but never take a planned workout's turn. With a fourth exercise added, one counts like any other workout.
+- They use the equipment where the plan is, with a switch to the other place. Tapping one shows it first, with Shuffle, Edit and Start. Shuffle never changes the goal's lift.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

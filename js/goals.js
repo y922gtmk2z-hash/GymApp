@@ -52,6 +52,22 @@ export const firstOne = (g, { workouts, metrics, library, dismissed = {}, today 
 /** Does one lift help another? The same movement for muscles it uses, or another big lift for the same main muscle. Smaller ones help too little to say so. */
 const helps = (ex, goal) => (ex.pattern === goal.pattern ? ex.primary === goal.primary || goal.secondary.includes(ex.primary) : ex.type === 'compound' && ex.primary === goal.primary);
 
+/** Doing only a few reps of it so far. */
+const doesFew = (g, ex, workouts) => g.kind === 'reps' && ex.type === 'compound' && isBodyLift(ex) && Math.max(g.start, lifted(g, workouts)) < SMALL.repMax;
+/** The lift to train for a goal at a place, set out as an exercise: itself, its stand-in until the first full one, or the closest there is here. can(ex): is it possible here? Null when nothing is. */
+export function liftFor(g, { library, can, settings = {}, workouts = [] }) {
+  const ex = library.find((e) => e.id === g.exId);
+  if (!ex) return null;
+  const none = fromNone(g, workouts);
+  const ok = (e) => e.id !== ex.id && can(e);
+  const near = library.filter((e) => ok(e) && helps(e, ex)).sort((a, b) => (a.primary === ex.primary ? 0 : 2) + (a.pattern === ex.pattern ? 0 : 1) - (b.primary === ex.primary ? 0 : 2) - (b.pattern === ex.pattern ? 0 : 1))[0];
+  const use = none ? buildWith(ex, library, ok) || near : can(ex) ? ex : near;
+  if (!use) return null;
+  const few = use === ex && doesFew(g, ex, workouts);
+  const rr = repRest(use === ex && g.kind === 'kg' && ex.type === 'compound' ? 'strength' : 'general', use.type, use.id, settings);
+  return { exId: use.id, muscle: use.primary, type: use.type, sets: few ? 4 : 3, ...rr, ...(few ? SMALL : none && use !== near ? BUILD : {}) };
+}
+
 /**
  * What an exercise does for the goals someone has: {kind, goals} or null.
  * 'goal': the lift itself. 'build': what's trained until the first full one. 'helps': a different lift that carries over; `goals` can be several.
@@ -320,7 +336,7 @@ export function goalEdits(routine, g, { library, profiles, settings = {}, st = n
     if (on.length && Math.min(...on.map((o) => gap(o, d))) < least) continue;
     on.push(d); add.push(d);
   }
-  const few = g.kind === 'reps' && ex.type === 'compound' && isBodyLift(ex) && Math.max(g.start, lifted(g, workouts)) < SMALL.repMax;
+  const few = doesFew(g, ex, workouts);
   const edits = [];
   for (const d of on) {
     const was = d.exercises.find((e) => e.exId === g.exId);

@@ -75,5 +75,5 @@ export function workoutSheet(ctx, id) {
 function repeatWorkout(ctx, w) {
   const st = store.get();
   const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
-  ctx.startWorkout(null, { quick: { kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
+  ctx.startWorkout(null, { quick: { ...(w.extra ? { extra: true } : {}), kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
 }
