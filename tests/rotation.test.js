@@ -352,3 +352,18 @@ test('version 9 keeps changes made to a day that hadn\'t come yet, but not catch
   assert.notEqual(at({ edited: true, adapted: true }, more).exercises[0].sets, 7);
   assert.ok(!at({ edited: true }, (x) => ({ ...x, date: addDays(MON, 5) })).edited, 'moving a day is no change now');
 });
+
+test('the week shows rest days: chosen ones, and those due after a round', () => {
+  const st = fresh();
+  const at = (n) => addDays(MON, n);
+  const week = Array.from({ length: 7 }, (_, i) => at(i));
+  assert.deepEqual(Rot.restDays(st, week, at(0)), []);
+  train(st, at(0)); train(st, at(1)); train(st, at(2));
+  assert.deepEqual(Rot.restDays(st, week, at(2)), [at(3)], 'due tomorrow');
+  assert.deepEqual(Rot.restDays(st, week, at(3)), [at(3)]);
+  assert.deepEqual(Rot.restDays(st, week, at(5)), [at(3)], 'still there later in the week');
+  st.away = [{ from: at(5), to: at(5) }];
+  assert.deepEqual(Rot.restDays(st, week, at(4)), [at(3), at(5)]);
+  train(st, at(5));
+  assert.deepEqual(Rot.restDays(st, week, at(5)), [at(3)], 'trained on after all');
+});

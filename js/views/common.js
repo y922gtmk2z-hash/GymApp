@@ -135,14 +135,15 @@ export function sessionMinutes(s) {
 }
 
 /** The days trained this week. */
-export function weekStrip(st, wk, today) {
+export function weekStrip(st, wk, today, rests = []) {
   const trained = new Set(st.workouts.map((w) => w.date));
   return h('div.weekstrip', { role: 'group', 'aria-label': 'Days trained this week' },
     Array.from({ length: 7 }, (_, i) => {
       const date = addDays(wk, i);
       const did = trained.has(date);
-      return h('div.d', { role: 'img', class: [date === today ? 'today' : date < today ? 'past' : '', did ? 'did' : ''].filter(Boolean).join(' '), 'aria-label': `${WEEKDAY_SHORT[i]} ${fmtDate(date)}${did ? ': trained' : ''}` },
-        h('span', WEEKDAY_SHORT[i][0]), h('strong', did ? icon('check') : String(Number(date.slice(8)))));
+      const rest = !did && rests.includes(date);
+      return h('div.d', { role: 'img', class: [date === today ? 'today' : date < today ? 'past' : '', did ? 'did' : rest ? 'rest' : ''].filter(Boolean).join(' '), 'aria-label': `${WEEKDAY_SHORT[i]} ${fmtDate(date)}${did ? ': trained' : rest ? ': rest day' : ''}` },
+        h('span', WEEKDAY_SHORT[i][0]), h('strong', did ? icon('check') : rest ? icon('moon') : String(Number(date.slice(8)))));
     }));
 }
 

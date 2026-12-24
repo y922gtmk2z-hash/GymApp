@@ -349,6 +349,12 @@ Training days vary each week, so workouts no longer have one.
 - The best of the last 12 weeks counts, from at least three sessions of a lift. The app asks once whether to compare with men or women, and for a weight if there isn't one. "Not now" hides it for 4 weeks.
 - Everything already on Home stays. While there's an insight, the week, a goal and strength share a line.
 
+## 7t. [R22] Clearer Home (2026-12-24)
+- The goal's line says "Goal:", and the green card says how many lifts went up on last time instead of the total lifted, which stays in Details.
+- Rest days show as a moon in the week's strip. Home doesn't say how far short of the weekly goal a rest leaves the owner: that's said once, when it's chosen.
+- While the strength level is being found, the line says how many sessions are left.
+- The date is gone from the top, where the iPhone blurred it, and the title sits lower. The workout after a rest day isn't named twice. Where a goal stands is a whole number, because it's an estimate.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

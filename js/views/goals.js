@@ -107,7 +107,12 @@ export function renderGoals(stack, ctx) {
   if (add) stack.append(add);
 }
 const mainGoal = (gs) => gs.find((x) => x.plan) || gs[0];
-const unitless = (g, v, u) => (g.kind === 'reps' ? String(Math.round(v)) : fmtWeight(v, u).replace(` ${u}`, ''));
+/** Where a goal is now, in whole numbers, because it's worked out. Never rounded up to a target that isn't reached. */
+function unitless(g, v, u) {
+  if (g.kind === 'reps') return String(Math.round(v));
+  const n = Math.round(fromKg(v, u));
+  return v >= g.target ? fmtWeight(v, u).replace(` ${u}`, '') : String(n >= fromKg(g.target, u) ? Math.floor(fromKg(v, u)) : n);
+}
 
 /** Where it is now, where it should be, where it's heading, and what to do about it. */
 function goalCard(st, g, today) {

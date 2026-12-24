@@ -81,6 +81,26 @@ export function earned(st, w, library, today) {
   return { up, near: up.length ? null : all.filter((s) => s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && !s.finding).sort(byNearest)[0] || null };
 }
 
+/** How many lifts went better than the time before: more weight, or more reps with the same. {up, of}: `of` had a time before to compare with. */
+export function liftsUp(st, w, library) {
+  let up = 0;
+  let of = 0;
+  for (const id of new Set(w.exercises.map((e) => e.exId))) {
+    const ex = library.find((x) => x.id === id);
+    const hist = historyAt(exerciseHistory(id, st.workouts), w.place ?? null, loadKind(ex)).filter((h) => h.date <= w.date);
+    const now = hist.find((h) => h.workoutId === w.id);
+    const was = hist.find((h) => h.date < w.date);
+    if (!now || !was) continue;
+    of++;
+    const [a, b] = [now, was].map((h) => { const kg = mainWeight(h.sets, h.repMin ?? 1); return { kg, reps: h.sets.filter((s) => (s.kg || 0) === kg).map((s) => s.reps).sort((x, y) => y - x) }; });
+    // An extra set isn't doing better, so only as many as both had count.
+    const n = Math.min(a.reps.length, b.reps.length);
+    const sum = (x) => x.reps.slice(0, n).reduce((t, r) => t + r, 0);
+    if (a.kg > b.kg + 1e-6 || (Math.abs(a.kg - b.kg) <= 1e-6 && sum(a) > sum(b))) up++;
+  }
+  return { up, of };
+}
+
 /** Is this week, or the next one, a lighter week? Its weights come first. */
 export function lighterSoon(st, today) {
   const wk = weekStart(today);

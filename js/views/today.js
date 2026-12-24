@@ -1,7 +1,7 @@
 // Home, one screen: one insight at most, the next workout, then a line each for what follows, the week and your goal.
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
-import { today as todayFn, addDays, weekStart, fmtDate, clone } from '../util.js';
+import { today as todayFn, addDays, weekStart, clone } from '../util.js';
 import { MUSCLES, inSeconds, muscleGroups } from '../data.js';
 import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
@@ -13,15 +13,16 @@ import { isAway } from '../away.js';
 import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { workoutFacts, workoutSheet } from './history.js';
-import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restOn, roundNow, untilRest } from '../rotation.js';
+import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restDays, restOn, roundNow, untilRest } from '../rotation.js';
 import { goalLine } from './goals.js';
 import { strengthLine } from './strength.js';
 import * as store from '../store.js';
 import * as S from '../stats.js';
+import { liftsUp } from '../steps.js';
 import { rangeText, setText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalTag } from './common.js';
+import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalTag, library } from './common.js';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -31,7 +32,7 @@ export function render(root, ctx) {
   const wk = weekStart(today);
   const plan = ensurePlan();
   const hi = greeting(new Date().getHours());
-  ctx.setTitle(st.user.name ? `${hi}, ${st.user.name}` : hi, { eyebrow: fmtDate(today, { weekday: true }) });
+  ctx.setTitle(st.user.name ? `${hi}, ${st.user.name}` : hi);
   const stack = h('div.stack.home');
   root.append(stack);
 
@@ -71,7 +72,7 @@ export function render(root, ctx) {
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
   if (done && !st.activeWorkout) {
     const next = then[0] || todo[0];
-    if (next) stack.append(h('div.home-lines', tomorrowRow(next, isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow)));
+    if (next) stack.append(h('div.home-lines', tomorrowRow(next, isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow, next !== then[0])));
     stack.append(againRow(ctx, then[0]));
   }
   // What follows, with the rest day in its place, so it's never a surprise.
@@ -92,7 +93,7 @@ export function render(root, ctx) {
     insight ? null : strength].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
-  if (!insight) stack.append(weekCard(ctx, g, today));
+  if (!insight) stack.append(weekCard(ctx, g, today, plan ? restDays(st, Array.from({ length: 7 }, (_, i) => addDays(wk, i)), today).filter((d) => d !== today || rest || away) : []));
 }
 
 // ---------- Home cards ----------
@@ -120,10 +121,12 @@ function doneCard(ctx, did) {
   const all = { exercises: lifts.flatMap((w) => w.exercises) };
   const one = did.length === 1 ? did[0] : null;
   const title = one ? one.name : `${did.length} workouts`;
+  const up = lifts.reduce((a, w) => a + liftsUp(st, w, library(st)).up, 0);
   return h('section.card.hero.is-done', { 'aria-label': `Done today: ${did.map((w) => w.name).join(', ')}` },
     h('div.hero-top',
       h('div.grow', h('div.eyebrow', h('span.done-tag', icon('check'), 'Done today')), h('h2.hero-title', title),
-        one ? h('div.facts.num', workoutFacts(st, one).slice(-2).join(' · ')) : null),
+        one ? h('div.facts.num', workoutFacts(st, one).slice(0, 2).join(' · ')) : null,
+        up ? h('div.small.up-line', icon('arrow_u'), `${up} lift${up > 1 ? 's' : ''} up on last time`) : null),
       bodyFig(sessionLevels(st, all), '.hero-fig', 'Muscles worked')),
     one ? null : h('div.did-rows', did.map((w) => didRow(ctx, w))),
     heroList(st, all, true),
@@ -138,10 +141,10 @@ function didSheet(ctx, did) {
   sheet('Done today', h('div.did-rows', did.map((w) => didRow(ctx, w))));
 }
 
-/** After finishing: what tomorrow holds, and a way to rest instead. rest: 'chosen' | 'due' | 'away' | null */
-function tomorrowRow(next, rest, date) {
+/** After finishing: what tomorrow holds, and a way to rest instead. rest: 'chosen' | 'due' | 'away' | null. say: name the workout after the rest, when it isn't on the button below. */
+function tomorrowRow(next, rest, date, say) {
   const what = rest === 'away' ? 'Time off' : rest ? 'Rest day' : next.name;
-  return h('div.home-line.tomorrow', icon(rest ? 'moon' : 'plan'), h('span.grow', h('span.muted', 'Tomorrow: '), what, rest && rest !== 'away' ? h('span.small.muted.block', `Then ${next.name}`) : null),
+  return h('div.home-line.tomorrow', icon(rest ? 'moon' : 'plan'), h('span.grow', h('span.muted', 'Tomorrow: '), what, say && rest && rest !== 'away' ? h('span.small.muted.block', `Then ${next.name}`) : null),
     rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest instead'));
 }
 
@@ -153,10 +156,10 @@ function againRow(ctx, s) {
 }
 
 /** This week: the days trained, against the goal. Tap for the muscles trained and to change the goal. */
-function weekCard(ctx, g, today) {
+function weekCard(ctx, g, today, rests) {
   return h('button.card.week-card', { type: 'button', 'aria-label': `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Weekly goal and muscles trained`, onclick: () => weekGoalSheet(ctx, g, today) },
     h('span.week-top', h('b.grow', weekText(g)), g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, icon('chev_r', '.go')),
-    weekStrip(ctx.state, weekStart(today), today));
+    weekStrip(ctx.state, weekStart(today), today, rests));
 }
 
 /** The week as half a line, or a third, while there's an insight. */

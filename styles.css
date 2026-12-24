@@ -141,8 +141,9 @@ main:focus, main:focus-visible, .sheet:focus, .sheet:focus-visible, #overlay:foc
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 10px;
-  min-height: calc(var(--sat) + 64px);
-  padding: calc(var(--sat) + 8px) calc(var(--sar) + 16px) 8px calc(var(--sal) + 16px);
+  /* iPhones blur what's just under the clock, so everything starts below that. */
+  min-height: calc(var(--sat) + 68px);
+  padding: calc(var(--sat) + 20px) calc(var(--sar) + 16px) 4px calc(var(--sal) + 16px);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid transparent; transition: border-color .2s ease;
@@ -408,6 +409,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .home:has(.insight) > .hero { gap: 11px; padding: 14px 16px; }
 .home:has(.insight) .hero .facts + .small { display: none; }
 .home:has(.insight) .hero-list { margin-top: -11px; }
+/* With a goal and strength both showing, a little less air keeps Home to one screen. */
+.home:not(:has(.insight)):has(.strength-line):has(.home-line.two) > .hero { gap: 12px; padding-top: 16px; padding-bottom: 16px; }
+.home:not(:has(.insight)):has(.strength-line):has(.home-line.two) .hero-list { margin-top: -12px; }
 /* The main goal in Progress: where it is, where it should be, where it's heading. */
 .goal-now { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
 .goal-now .big { font: 700 2.9rem/1 var(--rounded); letter-spacing: -.03em; }
@@ -561,7 +565,8 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .weekstrip .d.today { color: var(--text); }
 .weekstrip .d.today strong { box-shadow: inset 0 0 0 2px var(--text); }
 .weekstrip .d.did strong { display: grid; place-items: center; height: 1.8em; background: var(--good); color: var(--bg); box-shadow: none; }
-.weekstrip .d.did .ic { width: 1.1rem; height: 1.1rem; }
+.weekstrip .d.rest strong { display: grid; place-items: center; height: 1.8em; }
+.weekstrip .d.rest .ic, .weekstrip .d.did .ic { width: 1.1rem; height: 1.1rem; }
 .dot.cardio.done { --c: var(--cardio); }
 
 .hero { --h: var(--accent); gap: 14px; border: 0; padding: 17px; background: radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--h) 30%, var(--card)), color-mix(in srgb, var(--h) 9%, var(--card)) 72%); }
@@ -576,6 +581,8 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .hero-title { font-size: 1.75rem; font-weight: 750; line-height: 1.1; letter-spacing: -.02em; margin: 3px 0 4px; }
 .hero-ic { flex: none; }
 .hero-ic > .ic { width: 3.75rem; height: 3.75rem; color: var(--muted); }
+.up-line { display: flex; align-items: center; gap: 5px; color: var(--good); font-weight: 600; }
+.up-line .ic { width: 1rem; height: 1rem; }
 .eyebrow { font-size: .84rem; font-weight: 650; color: color-mix(in srgb, var(--text) 74%, transparent); }
 .hero .muted { color: color-mix(in srgb, var(--text) 74%, transparent); }
 .done-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--good); }
@@ -621,7 +628,7 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .level-row { display: grid; gap: 7px; padding: 14px 0; border-top: 1px solid var(--line); }
 .level-next { display: flex; align-items: center; gap: 12px; }
 /* Home fills the screen: the main card takes whatever height is spare. */
-body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(--sab) - var(--tabbar-h) - 98px); }
+body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(--sab) - var(--tabbar-h) - 102px); }
 .home > .hero:has(.hero-list) { flex: 1 0 auto; max-height: 470px; }
 /* Lines that don't fit wrap into a second column, out of sight. With no room at all it takes none. */
 .hero-list { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; margin-top: -14px; }

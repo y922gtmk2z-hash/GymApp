@@ -93,6 +93,10 @@ export function restOn(st, date, today) {
   return restDay(st, today) === date ? 'due' : null;
 }
 
+/** The rest days in a list of dates: those chosen, and those due after a round, as each day saw it. Nothing past tomorrow is due yet. */
+export const restDays = (st, dates, today) => dates.filter((d) => !st.workouts.some((w) => w.date === d) && (isOff(st.away, d)
+  || (d <= today ? !!restOn({ ...st, workouts: st.workouts.filter((w) => w.date <= d) }, d, d) : d === addDays(today, 1) && !!restOn(st, d, today))));
+
 /** The most days a week this many workouts allow, with a rest day after each round. */
 export const mostDays = (n) => (n < 2 ? 7 : Math.floor((7 * n) / (n + 1)));
 

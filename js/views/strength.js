@@ -25,7 +25,7 @@ export function strengthLine(st, today, { small = false } = {}) {
   const open = () => (s.need === 'setup' ? setupSheet() : strengthSheet());
   if (s.need) {
     return small ? null : h('button.home-line', { type: 'button', onclick: open }, icon('dumbbell'),
-      h('span.grow', s.need === 'setup' ? 'See how strong you are' : [h('span.muted', 'Strength: '), 'finding your level']), icon('chev_r', '.go'));
+      h('span.grow', s.need === 'setup' ? 'See how strong you are' : [h('span.block', h('span.muted', 'Strength: '), 'finding your level'), h('span.small.muted.block', leftText(s))]), icon('chev_r', '.go'));
   }
   const gain = gainText(s);
   const name = LEVELS[s.level - 1];
@@ -33,6 +33,14 @@ export function strengthLine(st, today, { small = false } = {}) {
   if (small) return h('button.home-line.two', { type: 'button', onclick: open, 'aria-label': label }, h('span.grow', h('span', name), h('span.small.muted', `Level ${s.level} strength`)));
   return h('button.home-line.strength-line', { type: 'button', onclick: open, 'aria-label': label }, icon('dumbbell'),
     h('span.grow', h('span.level-top', h('span', h('span.muted', 'Strength: '), h('b', name)), h('span.small.muted.num', `Level ${s.level}`, gain ? h('span.gain-short', ` · up ${Math.round(s.gain)}%`) : null)), levelBar(s.score), gain ? h('span.small.muted.gain', gain) : null), icon('chev_r', '.go'));
+}
+
+/** What's left before there's a level: '2 more sessions each of push and pull', '1 more push and 2 more pull sessions to go'. The nearest movements only. */
+function leftText(s) {
+  const need = LEAST - s.moves.filter((m) => !m.finding).length;
+  const near = s.moves.filter((m) => m.finding).sort((a, b) => b.sessions - a.sessions).slice(0, need).map((m) => [BASELINE - m.sessions, labelOf(m).label.toLowerCase()]);
+  if (near.length > 1 && near[0][0] === near[1][0]) return `${near[0][0]} more session${near[0][0] > 1 ? 's' : ''} each of ${near[0][1]} and ${near[1][1]}`;
+  return `${near.map(([n, x]) => `${n} more ${x}`).join(' and ')} session${near[near.length - 1][0] > 1 ? 's' : ''} to go`;
 }
 
 /** What the app can't know: whose standards to use, and body weight when it isn't logged. */

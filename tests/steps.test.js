@@ -89,3 +89,13 @@ test('a lighter week comes first', () => {
   s.plans[weekStart(today)] = { deload: true, sessions: [] };
   assert.equal(lighterSoon(s, today), 'now');
 });
+
+test('how many lifts went better than last time', async () => {
+  const { liftsUp } = await import('../js/steps.js');
+  const was = workout(addDays(today, -7), [entry('bench_bb', 60, [8, 8, 8]), entry('row_bb', 50, [10, 10, 10]), entry('squat_bb', 80, [8, 8, 8]), entry('pullup', 0, [5, 4])]);
+  const run = (exercises, before = [was]) => { const w = workout(today, exercises); return liftsUp({ ...defaults(), workouts: [...before, w] }, w, LIBRARY); };
+  assert.deepEqual(run([entry('bench_bb', 62.5, [8, 8, 7]), entry('row_bb', 50, [11, 10, 10]), entry('squat_bb', 80, [8, 8, 8]), entry('pullup', 0, [6, 4])]), { up: 3, of: 4 });
+  assert.deepEqual(run([entry('bench_bb', 57.5, [12, 12, 12]), entry('row_bb', 50, [10, 10, 10, 10])]), { up: 0, of: 2 }, 'neither a lighter weight nor an extra set is doing better');
+  assert.deepEqual(run([entry('deadlift', 100, [5])]), { up: 0, of: 0 }, 'the first time has nothing to compare with');
+  assert.deepEqual(run([entry('bench_bb', 100, [8], { eased: true })]), { up: 0, of: 0 });
+});

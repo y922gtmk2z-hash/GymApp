@@ -52,6 +52,7 @@ export function workoutSheet(ctx, id) {
   const u = st.settings.units;
   sheet(w.name, (close) => h('div.stack',
     h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
+    workoutVolume(w).sets ? h('div.small.muted.num', workoutFacts(st, { ...w, durationSec: 0 }).join(' · ').concat(workoutVolume(w).volume ? ' lifted' : '')) : null,
     w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
     w.exercises.map((e) => h('div.ex-line.tall', howBtn(st, e.exId), h('div.grow', h('div.ex-name', exName(st, e.exId)),
       h('div.small.muted.num', setsText(e.sets, u, inSeconds(e))),
