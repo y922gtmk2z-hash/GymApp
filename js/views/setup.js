@@ -6,6 +6,7 @@ import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
 import * as I from '../ideas.js';
 import { arrange, cardsNow, newPlan, upNext } from '../rotation.js';
+import { spaced } from '../balance.js';
 import { cardsOf, mostDays, newCard } from '../schedule.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone } from '../util.js';
@@ -90,6 +91,7 @@ export function setupWizard({ first = false, from = null } = {}) {
       s.routine = newPlan(s, sessions, { date: todayFn(), at: Date.now() });
       s.builder.goal = d.goal;
       s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count(), count() > 1 ? 1 : 0)));
+      s.routine.cards = spaced(s.routine, { ...planCtx(s, d.goal), st: s, today: todayFn() });
       if (d.name.trim()) s.user.name = d.name.trim();
       s.onboarded = true;
     });
@@ -220,39 +222,6 @@ export function dropNext(s, dayId) {
   const wk = weekStart(todayFn());
   const p = s.plans[wk];
   if (p) p.sessions = p.sessions.filter((x) => x.dayId !== dayId || !x.edited || x.date || s.activeWorkout?.sessionId === x.id || s.workouts.some((w) => w.sessionId === x.id));
-}
-
-/** Cut the plan down in one go: tick what stays. */
-export function chooseDays() {
-  const st = store.get();
-  const all = upNext(st, todayFn());
-  const keep = new Set(all.map((d) => d.id));
-  const goal = goalFor(st.game.goals, weekStart(todayFn()));
-  let lower = true;
-  const body = h('div');
-  const left = () => cardsNow(st, todayFn()).filter((c) => c.rest || keep.has(c.day));
-  const most = () => { const n = left().filter((c) => c.day).length; return mostDays(n, left().length - n); };
-  const draw = () => {
-    const n = keep.size;
-    const cut = n && n < all.length;
-    body.replaceChildren(h('div.stack', h('p.small.muted', 'Untick what you don\'t want. The rest keep their order, and so do your rest days.'),
-      h('div.stack.tight', all.map((d) => h('button.swap-row.choose', { type: 'button', role: 'checkbox', 'aria-checked': String(keep.has(d.id)), 'data-id': d.id, onclick: () => { if (keep.has(d.id)) keep.delete(d.id); else keep.add(d.id); draw(); body.querySelector(`[data-id="${d.id}"]`)?.focus(); } },
-        bodyFig(levels(d.muscles), '.small-fig'), h('span.grow', h('b', d.name)), h('span.radio', keep.has(d.id) ? icon('check') : null)))),
-      n ? h('p.small.muted', R.balance(all.filter((d) => keep.has(d.id))) || 'Every muscle is covered.') : h('p.small.warn', 'Keep at least one.'),
-      cut && goal > most() ? h('label.check', h('input', { type: 'checkbox', checked: lower, onchange: (e) => { lower = e.target.checked; } }), h('span', `Aim for ${most()} days a week, not ${goal} `, h('span.small.muted', '(leaves time to rest)'))) : null,
-      h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', disabled: !cut, onclick: () => {
-        const before = clone({ routine: st.routine, game: st.game });
-        const aim = lower && goal > most() ? most() : null;
-        close();
-        store.commit((s) => {
-          s.routine = arrange(s, left(), { date: todayFn(), at: Date.now() });
-          if (aim) s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), aim);
-        });
-        toast(`${n} workout${n > 1 ? 's' : ''} in your plan`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
-      } }, cut ? `Keep ${n}` : 'Keep all'))));
-  };
-  draw();
-  const close = sheet('Choose workouts', body);
 }
 
 const now = () => ({ date: todayFn(), at: Date.now() });

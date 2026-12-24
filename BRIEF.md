@@ -375,15 +375,13 @@ Training days vary each week, so workouts no longer have one.
 - Everyone's plan starts as it was: their workouts, then one rest day.
 - Not built: patterns to pick from, several schedules, dates.
 
-## 7w. [R25] Balance my plan (2026-12-24)
-- For a plan someone made themselves, where one workout is too much and another not enough. A button in Plan.
-- It evens out the size of each workout, moves an exercise to the workout it belongs in, trims what's too much and fills what's thin. Workouts stay about their muscles.
-- Goals are part of it: the lift goes in twice each time round where a workout suits it, with two days between, first in the workout and in reps that suit it. A goal still at 0 gets the lift that builds up to it.
-- Most of what was chosen stays.
-- The schedule changes only when it needs to. The same muscles worked hard two days running: workouts change places, then a rest day moves, then one more goes in if the weekly goal still fits. Nothing in the plan suits a muscle or a goal: a new workout, away from the same muscles.
-- The new order is shown with what moved, what's new and why. "Change my schedule too" can be turned off, and the exercises are still evened out.
-- It shows each workout before and after, with every change in words, and where each goal is trained. "Use this" or "Keep mine", with Undo. If there's nothing to change it says so.
-- What it can't fix is said, not squeezed in: muscles there's no room for, or ones still worked two days running.
+## 7w. [R25] Your plan needs a tweak (2026-12-24)
+- For a plan someone made themselves. The app says when something's really wrong, at the top of Plan, and nothing when the plan's fine. No button to press.
+- What counts: a goal that isn't trained, a muscle nothing trains, the same muscles hard two days running, a workout far bigger or smaller than the rest, too little for a main muscle.
+- Three lines at most, each with what's wrong and what fixing it does. "Fix it" does it in one tap, with Undo. "Not now" hides those for 4 weeks. "See every change" has the detail.
+- It changes only what it takes. Workouts change places before a rest day moves or one is added, and a workout is added only when nothing in the plan suits. Goals are put in first, twice each time round where that fits.
+- Tried first and turned down as too complicated: a "Balance my plan" button with every change listed and a checkbox for the schedule.
+- "Choose which workouts to keep" and the line on what's not in the plan are gone. A workout can be taken out by opening it.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

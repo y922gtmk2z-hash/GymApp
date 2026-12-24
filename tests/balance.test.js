@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { balancePlan } from '../js/balance.js';
+import { CHECK_QUIET, planCheck, problems, spaced } from '../js/balance.js';
 import { defaults, validate } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
 import { estimateSessionSec, isAvailable } from '../js/engine.js';
 import { musclesIn } from '../js/routine.js';
+import { addDays } from '../js/util.js';
 import { arrange, cardsNow } from '../js/rotation.js';
 import { routineOf } from './helpers.js';
 
@@ -22,7 +23,9 @@ const stateOf = (days, goals = []) => {
   st.routine = { active: true, sessions: days, cards: days.flatMap((d, i) => [{ id: `c${i}`, day: d.id }, ...(i % 2 ? [{ id: `r${i}`, rest: true }] : [])]) };
   return st;
 };
-const balance = (st, o = {}) => balancePlan({ st, today, goal: 'general', focus: st.builder.focus, supersets: false, library: LIBRARY, profiles: st.profiles, settings: st.settings, prefs: { exclude: [], favourite: [] }, ...o });
+const argsOf = (st, o = {}) => ({ st, today, goal: 'general', focus: st.builder.focus, supersets: false, library: LIBRARY, profiles: st.profiles, settings: st.settings, prefs: { exclude: [], favourite: [] }, ...o });
+const check = (st, o) => planCheck(argsOf(st, o));
+const types = (r) => r.fixes.map((p) => p.type);
 const goal = (exId, o = {}) => ({ id: exId, exId, kind: 'kg', start: 60, target: 80, from: '2026-11-01', by: '2027-04-01', plan: true, ...o });
 const LOPSIDED = () => [
   day('a', [['bench_bb', 4], ['incline_bb', 4], ['bench_db', 4], ['cable_fly', 4], ['pushup', 3], ['ohp_bb', 4], ['lat_raise_db', 4], ['pushdown', 4], ['skull_bb', 4]]),
@@ -33,153 +36,128 @@ const LOPSIDED = () => [
 const spread = (days) => Math.max(...days.map(setsOf)) - Math.min(...days.map(setsOf));
 const idsOf = (d) => d.exercises.map((e) => e.exId);
 
-test('evens out a lopsided plan, and keeps its order and rest days when they work, and most of what was chosen', () => {
-  const st = stateOf(LOPSIDED());
-  const was = JSON.stringify(st);
-  const r = balance(st);
-  assert.equal(JSON.stringify(st), was, 'nothing changes until it\'s used');
-  assert.ok(r.changed);
-  assert.equal(spread(st.routine.sessions), 29);
-  assert.ok(spread(r.routine.sessions) <= 8, String(r.routine.sessions.map(setsOf)));
-  assert.deepEqual(r.routine.sessions.map((d) => d.id), ['a', 'b', 'c', 'd']);
-  assert.deepEqual(r.routine.cards, st.routine.cards);
-  assert.deepEqual(validate({ ...st, routine: r.routine }), []);
-  const now = r.routine.sessions.flatMap(idsOf);
-  const kept = st.routine.sessions.flatMap(idsOf).filter((id) => now.includes(id));
-  assert.ok(kept.length >= 18, `${kept.length} of 21 stay`);
-  assert.deepEqual(r.short, []);
-});
-
-test('moves an exercise to the workout it belongs in, and says so in both', () => {
-  const r = balance(stateOf(LOPSIDED()));
-  const lines = (id) => r.days.find((d) => d.id === id).lines;
-  assert.ok(lines('a').some((l) => l.type === 'to' && l.exId === 'ohp_bb' && l.day === 'd'));
-  assert.ok(lines('d').some((l) => l.type === 'from' && l.exId === 'ohp_bb' && l.day === 'a'));
-  // Each workout still trains what it did, and nothing that doesn't go with it.
-  assert.deepEqual(r.routine.sessions.map((d) => d.muscles), [['chest', 'triceps'], ['back', 'biceps'], ['quads', 'hamstrings', 'glutes', 'calves'], ['shoulders', 'core']]);
-});
-
-test('a plan that\'s fine is left alone, and asking twice gives the same answer', () => {
-  const fine = { ...stateOf([]), routine: routineOf(4, { goal: 'general' }) };
-  assert.equal(balance(fine).changed, false);
-  for (const goals of [[], [goal('bench_bb')], [goal('bench_bb'), goal('squat_bb'), goal('deadlift')]]) {
-    const st = stateOf(LOPSIDED(), goals);
-    const r = balance(st);
-    assert.equal(balance({ ...st, routine: r.routine }).changed, false);
-  }
-});
-
-test('goals are trained: twice each time round, days apart, first, and in reps that suit them', () => {
-  const st = stateOf(LOPSIDED(), [goal('bench_bb')]);
-  const r = balance(st);
-  assert.deepEqual(r.goals.map((g) => [g.exId, g.days]), [['bench_bb', ['a', 'd']]], 'a rest day between the two');
-  for (const id of ['a', 'd']) {
-    const [e] = r.routine.sessions.find((d) => d.id === id).exercises;
-    assert.deepEqual([e.exId, e.repMin, e.repMax], ['bench_bb', 3, 6]);
-  }
-  assert.ok(r.routine.sessions[0].exercises[0].sets >= 4, 'never less of it than there was');
-  // One that isn't in the plan at all.
-  const missing = balance(stateOf(LOPSIDED(), [goal('ohp_db')]));
-  assert.ok(missing.goals[0].days.includes('d'));
-  // Two for the legs don't end up on a back day because of each other.
-  const legs = balance(stateOf(LOPSIDED(), [goal('deadlift'), goal('squat_bb')]));
-  assert.deepEqual(legs.goals.map((g) => g.days), [['b', 'c'], ['c']]);
-});
-
-test('a goal still at 0 gets its stand-in, and nothing asks for a pull-up nobody can do', () => {
-  const st = stateOf(LOPSIDED(), [goal('pullup', { kind: 'reps', start: 0, target: 5 })]);
-  const r = balance(st);
-  assert.equal(r.goals[0].exId, 'lat_pulldown');
-  assert.equal(r.routine.sessions[1].exercises[0].exId, 'lat_pulldown');
-  assert.ok(![r, balance(stateOf(LOPSIDED()))].some((x) => x.routine.sessions.some((d) => idsOf(d).some((id) => ['pullup', 'chinup'].includes(id)))));
-});
-
-test('what a trial is watching stays, and so does anything ruled out or resting stay out', () => {
-  const st = stateOf(LOPSIDED());
-  st.coach.trials = [{ id: 't', since: today, weeks: 4, watch: ['incline_bb'], before: {}, undo: [] }];
-  assert.ok(idsOf(balance(st).routine.sessions[0]).includes('incline_bb'));
-  const added = (r) => r.days.flatMap((d) => d.lines.filter((l) => l.type === 'in').map((l) => l.exId));
-  const [one] = added(balance(stateOf(LOPSIDED())));
-  assert.ok(one);
-  assert.ok(!added(balance(stateOf(LOPSIDED()), { prefs: { exclude: [one], favourite: [] } })).includes(one));
-  assert.deepEqual(balance(stateOf(LOPSIDED(), [goal('bench_bb')]), { prefs: { exclude: ['bench_bb'], favourite: [] } }).goals, [], 'a goal whose lift is resting waits');
-});
-
 const CHEST = [['bench_bb', 4], ['incline_bb', 4], ['cable_fly', 3], ['pushdown', 3], ['skull_bb', 3]];
 const SHOULDERS = [['ohp_bb', 4], ['lat_raise_db', 4], ['face_pull', 3], ['oh_ext_db', 3], ['plank', 3]];
 const BACK = [['row_bb', 4], ['lat_pulldown', 4], ['cable_row', 3], ['curl_bb', 3], ['hammer_curl', 3]];
 const LEGS = [['squat_bb', 4], ['rdl_bb', 4], ['lying_leg_curl', 3], ['hip_thrust_bb', 3], ['calf_standing_m', 3]];
 const order = (r) => r.schedule.after.map((c) => c.day || '-').join(' ');
+const linesOf = (r) => r.days.flatMap((d) => d.lines);
 
-test('muscles worked two days running: workouts change places, and the rest days stay put', () => {
+test('says nothing about a plan that\'s fine, even if it could be a bit more even', () => {
+  const days = [day('chest', CHEST), day('back', BACK), day('legs', LEGS), day('shoulders', SHOULDERS)];
+  assert.equal(check(stateOf(days)), null);
+  assert.equal(check(stateOf(days, [goal('bench_bb')])), null, 'a goal trained once is trained');
+  assert.equal(check({ ...stateOf([]), routine: { active: true, sessions: [] } }), null);
+});
+
+test('plans the app makes itself never need fixing', () => {
+  for (const style of ['strength', 'muscle', 'general']) for (let n = 1; n <= 6; n++) for (const aim of [2, 3, 4, 5]) {
+    const st = { ...stateOf([]), routine: routineOf(n, { goal: style }) };
+    st.game.goals = [{ from: '2026-01-05', n: aim }];
+    st.routine.cards = spaced(st.routine, argsOf(st));
+    assert.equal(planCheck(argsOf(st, { goal: style })), null, `${style}, ${n} workouts, ${aim} days`);
+  }
+});
+
+test('too much one day and too little another: evened out, and most of what was chosen stays', () => {
+  const st = stateOf(LOPSIDED());
+  const was = JSON.stringify(st);
+  const r = check(st);
+  assert.equal(JSON.stringify(st), was, 'nothing changes until it\'s used');
+  assert.deepEqual([types(r).includes('long'), types(r).includes('thin')], [true, true]);
+  assert.ok(spread(r.routine.sessions) <= 12, String(r.routine.sessions.map(setsOf)));
+  assert.deepEqual(r.routine.sessions.map((d) => d.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(r.routine.cards, st.routine.cards);
+  assert.deepEqual(validate({ ...st, routine: r.routine }), []);
+  const now = r.routine.sessions.flatMap(idsOf);
+  assert.ok(st.routine.sessions.flatMap(idsOf).filter((id) => now.includes(id)).length >= 18);
+  // Every workout it says it fixed did change.
+  for (const p of r.fixes.filter((x) => x.day)) assert.ok(r.days.find((d) => d.id === p.day).lines.length);
+});
+
+test('muscles worked two days running: workouts change places, and nothing else does', () => {
   const st = stateOf([day('chest', CHEST), day('shoulders', SHOULDERS), day('back', BACK), day('legs', LEGS)]);
-  const r = balance(st);
+  const r = check(st);
+  assert.deepEqual(types(r), ['close']);
+  assert.deepEqual(r.fixes[0].muscles, ['shoulders', 'triceps']);
   assert.equal(order(r), 'chest back - shoulders legs -');
-  assert.ok(r.schedule.changed);
-  assert.deepEqual(r.schedule.fixed.map((c) => [c.a, c.b, c.muscles]), [['chest', 'shoulders', ['shoulders', 'triceps']]]);
-  assert.deepEqual(r.schedule.left, []);
   assert.equal(r.schedule.moved.length, 1);
   assert.ok(['c1', 'c2'].includes(r.schedule.moved[0]), 'a workout, not the rest day');
-  // Asked to leave it, it does, and still says so.
-  const kept = balance(st, { keep: true });
-  assert.equal(order(kept), 'chest shoulders - back legs -');
-  assert.equal(kept.schedule.changed, false);
-  assert.deepEqual(kept.schedule.left.map((c) => [c.a, c.b]), [['chest', 'shoulders']]);
-  // Nothing wrong with the order: it isn't touched.
-  assert.equal(balance(stateOf([day('chest', CHEST), day('back', BACK), day('legs', LEGS), day('shoulders', SHOULDERS)])).schedule.changed, false);
+  assert.deepEqual(linesOf(r), []);
 });
 
 test('when no order helps, a rest day goes between them, as long as the weekly goal still fits', () => {
   const st = stateOf([day('a', [['squat_bb', 4], ['bench_bb', 4], ['row_bb', 4], ['ohp_bb', 3], ['rdl_bb', 4]]), day('b', [['leg_press', 4], ['bench_db', 4], ['cable_row', 4], ['ohp_db', 3], ['lying_leg_curl', 4]])]);
   st.game.goals = [{ from: '2026-01-05', n: 3 }];
-  assert.equal(order(balance(st)), 'a - b -');
+  assert.equal(order(check(st)), 'a - b -');
   st.game.goals = [{ from: '2026-01-05', n: 4 }];
-  const r = balance(st);
-  assert.equal(order(r), 'a b -');
-  assert.equal(r.schedule.left.length, 1, 'said instead');
+  assert.ok(!check(st)?.schedule.changed);
 });
 
-test('adds a workout for what nothing in the plan suits, a goal included', () => {
+test('adds a workout for what nothing in the plan suits, a goal included, and leaves the others alone', () => {
   const st = stateOf([day('chest', CHEST), day('back', BACK), day('shoulders', SHOULDERS)], [goal('squat_bb')]);
-  const r = balance(st);
+  const r = check(st);
+  assert.deepEqual(types(r).slice(0, 2), ['goal', 'missing']);
   assert.equal(r.routine.sessions.length, 4);
   const added = r.days.find((d) => !d.before);
   assert.deepEqual(added.after.muscles, ['quads', 'hamstrings', 'glutes', 'calves']);
   assert.equal(added.after.exercises[0].exId, 'squat_bb');
+  assert.ok(setsOf(added.after) <= 21, 'about the size of the others');
   assert.deepEqual(r.goals[0].days, [added.id]);
-  assert.deepEqual(r.short, []);
+  assert.ok(r.days.every((d) => !d.before || !d.lines.length));
   assert.deepEqual(validate({ ...st, routine: r.routine }), []);
-  assert.equal(balance({ ...st, routine: r.routine }).changed, false);
-  // Muscles somebody wants little of don't get one, and nor does a schedule that's to stay as it is.
+  // Not for muscles somebody wants little of.
   const few = stateOf([day('chest', CHEST), day('back', BACK), day('shoulders', SHOULDERS)]);
   few.builder.focus = { quads: 'minimal', hamstrings: 'minimal', glutes: 'minimal', calves: 'minimal' };
-  assert.equal(balance(few).routine.sessions.length, 3);
-  const kept = balance(st, { keep: true });
-  assert.equal(kept.routine.sessions.length, 3);
-  assert.ok(kept.short.includes('hamstrings'));
+  assert.ok(!check(few) || check(few).routine.sessions.length === 3);
+});
+
+test('goals: one that isn\'t trained is put in, first and in reps that suit it', () => {
+  const st = stateOf([day('chest', CHEST), day('back', BACK), day('legs', LEGS), day('shoulders', SHOULDERS)], [goal('deadlift')]);
+  const r = check(st);
+  assert.equal(r.fixes[0].type, 'goal');
+  const [on] = r.goals[0].days;
+  const [e] = r.routine.sessions.find((d) => d.id === on).exercises;
+  assert.deepEqual([e.exId, e.repMin, e.repMax], ['deadlift', 3, 6]);
+  // Nothing at 0 is asked for: its stand-in is what counts.
+  const zero = check(stateOf(LOPSIDED(), [goal('pullup', { kind: 'reps', start: 0, target: 5 })]));
+  assert.equal(zero.goals[0].exId, 'lat_pulldown');
+  assert.ok(zero.routine.sessions.every((d) => !idsOf(d).some((id) => ['pullup', 'chinup'].includes(id))));
+  // One whose lift is resting waits.
+  assert.deepEqual(check(stateOf(LOPSIDED(), [goal('bench_bb')]), { prefs: { exclude: ['bench_bb'], favourite: [] } }).goals, []);
+});
+
+test('what a trial is watching stays, and what\'s ruled out isn\'t added', () => {
+  const st = stateOf(LOPSIDED());
+  st.coach.trials = [{ id: 't', since: today, weeks: 4, watch: ['incline_bb'], before: {}, undo: [] }];
+  assert.ok(idsOf(check(st).routine.sessions[0]).includes('incline_bb'));
+  const added = (r) => linesOf(r).filter((l) => l.type === 'in').map((l) => l.exId);
+  const [one] = added(check(stateOf(LOPSIDED())));
+  assert.ok(one);
+  assert.ok(!added(check(stateOf(LOPSIDED()), { prefs: { exclude: [one], favourite: [] } })).includes(one));
+});
+
+test('put off, it\'s quiet for 4 weeks, unless something else comes up', () => {
+  const st = stateOf([day('chest', CHEST), day('shoulders', SHOULDERS), day('back', BACK), day('legs', LEGS)]);
+  st.dismissed = { 'balance:close:chest:shoulders': today };
+  assert.equal(check(st), null);
+  assert.ok(check(st, { today: addDays(today, CHECK_QUIET) }));
+  st.routine.sessions[3] = day('legs', LEGS.slice(0, 2));
+  assert.ok(types(check(st)).includes('thin'));
 });
 
 test('taking a new schedule keeps what\'s been done, and is settled once taken', () => {
   const st = stateOf([day('chest', CHEST), day('shoulders', SHOULDERS), day('back', BACK), day('legs', LEGS)]);
   st.routine.from = { date: '2026-12-22', at: 1, had: [], rested: [] };
   st.workouts = [{ id: 'w', date: '2026-12-23', endedAt: 20, cardio: [], prs: [], exercises: CHEST.map(([exId, n]) => ({ exId, sets: Array.from({ length: n }, () => ({ kg: 20, reps: 8, done: true })) })) }];
-  const r = balance(st);
+  const r = check(st);
   const next = { ...st, routine: arrange(st, r.schedule.after, { date: today, at: 30 }, { sessions: r.routine.sessions }) };
   assert.notEqual(r.schedule.after.find((c) => c.day).day, 'chest', 'not again straight after yesterday');
   assert.deepEqual(cardsNow(next, today), r.schedule.after);
-  assert.deepEqual(next.routine.sessions.map((d) => d.id).sort(), ['back', 'chest', 'legs', 'shoulders']);
-  assert.equal(balance(next).changed, false);
+  assert.equal(check(next), null);
 });
 
-test('names people typed stay, and others follow the muscles', () => {
-  const days = LOPSIDED();
-  days[3] = { ...days[3], name: 'Friday pump', named: true };
-  const r = balance(stateOf(days, [goal('bench_bb')]));
-  assert.equal(r.routine.sessions[3].name, 'Friday pump');
-  assert.equal(r.routine.sessions[1].name, 'Back & biceps');
-});
-
-test('whatever the plan, it fits the time and the equipment, and nothing\'s in a workout twice', () => {
+test('whatever the plan: it fits the time and the equipment, nothing\'s in twice, and one fix is enough', () => {
   let seed = 11;
   const rnd = (n) => { seed = (seed * 16807) % 2147483647; return seed % n; };
   const themes = [['chest', 'triceps'], ['back', 'biceps'], ['quads', 'hamstrings', 'glutes', 'calves'], ['shoulders', 'core'], ['chest', 'back']];
@@ -193,13 +171,15 @@ test('whatever the plan, it fits the time and the equipment, and nothing\'s in a
       return day(`d${i}`, ids.map((id) => [id, 2 + rnd(4)]), { profileId, minutes: k % 2 ? 45 : 60 });
     });
     const st = stateOf(days, k % 3 ? [goal(['bench_bb', 'squat_bb'][k % 2])] : []);
-    const r = balance(st);
+    const r = check(st);
+    if (!r) continue;
     for (const d of r.routine.sessions) {
-      assert.ok(estimateSessionSec(d) <= d.minutes * 60, `${k}: too long`);
-      assert.equal(new Set(idsOf(d)).size, d.exercises.length);
       const was = days.find((x) => x.id === d.id);
+      assert.ok(estimateSessionSec(d) <= Math.max(d.minutes * 66, was ? estimateSessionSec(was) : 0), `${k}: too long`);
+      assert.equal(new Set(idsOf(d)).size, d.exercises.length);
       for (const e of d.exercises) assert.ok((was && idsOf(was).includes(e.exId)) || isAvailable(ex(e.exId), profile));
     }
-    assert.ok(spread(r.routine.sessions) <= Math.max(12, spread(days)), `${k}: ${r.routine.sessions.map(setsOf)}`);
+    assert.ok(problems({ ...r.routine, cards: r.schedule.after }, argsOf(st)).length < problems({ ...st.routine, cards: r.schedule.before }, argsOf(st)).length, `${k}`);
+    assert.equal(check({ ...st, routine: r.routine }), null, `${k}: asked again`);
   }
 });

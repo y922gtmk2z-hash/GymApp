@@ -11,10 +11,10 @@ import { goalFor, setGoal } from '../streak.js';
 import { moveToPlace } from '../place.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 import { mostOf } from '../schedule.js';
-import { STYLES, addRest, addWorkout, chooseDays, editDay, setupWizard } from './setup.js';
+import { STYLES, addRest, addWorkout, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayRow } from './away.js';
-import { balanceSheet } from './balance.js';
+import { balanceCard } from './balance.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText } from './common.js';
 
 export function render(root, ctx) {
@@ -29,21 +29,19 @@ export function render(root, ctx) {
   }
   const stack = h('div.stack');
   root.append(stack);
-  const coach = coachCard(ctx, { today });
-  stack.append(...[coach, trialNote(st), blockNote(st, today),
+  // One thing at a time: what's wrong with the plan comes before ideas for it.
+  const check = balanceCard(st, today);
+  const coach = check || st.dismissed.balance === today ? null : coachCard(ctx, { today });
+  stack.append(...[check || coach, trialNote(st), blockNote(st, today),
     plan.deload ? h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), plan.forGoal ? 'Fewer sets and lower weights, so your goal lift can climb after it.' : 'Fewer sets and lower weights, to recover.')) : null].filter(Boolean));
 
   stack.append(h('p.small.muted', 'The top one is next, then it repeats. Drag to reorder, tap to change.'), queue(st, today),
     h('div.row.nowrap.even', h('button.btn', { type: 'button', 'aria-label': 'Add a workout', onclick: () => addWorkout() }, icon('plus'), 'Workout'),
       h('button.btn', { type: 'button', 'aria-label': 'Add a rest day', onclick: () => addRest() }, icon('plus'), 'Rest day')));
-  stack.append(h('button.btn.block', { type: 'button', onclick: () => balanceSheet() }, icon('balance'), 'Balance my plan'));
-  const fits = coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
+  const fits = check || coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
   if (fits) stack.append(fits);
-  const gap = R.balance(st.routine.sessions);
-  if (gap) stack.append(h('p.small.muted', gap));
   stack.append(volumeCard(st, today),
     h('div.row.nowrap.even', h('button.btn', { type: 'button', onclick: () => openBuilder() }, icon('dumbbell'), 'Training style'), awayRow(today)),
-    ...(st.routine.sessions.length > 3 ? [h('button.link-btn', { type: 'button', onclick: () => chooseDays() }, 'Choose which workouts to keep')] : []),
     h('button.link-btn', { type: 'button', onclick: () => setupWizard() }, 'Start a new plan'));
 }
 
