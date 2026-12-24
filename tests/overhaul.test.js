@@ -139,7 +139,7 @@ test('quick workout: shuffle varies it, exclusions hold, impossible asks explain
   assert.notDeepEqual(quick({ shuffle: 1 }).session.exercises.map((e) => e.exId), a);
   assert.deepEqual(quick({}).session.exercises.map((e) => e.exId), a);
   assert.ok(!quick({ prefs: { exclude: ['bench_bb'] } }).session.exercises.some((e) => e.exId === 'bench_bb'));
-  const none = quick({ muscles: ['back'], equipment: [] });
+  const none = quick({ muscles: ['back'], equipment: [], prefs: { exclude: LIBRARY.filter((e) => e.primary === 'back').map((e) => e.id) } });
   assert.equal(none.session, null);
   assert.match(none.warnings[0], /back/);
   assert.match(quick({ minutes: 10, muscles: [...MUSCLES] }).warnings.join(), /Not enough time/);

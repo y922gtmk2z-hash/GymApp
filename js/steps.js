@@ -3,7 +3,7 @@
 import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
-import { addIncrement, loadKind } from './units.js';
+import { addIncrement, isHarder, loadKind } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
 
 /** Sessions before the weight says much about someone. */
@@ -35,11 +35,12 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
   const next = hist.length ? nextFor(st, ex, planned, { today, profile }) : null;
   if (!next) return null;
   const units = st.settings.units;
-  const kg = mainWeight(hist[0].sets, hist[0].repMin ?? planned.repMin);
-  const more = addIncrement(kg, loadKind(ex), units);
+  const kind = loadKind(ex);
+  const kg = mainWeight(hist[0].sets, hist[0].repMin ?? planned.repMin, kind);
+  const more = addIncrement(kg, kind, units);
   if (!(kg > 0) || more === kg) return null;
   const max = maxKgAt(profile, ex);
-  const state = next.reason === 'range' ? 'range' : next.kg > kg + 1e-6 ? 'up' : next.kg < kg - 1e-6 ? 'down' : max && kg >= max - 1e-9 ? 'max' : 'hold';
+  const state = next.reason === 'range' ? 'range' : isHarder(next.kg, kg, kind) ? 'up' : isHarder(kg, next.kg, kind) ? 'down' : max && kg >= max - 1e-9 ? 'max' : 'hold';
   const toGo = hist[0].sets.filter((s) => (s.kg || 0) === kg).reduce((a, s) => a + Math.max(0, planned.repMax - s.reps), 0);
   let sessions = 1;
   while (hist[sessions] && daysBetween(hist[sessions].date, hist[sessions - 1].date) < AGES) sessions++;
@@ -92,11 +93,11 @@ export function liftsUp(st, w, library) {
     const was = hist.find((h) => h.date < w.date);
     if (!now || !was) continue;
     of++;
-    const [a, b] = [now, was].map((h) => { const kg = mainWeight(h.sets, h.repMin ?? 1); return { kg, reps: h.sets.filter((s) => (s.kg || 0) === kg).map((s) => s.reps).sort((x, y) => y - x) }; });
+    const [a, b] = [now, was].map((h) => { const kg = mainWeight(h.sets, h.repMin ?? 1, loadKind(ex)); return { kg, reps: h.sets.filter((s) => (s.kg || 0) === kg).map((s) => s.reps).sort((x, y) => y - x) }; });
     // An extra set isn't doing better, so only as many as both had count.
     const n = Math.min(a.reps.length, b.reps.length);
     const sum = (x) => x.reps.slice(0, n).reduce((t, r) => t + r, 0);
-    if (a.kg > b.kg + 1e-6 || (Math.abs(a.kg - b.kg) <= 1e-6 && sum(a) > sum(b))) up++;
+    if (isHarder(a.kg, b.kg, loadKind(ex)) || (Math.abs(a.kg - b.kg) <= 1e-6 && sum(a) > sum(b))) up++;
   }
   return { up, of };
 }

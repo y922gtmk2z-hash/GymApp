@@ -1,6 +1,7 @@
 // Weight units. Storage is always kg; lb is display only. Pure.
 
 import { isTimed } from './data.js';
+// 'assisted' is a machine's help: a weight like any other to log, but less of it is harder.
 
 export const LB = 0.45359237;
 
@@ -38,6 +39,9 @@ export function loadKind(ex) {
   return 'bodyweight';
 }
 
+/** '40 kg', or '40 kg help' on an assisted machine. */
+export const loadText = (kg, ex, units) => fmtWeight(kg, units) + (loadKind(ex) === 'assisted' ? ' help' : '');
+
 const LOADS = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'];
 /** Is there a weight to enter? Not for bodyweight or bands, nor for an exercise that can only be done that way with this kit. */
 export function usesWeight(ex, kit = null) {
@@ -66,6 +70,7 @@ export const setText = (s, units, timed = false) => (s.kg ? `${fmtWeight(s.kg, u
 /** Weight increment in the DISPLAY unit, or 0 for reps-only kinds. */
 export function increment(kind, units) {
   if (kind === 'bodyweight' || kind === 'bands') return 0;
+  if (kind === 'assisted') return units === 'lb' ? 10 : 5;
   if (units === 'lb') return 5;
   if (kind === 'dumbbell') return 2;
   if (kind === 'kettlebell') return 4;
@@ -80,11 +85,20 @@ export function roundDownToIncrement(kg, kind, units) {
   return toKg(Math.max(0, r), units);
 }
 
-/** Add the increment in display units and convert back to kg. */
+/** One step harder, in display units and converted back to kg: more weight, or less help. The last step of help stays. */
 export function addIncrement(kg, kind, units) {
   const inc = increment(kind, units);
   if (!inc) return kg;
+  if (kind === 'assisted') { const v = fromKg(kg, units) - inc; return v > 1e-6 ? toKg(v, units) : kg; }
   return toKg(fromKg(kg, units) + inc, units);
 }
+
+/** Easier by a share (0.1 is 10%): less weight, or a step or two more help. */
+export function easeWeight(kg, by, kind, units) {
+  return kind === 'assisted' ? toKg(fromKg(kg, units) + increment(kind, units) * (by >= 0.2 ? 2 : 1), units) : roundDownToIncrement(kg * (1 - by), kind, units);
+}
+
+/** Is one weight harder than another? */
+export const isHarder = (a, b, kind) => (kind === 'assisted' ? a < b - 1e-6 : a > b + 1e-6);
 
 /** Body weight to one decimal place (lifting weights use plate rounding instead). */

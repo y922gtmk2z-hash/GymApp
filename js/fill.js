@@ -1,6 +1,6 @@
 // Choose exercises for a session from its muscles, time and equipment. Pure and deterministic.
 import { MUSCLE_LABEL } from './data.js';
-import { availableExercises, estimateSessionSec, repRest, pairSupersets, orderSession, MUSCLE_PRIORITY as PRIORITY } from './engine.js';
+import { availableExercises, estimateSessionSec, repRest, pairSupersets, orderSession, MUSCLE_PRIORITY as PRIORITY, worthwhile } from './engine.js';
 
 /**
  * args:
@@ -19,7 +19,7 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
   const exclude = new Set(prefs.exclude || []);
   const fav = new Set(prefs.favourite || []);
   const elsewhere = new Set(avoid);
-  const pool = availableExercises(library, { equipment }).filter((e) => !exclude.has(e.id));
+  const pool = worthwhile(availableExercises(library, { equipment }).filter((e) => !exclude.has(e.id)));
   const order = (m) => (focus[m] === 'priority' ? 0 : load[m] ? 200 : 100) + PRIORITY.indexOf(m);
   const wanted = PRIORITY.filter((m) => muscles.includes(m)).sort((a, b) => order(a) - order(b));
   const byMuscle = {};

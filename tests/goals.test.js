@@ -277,8 +277,9 @@ test('from none, the plan trains the closest lift instead, then adds small sets 
   assert.equal(applyEdits(none, G.goalEdits(none, g, ctx0()), ctx0()).sessions.filter((d) => d.exercises[0].exId === 'lat_pulldown').length, 2);
   const home = { ...planOf(['pullup', 'curl_db'], ['pushup', 'curl_db']) };
   home.sessions.forEach((d) => { d.profileId = 'home'; });
-  assert.equal(applyEdits(home, G.goalEdits(home, g, ctx0()), ctx0()).sessions[0].exercises[0].exId, 'cs_row_db');
-  assert.equal(applyEdits(home, G.goalEdits(home, zero({ exId: 'pushup' }), ctx0()), ctx0()).sessions[1].exercises[0].exId, 'bench_db');
+  const kit = { ...ctx0(), profiles: ctx0().profiles.map((p) => (p.id === 'home' ? { ...p, equipment: ['bodyweight', 'dumbbell', 'bench', 'pullup_bar'] } : p)) };
+  assert.equal(applyEdits(home, G.goalEdits(home, g, kit), kit).sessions[0].exercises[0].exId, 'cs_row_db');
+  assert.equal(applyEdits(home, G.goalEdits(home, zero({ exId: 'pushup' }), kit), kit).sessions[1].exercises[0].exId, 'bench_db');
 });
 
 test('a first pull-up is suggested once the lifts say so, and push-ups never push out a bench goal', () => {

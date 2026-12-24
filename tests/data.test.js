@@ -38,13 +38,14 @@ test('gym profile has a compound for every muscle except calves/core/biceps', ()
   }
 });
 
-test('default home profile has at least 2 options per muscle', () => {
+test('home starts with no equipment, and every muscle still has something to do', () => {
+  assert.deepEqual(home.equipment, ['bodyweight', 'outdoors']);
   const avail = availableExercises(LIBRARY, home);
   for (const m of MUSCLES) {
     const n = avail.filter((e) => e.primary === m).length;
-    assert.ok(n >= 2, `home has only ${n} ${m} exercises`);
+    assert.ok(n >= (m === 'biceps' ? 1 : 2), `home has only ${n} ${m} exercises`);
   }
-  assert.ok(!avail.some((e) => e.equip.every((alt) => alt.some((t) => ['barbell', 'cable', 'machine'].includes(t)))));
+  assert.ok(!avail.some((e) => e.equip.every((alt) => alt.some((t) => ['barbell', 'dumbbell', 'bench', 'cable', 'machine', 'bands'].includes(t)))));
 });
 
 test('activities are valid and home has steady and interval options', () => {

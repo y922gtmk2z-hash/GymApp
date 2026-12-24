@@ -1,7 +1,7 @@
 // What a weight and a number of reps mean for each exercise, in words. Pure.
 // Bars count as the total, dumbbells as one of them, and work done with each arm or leg as one side's reps.
 import { displayWeight, loadKind, usesWeight } from './units.js';
-import { isTimed } from './data.js';
+import { isAssisted, isTimed } from './data.js';
 import { loadingFor } from './loading.js';
 
 /** One in each hand (or a pulley on each side). */
@@ -12,8 +12,8 @@ const SINGLES = ['row_db', 'oh_ext_db', 'goblet_squat', 'hip_thrust_db', 'kb_swi
 /** Each arm or leg does its own reps. */
 const SIDES = {
   arm: ['curl_db', 'incline_curl', 'hammer_curl', 'row_db', 'lat_raise_cable'],
-  leg: ['split_squat_db', 'split_squat_bw', 'lunge_db', 'step_up', 'sl_rdl_db', 'sl_glute_bridge', 'cable_kickback', 'calf_sl_db'],
-  side: ['pallof', 'side_plank', 'dead_bug', 'band_walk', 'side_bend_db'],
+  leg: ['split_squat_db', 'split_squat_bw', 'lunge_db', 'step_up', 'sl_rdl_db', 'sl_glute_bridge', 'cable_kickback', 'calf_sl_db', 'lunge_rev_bw', 'hinge_sl_bw', 'side_leg_raise', 'calf_sl_bw'],
+  side: ['pallof', 'side_plank', 'dead_bug', 'band_walk', 'side_bend_db', 'woodchop', 'bird_dog'],
 };
 /** Both arms can go together, or take turns. */
 const EITHER_WAY = ['curl_db', 'incline_curl', 'hammer_curl'];
@@ -21,12 +21,12 @@ const EITHER_WAY = ['curl_db', 'incline_curl', 'hammer_curl'];
 export const isPair = (ex) => PAIRS.includes(ex?.id);
 /** 'arm', 'leg' or 'side' when reps are counted for each, or null. */
 export const sideOf = (ex) => Object.keys(SIDES).find((k) => SIDES[k].includes(ex?.id)) || null;
-/** How many times over a logged weight and rep is really lifted: two dumbbells, both sides, or both. Curls with each arm are one dumbbell an arm. */
-export const timesLifted = (exId) => (isTimed(exId) ? 1 : (PAIRS.includes(exId) ? 2 : 1) * (sideOf({ id: exId }) && !EITHER_WAY.includes(exId) ? 2 : 1));
+/** How many times over a logged weight and rep is really lifted: two dumbbells, both sides, or both. None when the weight is help. Curls with each arm are one dumbbell an arm. */
+export const timesLifted = (exId) => (isAssisted(exId) ? 0 : isTimed(exId) ? 1 : (PAIRS.includes(exId) ? 2 : 1) * (sideOf({ id: exId }) && !EITHER_WAY.includes(exId) ? 2 : 1));
 const oneOf = (ex) => ['dumbbell', 'kettlebell'].includes(loadKind(ex));
 
 /** Under the number being typed: 'kg with bar', 'kg each'. */
-export const weightUnit = (ex, units) => (!usesWeight(ex) ? `+${units}` : loadKind(ex) === 'barbell' ? `${units} with bar` : isPair(ex) ? `${units} each` : units);
+export const weightUnit = (ex, units) => (!usesWeight(ex) ? `+${units}` : isAssisted(ex?.id) ? `${units} help` : loadKind(ex) === 'barbell' ? `${units} with bar` : isPair(ex) ? `${units} each` : units);
 /** 'reps', 'per arm', 'sec per side'. Short, to stay on one line. */
 export const repsUnit = (ex, timed = false) => { const side = sideOf(ex); return side ? `${timed ? 'sec ' : ''}per ${side}` : timed ? 'sec' : 'reps'; };
 
@@ -34,7 +34,7 @@ export const repsUnit = (ex, timed = false) => { const side = sideOf(ex); return
 export function countLine(ex, { weight = usesWeight(ex), timed = false } = {}) {
   const side = sideOf(ex);
   const one = weight && usesWeight(ex) && !SINGLES.includes(ex.id) && (oneOf(ex) ? `Weight of one ${loadKind(ex)}` : isPair(ex) ? 'Weight on one side' : null);
-  return [one, side && `${timed ? 'Seconds' : 'Reps'} for each ${side}`].filter(Boolean).map((t) => `${t}.`).join(' ') || null;
+  return [isAssisted(ex?.id) && 'Help from the machine. Less is harder', one, side && `${timed ? 'Seconds' : 'Reps'} for each ${side}`].filter(Boolean).map((t) => `${t}.`).join(' ') || null;
 }
 
 /** '60 kg in total: 20 kg bar + 20 each side.' `low` when it's lighter than the bar, so the bar was probably left out. */
@@ -59,7 +59,7 @@ export function countHelp(ex, { settings, weight = usesWeight(ex) }) {
   if (weight && usesWeight(ex)) {
     const { bar } = loadingFor(0, settings);
     const plate = u === 'lb' ? 25 : 10;
-    out.push(['Weight', kind === 'barbell' ? `The total, bar included. A ${bar} ${u} bar with ${plate} ${u} on each side is ${bar + 2 * plate} ${u}.`
+    out.push(['Weight', isAssisted(ex.id) ? 'How much the machine helps you: the number on the weight stack. Less help is harder, so it goes down as you get stronger.' : kind === 'barbell' ? `The total, bar included. A ${bar} ${u} bar with ${plate} ${u} on each side is ${bar + 2 * plate} ${u}.`
       : isPair(ex) && kind === 'cable' ? 'The weight on one side, not both added up.'
         : isPair(ex) ? `The weight of one dumbbell, not both added up. Two ${plate} ${u} dumbbells are ${plate} ${u}.`
           : SINGLES.includes(ex.id) ? `The weight of the ${kind} you're holding.`

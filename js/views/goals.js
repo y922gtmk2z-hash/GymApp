@@ -5,7 +5,7 @@ import * as store from '../store.js';
 import * as G from '../goals.js';
 import { applyEdits, describe, goalOptions } from '../coach.js';
 import { epley, isWorking } from '../stats.js';
-import { isTimed } from '../data.js';
+import { isAssisted, isTimed } from '../data.js';
 import { countText, fmtWeight, fromKg, toKg, usesWeight } from '../units.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid, clone } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
@@ -30,6 +30,7 @@ const howClose = (st, g, today) => G.firstOne(g, { ...st, library: library(st), 
 /** Why it's worth a try, in a sentence. */
 export function readyText(st, r) {
   const u = st.settings.units;
+  if (r.why === 'strength' && isAssisted(r.lift)) return `With the machine's help you're lifting about as much as you weigh, ${near(r.need, u)}.`;
   if (r.why === 'strength') return `Your ${exName(st, r.lift).toLowerCase()} points to about ${near(r.have, u)}, and a first one can come from about ${near(r.need, u)} at your weight.`;
   if (r.why === 'gain') return `Lifts for the same muscles are up about ${Math.round(r.gain.pct)}% since you started.`;
   return 'You\'ve been building up to it for a while, so it\'s worth a go.';
@@ -40,6 +41,7 @@ const near = (kg, u) => `${Math.round(fromKg(kg, u))} ${u}`;
 /** How far off, while it's too soon. */
 function buildingText(st, r) {
   const u = st.settings.units;
+  if (r.have && r.need && isAssisted(r.lift)) return `With the machine's help you're lifting about ${near(r.have, u)} of your ${near(r.need, u)}. Near all of it, you try a full one.`;
   if (r.have && r.need) return `Your ${exName(st, r.lift).toLowerCase()} is at about ${near(r.have, u)} for one rep. From about ${near(r.need, u)}, you try a full one.`;
   if (r.have && !r.weight) return 'Building strength. Add your weight with Check in to see how close you are.';
   return 'Building strength. You\'ll be asked to try a full one when your lifts have moved up.';
@@ -272,7 +274,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
   const lib = library(st);
   const inPlan = [...new Set((st.routine?.sessions || []).flatMap((d) => d.exercises.map((e) => e.exId)))];
   const logged = [...new Set(st.workouts.flatMap((w) => w.exercises.map((e) => e.exId)))].filter((x) => !inPlan.includes(x));
-  const order = (ids) => ids.filter((x) => exById(st, x) && !taken.has(x)).sort((a, b) => (exById(st, a).type === 'compound' ? 0 : 1) - (exById(st, b).type === 'compound' ? 0 : 1) || exName(st, a).localeCompare(exName(st, b)));
+  const order = (ids) => ids.filter((x) => exById(st, x) && !isAssisted(x) && !taken.has(x)).sort((a, b) => (exById(st, a).type === 'compound' ? 0 : 1) - (exById(st, b).type === 'compound' ? 0 : 1) || exName(st, a).localeCompare(exName(st, b)));
   const groups = [['In your plan', order(inPlan)], ['Done before', order(logged)], ['Everything else', order(lib.map((e) => e.id).filter((x) => !inPlan.includes(x) && !logged.includes(x)))]].filter(([, xs]) => xs.length);
   const g = old ? { ...old } : { id: uid(), exId: exId || groups[0][1][0], from: today, by: addDays(weekStart(today), 7 * 12 + 6), plan: !!st.routine?.active, target };
   let known = null;
@@ -317,7 +319,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
     const build = c.none ? edits().find((e) => e.type === 'first' || e.type === 'add' || e.type === 'reps')?.exId || r?.lift : null;
     changes.replaceChildren(...(c.none ? [h('h3', 'How you\'ll get there'), h('ol.steps-list', [
       `Your plan puts ${build ? exName(st, build).toLowerCase() : 'a lift for the same muscles'} first, twice a week. Everything else you do for those muscles counts too.`,
-      r?.need && r.have ? `From about ${near(r.need, u)} for one rep, your workout asks you to try a full ${lift()}. You're at about ${near(r.have, u)}.`
+      r?.need && r.have && isAssisted(r.lift) ? buildingText(st, r) : r?.need && r.have ? `From about ${near(r.need, u)} for one rep, your workout asks you to try a full ${lift()}. You're at about ${near(r.have, u)}.`
         : `When your lifts have moved up enough, your workout asks you to try a full ${lift()}.${r && !r.weight && r.lift ? ' Add your weight with Check in for a better guess.' : ''}`,
       `After your first, Home offers to add small sets of ${lift()}s${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
       h('h3', 'What changes in your plan')] : []), h('ul.changes', lines.map((l) => h('li', l)),

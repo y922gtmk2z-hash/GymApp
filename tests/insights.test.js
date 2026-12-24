@@ -74,6 +74,15 @@ test('an exercise that got easy moves on to a harder one', () => {
   assert.notEqual(at(11)?.key, 'harder:pushup');
 });
 
+test('something kept quiet can still be the next step up, unless it was ruled out', () => {
+  const plan = PPL().map((d) => d.map((e) => ({ ...e, restSec: 90 })));
+  plan[0].push(item('pike_pushup', { restSec: 60 }));
+  const s = trained(plan, { reps: (id) => (id === 'pike_pushup' ? 12 : 9), kg: (id, ago) => (id === 'pike_pushup' ? 0 : 60 - ago) });
+  const ask = (prefs) => C.suggest({ ...args(s), prefs }, C.PROGRESS);
+  assert.equal(ask({ exclude: ['pike_pushup_up'], favourite: [], quiet: ['pike_pushup_up'] })?.how, 'pike_pushup_up');
+  assert.notEqual(ask({ exclude: ['pike_pushup_up'], favourite: [], quiet: [] })?.how, 'pike_pushup_up');
+});
+
 test('a big muscle the plan has little for gets more', () => {
   const chesty = [[item('bench_bb', { restSec: 90 }), item('incline_bb', { restSec: 90 })], [item('squat_bb', { restSec: 90 }), item('rdl_bb', { restSec: 90 })], [item('bench_db', { restSec: 90 }), item('row_db', { sets: 2, restSec: 90 })]];
   const s = trained(chesty);

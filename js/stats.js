@@ -1,6 +1,6 @@
 // Training and body statistics. Pure, DOM-free.
 import { timesLifted } from './counting.js';
-import { inSeconds, isTimed } from './data.js';
+import { inSeconds, isAssisted, isTimed } from './data.js';
 import { addDays, daysBetween, weekStart as weekOf } from './util.js';
 
 export const E1RM_MAX_REPS = 12;
@@ -20,6 +20,7 @@ export const isWorking = (s) => s.done && !s.warmup && Number.isFinite(s.reps) &
 /** Best e1RM for an exercise entry (working sets up to 12 reps). */
 export function entryE1rm(entry) {
   let best = 0;
+  if (isAssisted(entry.exId)) return best; // that weight is help, not something lifted
   for (const s of entry.sets || []) {
     if (!isWorking(s) || s.reps > E1RM_MAX_REPS) continue;
     best = Math.max(best, epley(s.kg || 0, s.reps));
@@ -35,6 +36,13 @@ export function e1rmSeries(exId, workouts) {
     const v = entryE1rm(e);
     if (v > 0) byDate[w.date] = Math.max(byDate[w.date] || 0, v);
   }
+  return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
+}
+
+/** Least help used on an assisted machine, per workout date: [{x, y}]. */
+export function helpSeries(exId, workouts) {
+  const byDate = {};
+  for (const w of workouts) for (const e of w.exercises || []) if (e.exId === exId) for (const s of e.sets || []) if (isWorking(s) && s.kg) byDate[w.date] = Math.min(byDate[w.date] ?? Infinity, s.kg);
   return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
 }
 
@@ -71,9 +79,10 @@ export function recentAverage(series, today, days = 7) {
 
 // ---------- Workouts and PRs ----------
 
-/** Bests for one exercise across workouts: {e1rm, kg, repsAt: {kg: reps}} */
+/** Bests for one exercise across workouts: {e1rm, kg, repsAt: {kg: reps}}. On an assisted machine kg is the least help, and there's no e1rm. */
 export function exerciseBests(exId, workouts) {
   const b = { e1rm: 0, kg: 0, repsAt: {}, sessions: 0 };
+  const help = isAssisted(exId);
   for (const w of workouts) for (const e of w.exercises || []) {
     if (e.exId !== exId || oldHold(e)) continue;
     let any = false;
@@ -81,8 +90,10 @@ export function exerciseBests(exId, workouts) {
       if (!isWorking(s)) continue;
       any = true;
       const kg = s.kg || 0;
-      if (s.reps <= E1RM_MAX_REPS) b.e1rm = Math.max(b.e1rm, epley(kg, s.reps));
-      b.kg = Math.max(b.kg, kg);
+      if (help) { if (kg) b.kg = Math.min(b.kg || Infinity, kg); } else {
+        if (s.reps <= E1RM_MAX_REPS) b.e1rm = Math.max(b.e1rm, epley(kg, s.reps));
+        b.kg = Math.max(b.kg, kg);
+      }
       b.repsAt[kg] = Math.max(b.repsAt[kg] || 0, s.reps);
     }
     if (any) b.sessions++;
@@ -90,10 +101,10 @@ export function exerciseBests(exId, workouts) {
   return b;
 }
 
-/** Most reps ever done at weight >= kg. */
-function bestRepsAtOrAbove(bests, kg) {
+/** Most reps ever done at weight >= kg, or with no more help than this. */
+function bestRepsAtOrAbove(bests, kg, help) {
   let r = 0;
-  for (const [w, reps] of Object.entries(bests.repsAt)) if (Number(w) >= kg) r = Math.max(r, reps);
+  for (const [w, reps] of Object.entries(bests.repsAt)) if (help ? Number(w) <= kg : Number(w) >= kg) r = Math.max(r, reps);
   return r;
 }
 
@@ -104,22 +115,23 @@ function bestRepsAtOrAbove(bests, kg) {
 export function detectPRs(workout, prior) {
   const prs = [];
   for (const e of workout.exercises || []) {
-    const sets = (e.sets || []).filter(isWorking);
+    const help = isAssisted(e.exId);
+    const sets = (e.sets || []).filter((s) => isWorking(s) && (!help || s.kg));
     if (!sets.length || oldHold(e)) continue;
     const before = exerciseBests(e.exId, prior);
     if (!before.sessions) continue;
     let bestE = null;
     for (const s of sets) {
-      if (s.reps > E1RM_MAX_REPS) continue;
+      if (help || s.reps > E1RM_MAX_REPS) continue;
       const v = epley(s.kg || 0, s.reps);
       if (v > before.e1rm + 1e-9 && (!bestE || v > bestE.value)) bestE = { exId: e.exId, type: 'e1rm', value: v, kg: s.kg, reps: s.reps, previous: before.e1rm };
     }
     if (bestE) prs.push(bestE);
-    const heaviest = sets.reduce((a, s) => ((s.kg || 0) > (a.kg || 0) ? s : a), sets[0]);
-    if ((heaviest.kg || 0) > before.kg + 1e-9) prs.push({ exId: e.exId, type: 'weight', value: heaviest.kg, kg: heaviest.kg, reps: heaviest.reps, previous: before.kg });
+    const heaviest = sets.reduce((a, s) => ((help ? s.kg < a.kg : (s.kg || 0) > (a.kg || 0)) ? s : a), sets[0]);
+    if (help ? before.kg && heaviest.kg < before.kg - 1e-9 : (heaviest.kg || 0) > before.kg + 1e-9) prs.push({ exId: e.exId, type: 'weight', value: heaviest.kg, kg: heaviest.kg, reps: heaviest.reps, previous: before.kg });
     let bestR = null;
     for (const s of sets) {
-      const prev = bestRepsAtOrAbove(before, s.kg || 0);
+      const prev = bestRepsAtOrAbove(before, s.kg || 0, help);
       if (prev > 0 && s.reps > prev && (!bestR || s.reps - prev > bestR.value - bestR.previous)) {
         bestR = { exId: e.exId, type: 'reps', value: s.reps, kg: s.kg, reps: s.reps, previous: prev };
       }

@@ -388,7 +388,7 @@ function outgrown(a) {
     const last = exerciseHistory(e.exId, st.workouts).filter((h) => h.date > addDays(today, -42) && h.date <= today && !inSeconds(h)).slice(0, 3);
     if (last.length < 3 || last.some((h) => h.sets.some((s) => s.kg || s.reps < e.repMax))) continue;
     const days = st.routine.sessions.filter((d) => d.exercises.some((x) => x.exId === e.exId));
-    const to = harderThan(e.exId).map((id) => library.find((x) => x.id === id)).find((x) => x && !(a.prefs?.exclude || []).includes(x.id) && fits(x, days, profiles) && !days.some((d) => d.exercises.some((y) => y.exId === x.id)));
+    const to = harderThan(e.exId).map((id) => library.find((x) => x.id === id)).find((x) => x && (a.prefs?.quiet?.includes(x.id) || !(a.prefs?.exclude || []).includes(x.id)) && fits(x, days, profiles) && !days.some((d) => d.exercises.some((y) => y.exId === x.id)));
     if (!to) continue;
     return { key: `harder:${e.exId}`, kind: 'swap', how: to.id, title: `Ready for something harder than ${lower(name(e.exId))}?`,
       evidence: `You've done ${e.repMax} or more in every set, the last 3 times. ${name(to.id)} is the next step up.`,

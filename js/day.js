@@ -1,5 +1,5 @@
 // Adjusting to the day: a lighter session when you feel rough, a new weight when a set surprises, and why each number is what it is. Pure.
-import { addIncrement, loadKind, roundDownToIncrement } from './units.js';
+import { addIncrement, easeWeight, isHarder, loadKind } from './units.js';
 import { isWorking } from './stats.js';
 import { clone } from './util.js';
 
@@ -9,7 +9,7 @@ export function ease(entries, exOf, units) {
     if (entry.test || !entry.suggestion || entry.eased) return entry;
     const e = clone(entry);
     const kind = loadKind(exOf(e.exId));
-    const less = (kg) => (kg ? roundDownToIncrement(kg * 0.9, kind, units) : kg);
+    const less = (kg) => (kg ? easeWeight(kg, 0.1, kind, units) : kg);
     const open = (s) => !s.done;
     if (e.sets.filter((s) => !s.warmup).length > 2) {
       const last = e.sets.map((s, i) => (open(s) && !s.warmup ? i : -1)).filter((i) => i >= 0).pop();
@@ -37,11 +37,11 @@ export function surprise(entry, j, ex, units, maxKg = null) {
   const kind = loadKind(ex);
   if (s.reps >= entry.repMax + 2 || (s.reps >= entry.repMax && s.rir >= 4)) {
     const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units));
-    return kg > s.kg ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
+    return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
   }
   if (s.reps <= entry.repMin - 2) {
-    const kg = roundDownToIncrement(s.kg * 0.9, kind, units);
-    return kg > 0 && kg < s.kg ? { dir: 'down', kg, reps: entry.repMin, diff: entry.repMin - s.reps } : null;
+    const kg = easeWeight(s.kg, 0.1, kind, units);
+    return kg > 0 && isHarder(s.kg, kg, kind) ? { dir: 'down', kg, reps: entry.repMin, diff: entry.repMin - s.reps } : null;
   }
   return null;
 }
@@ -74,8 +74,23 @@ const WHY = {
   test_reps: 'Test day. One all-out set, then another try if you want it.',
 };
 
-/** Why the weight is what it is, in a sentence or two. */
-/** The same, for exercises without a weight. */
+/** On a machine that helps. Its number goes down as you get stronger. */
+const WHY_HELP = {
+  increase: 'You reached the top of your rep range on every set, so the machine helps a little less. Fewer reps at first is normal.',
+  increase_easy: 'You reached the top of your rep range with plenty left, so the help drops by two steps.',
+  reps: 'You\'re inside your rep range but not at the top yet. Same help, one more rep on each set. Reach the top on every set and the help goes down.',
+  repeat: 'Some sets fell short of your rep range last time. Same help, and one more rep on those.',
+  reps_only: 'The machine is hardly helping now, so try a full one without it.',
+  stall: 'Two sessions in a row fell short, so it gives you a step more help. A short step back usually gets things moving again.',
+  stuck: 'You\'ve been at this help for four sessions without gaining a rep, so it gives you a step more. Building back up usually gets things moving.',
+  deload: 'This is a lighter week, so you get a step more help. Next week carries on from where you were.',
+  range: 'Your plan asks for different reps than last time, so the help is worked out again to suit.',
+  short_rest: 'Your rests got shorter recently, which costs a few reps at first. Same help while you get used to it.',
+  rebuild: 'You\'re building back after a break, so the help comes down a step each time until you\'re back where you were.',
+  rough: 'You said today feels rough, so you get a step more help with a set less. Next time carries on from your usual.',
+};
+
+/** For exercises without a weight. */
 const WHY_REPS = {
   reps: 'You\'re inside your rep range but not at the top yet, so aim for one more rep on each set.',
   repeat: 'Some sets fell short of your rep range last time, so aim for one more rep on those.',
@@ -94,7 +109,10 @@ const WHY_HOLD = {
   short_rest: 'Your rests got shorter recently, which costs a few seconds at first. Aim for the same while you get used to it.',
 };
 
+/** Why the weight is what it is, in a sentence or two. */
 export function whyWeight(sug, days = null, weighted = true) {
+  if (sug?.help && WHY_HELP[sug.reason]) return WHY_HELP[sug.reason];
+  if (sug?.help && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one, so it starts with more help. It comes back quickly.`;
   if (!sug && !weighted) return 'There\'s no history for this one yet. Do as much as you can with good form. From next time the app works it out from what you did.';
   if (sug?.timed && !sug.kg && WHY_HOLD[sug.reason]) return WHY_HOLD[sug.reason];
   if (sug && !sug.kg && WHY_REPS[sug.reason]) return WHY_REPS[sug.reason];

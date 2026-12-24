@@ -52,13 +52,13 @@ test('muscles changed while at home carry over when going back', () => {
 });
 
 test('a muscle nothing at home trains is said, and comes back at the gym', () => {
-  const only = profiles.map((p) => (p.id === 'home' ? { ...p, equipment: ['bodyweight'] } : p));
+  const only = { prefs: { exclude: ['backpack_curl'] } };
   const s = weekOf().sessions.find((x) => musclesIn(x.exercises).includes('biceps'));
-  const r = go(s, 'home', { profiles: only });
+  const r = go(s, 'home', only);
   assert.ok(r.missing.includes('biceps'));
-  assert.deepEqual(go(r.session, 'gym', { profiles: only }).session.exercises, s.exercises);
+  assert.deepEqual(go(r.session, 'gym', only).session.exercises, s.exercises);
   const curls = setExercises(s, s.exercises.filter((e) => e.muscle === 'biceps'));
-  assert.equal(go(curls, 'home', { profiles: only }), null, 'never an empty workout');
+  assert.equal(go(curls, 'home', only), null, 'never an empty workout');
 });
 
 test('exercises ruled out or being rested are not used, there or on the way back', () => {

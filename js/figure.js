@@ -141,6 +141,7 @@ function gear(item, j, pose) {
     case 'db': return ['', bell(pt(a[0]), a[1] || 0)];
     case 'dbe': return ['', dot(pt(a[0]), 4, 'eq') + dot(pt(a[0]), 1.3, 'eq-hole')]; // end-on
     case 'kb': { const p = pt(a[0]); return ['', path('eq-t', `M${P([p[0] - 2.6, p[1] + 4])}Q${P([p[0] - 3.4, p[1] - 1.5])} ${P(p)}T${P([p[0] + 2.6, p[1] + 4])}`) + dot([p[0], p[1] + 6.8], 4.4, 'eq')]; }
+    case 'bag': { const [x, y] = pt(a[0]); return ['', path('eq-t', `M${P([x - 3, y + 4])}Q${P([x, y - 3])} ${P([x + 3, y + 4])}`) + `<rect class="eq" x="${f(x - 6)}" y="${f(y + 3)}" width="12" height="14" rx="3.500"/><path class="eq-hole" d="M${P([x - 3.5, y + 11])}h7v3.500h-7z"/>`]; }
     case 'line': return [ln(a[2] || 'eq-t', pt(a[0]), pt(a[1])), ''];
     case 'over': return ['', ln(a[2] || 'eq-t', pt(a[0]), pt(a[1]))];
     case 'cable': return [ln('eq-c', pt(a[0]), pt(a[1])) + dot(pt(a[0]), 2.4, 'eq'), ''];
@@ -220,7 +221,7 @@ export function cropFor(poses, items = []) {
     for (const it of items) {
       if (it[0] === 'floor') continue;
       if (it[0] === 'box') { const [, x, y, w, h] = it; grow([x, y], 1); grow([x + w, Math.min(y + h, FLOOR)], 1); continue; }
-      const r = { plate: it[2] || 7, db: 8, dbe: 5, kb: 11 }[it[0]] || 3;
+      const r = { plate: it[2] || 7, db: 8, dbe: 5, kb: 11, bag: 17 }[it[0]] || 3;
       for (const s of it.slice(1)) {
         const q = typeof s === 'string' ? j[s] : Array.isArray(s) ? (typeof s[0] === 'string' ? [j[s[0]][0] + s[1], j[s[0]][1] + s[2]] : s) : null;
         if (!q) continue;

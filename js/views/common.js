@@ -12,6 +12,7 @@ import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivitie
 import { countText, fmtWeight } from '../units.js';
 import { estimateSessionSec } from '../engine.js';
 import { restingIds } from '../away.js';
+import { quietIds } from '../ideas.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
 
 export const library = (st) => allExercises(st.customExercises);
@@ -21,8 +22,15 @@ export const actName = (st, id) => findActivity(id, st.customActivities)?.name |
 export const exById = (st, id) => findExercise(id, st.customExercises);
 export const profileOf = (st, id) => st.profiles.find((p) => p.id === id) || st.profiles[0];
 
-/** Exercises never to suggest: ones the person ruled out, and ones being rested. */
-export const prefsOf = (st) => ({ ...st.exercisePrefs, exclude: [...st.exercisePrefs.exclude, ...restingIds(st.resting)] });
+/** Exercises the person ruled out, and ones being rested. */
+export const ruledOut = (st) => [...st.exercisePrefs.exclude, ...restingIds(st.resting)];
+
+/** Everything never to suggest. `quiet` ones only until they're done, picked or a goal: they can always be searched for, or be the next step up. */
+export function prefsOf(st) {
+  const never = ruledOut(st);
+  const quiet = quietIds(st).filter((id) => !never.includes(id));
+  return { ...st.exercisePrefs, exclude: [...never, ...quiet], quiet };
+}
 
 /** What filling a day needs to know about this person. */
 export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets,

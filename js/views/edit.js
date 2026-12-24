@@ -5,7 +5,7 @@ import * as store from '../store.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed } from '../data.js';
 import { rangeText } from '../units.js';
-import { goalLine, library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, dragGrip } from './common.js';
+import { goalLine, library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, ruledOut, dragGrip } from './common.js';
 
 /** Muscle filter chips with pictures. Single choice; '' = all. */
 export function muscleFilter(value, onChange) {
@@ -21,7 +21,7 @@ export function muscleFilter(value, onChange) {
 /** Pick exercises. With `multi`, the sheet stays open so several can be added. */
 export function exercisePicker({ title = 'Add exercise', profile, onPick, multi = false }) {
   const st = store.get();
-  const excl = new Set(prefsOf(st).exclude);
+  const excl = new Set(ruledOut(st));
   const fav = new Set(st.exercisePrefs.favourite);
   const avail = E.availableExercises(library(st), profile).filter((e) => !excl.has(e.id)).sort((a, b) => fav.has(b.id) - fav.has(a.id));
   sheet(title, (close) => {
@@ -57,7 +57,10 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
 export function swapPicker({ exId, profile, onPick, used = [] }) {
   const st = store.get();
   const fav = new Set(st.exercisePrefs.favourite);
-  const alts = E.suggestAlternatives(exId, profile, library(st), prefsOf(st)).filter((e) => !used.includes(e.id));
+  // Everything that could stand in, with what isn't normally suggested at the end.
+  const { quiet } = prefsOf(st);
+  const alts = E.suggestAlternatives(exId, profile, library(st), { ...st.exercisePrefs, exclude: ruledOut(st) }).filter((e) => !used.includes(e.id))
+    .sort((a, b) => quiet.includes(a.id) - quiet.includes(b.id));
   sheet(`Instead of ${exName(st, exId)}`, (close) => alts.length
     ? h('div', alts.map((ex, i) => h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => { close(); onPick(ex); } },
       h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name), h('div.small.muted', i === 0 ? h('b.good', 'Closest match · ') : null, equipText(ex.equip)), goalLine(st, ex.id)), icon('chev_r', '.go')))))

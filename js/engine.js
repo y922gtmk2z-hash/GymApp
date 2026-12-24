@@ -1,6 +1,6 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { MUSCLES, findExercise, inSeconds, isTimed } from './data.js';
-import { loadKind, addIncrement, roundDownToIncrement } from './units.js';
+import { loadKind, usesWeight, addIncrement, easeWeight, isHarder, roundDownToIncrement } from './units.js';
 import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
 
@@ -64,6 +64,9 @@ export function isAvailable(ex, profile) {
 export function availableExercises(library, profile) {
   return library.filter((ex) => isAvailable(ex, profile));
 }
+
+/** The ones worth suggesting: stand-ins for having no equipment only count for a muscle nothing here trains with a weight. */
+export const worthwhile = (list) => list.filter((e) => !e.noKit || !list.some((x) => x.primary === e.primary && usesWeight(x)));
 
 // ---------- Time budget ----------
 
@@ -171,7 +174,7 @@ export function suggestAlternatives(exId, profile, library, prefs = {}) {
   if (!ex) return [];
   const exclude = new Set(prefs.exclude || []);
   const fav = new Set(prefs.favourite || []);
-  const cands = availableExercises(library, profile).filter((e) => e.primary === ex.primary && e.id !== exId && !exclude.has(e.id));
+  const cands = worthwhile(availableExercises(library, profile).filter((e) => !exclude.has(e.id))).filter((e) => e.primary === ex.primary && e.id !== exId);
   const rank = (e) => (fav.has(e.id) ? -1 : e.pattern === ex.pattern ? 0 : ex.alternatives?.includes(e.id) ? 1 : 2);
   return cands.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
@@ -256,29 +259,29 @@ export function isStalled(history, repMin) {
 
 /**
  * The weight a session was really about: the heaviest one lifted for the reps planned. A set that went
- * badly before dropping the weight, or one heavy single, doesn't count. Falls back to the heaviest.
+ * badly before dropping the weight, or one heavy single, doesn't count. Falls back to the heaviest. On an assisted machine it's the least help.
  */
-export function mainWeight(sets, repMin) {
-  const kgs = [...new Set(sets.map((s) => s.kg || 0))].sort((a, b) => b - a);
+export function mainWeight(sets, repMin, kind = null) {
+  const kgs = [...new Set(sets.map((s) => s.kg || 0))].sort((a, b) => (kind === 'assisted' ? a - b : b - a));
   const held = (kg) => { const at = sets.filter((s) => (s.kg || 0) === kg); return at.filter((s) => s.reps >= repMin).length >= at.length / 2; };
   return kgs.find(held) ?? kgs[0];
 }
 
 /** Four sessions in a row at one weight, always with a set short and no more reps than at the start. */
 const STUCK = 4;
-export function isStuck(history, repMin) {
+export function isStuck(history, repMin, kind = null) {
   const h = history.slice(0, STUCK);
   if (h.length < STUCK || restsCut(history)) return false;
-  const kg = mainWeight(h[0].sets, h[0].repMin ?? repMin);
+  const kg = mainWeight(h[0].sets, h[0].repMin ?? repMin, kind);
   const reps = (x) => x.sets.reduce((a, s) => a + s.reps, 0);
-  return kg > 0 && h.every((x) => mainWeight(x.sets, x.repMin ?? repMin) === kg && x.sets.some((s) => s.reps < (x.repMin ?? repMin))) && reps(h[0]) <= reps(h[STUCK - 1]);
+  return kg > 0 && h.every((x) => mainWeight(x.sets, x.repMin ?? repMin, kind) === kg && x.sets.some((s) => s.reps < (x.repMin ?? repMin))) && reps(h[0]) <= reps(h[STUCK - 1]);
 }
 
 /**
  * Each place remembers its own weights: machines and cables aren't alike, and home dumbbells may stop short.
  * Somewhere new starts from what was lifted elsewhere. Barbells and body weight are the same everywhere.
  */
-const PLACE_KINDS = ['machine', 'cable', 'dumbbell', 'kettlebell'];
+const PLACE_KINDS = ['machine', 'assisted', 'cable', 'dumbbell', 'kettlebell'];
 export function historyAt(history, place, kind) {
   if (!place || !PLACE_KINDS.includes(kind)) return history;
   const here = history.filter((h) => h.place == null || h.place === place);
@@ -333,6 +336,7 @@ export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = f
   const history = historyAt(fullHistory, place, loadKind(ex));
   const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates });
   if (isTimed(ex.id)) s.timed = true;
+  if (loadKind(ex) === 'assisted') s.help = true;
   if (!maxKg || s.kg <= maxKg + 1e-9) return s;
   const lighter = ['deload', 'layoff', 'rusty'].includes(s.reason);
   return { ...s, kg: maxKg, ...(lighter ? {} : { reps: s.reps.map(() => planned.repMax), reason: 'max_weight' }) };
@@ -354,28 +358,29 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
   const step = repStep(ex.id);
   const last = history[0];
   const kind = loadKind(ex);
-  const main = (h) => mainWeight(h.sets, h.repMin ?? repMin);
+  const main = (h) => mainWeight(h.sets, h.repMin ?? repMin, kind);
   let kg = main(last);
   const top = last.sets.filter((s) => (s.kg || 0) === kg);
   const nSets = planned?.sets || last.sets.length;
   // The plan now asks for quite different reps, so last time's weight doesn't fit.
   const newRange = kg > 0 && last.repMin && last.repMax && (last.repMax < repMin || last.repMin > repMax);
-  if (newRange) kg = forNewRange(kg, top, repMin, kind, units);
+  if (newRange) kg = kind !== 'assisted' ? forNewRange(kg, top, repMin, kind, units) : last.repMax < repMin ? easeWeight(kg, 0.1, kind, units) : kg;
   const lastReps = (i) => (newRange ? repMin : (top[i] ?? top[top.length - 1]).reps);
   const repsArr = (f) => Array.from({ length: nSets }, (_, i) => f(lastReps(i), i));
-  const less = (by) => roundDownToIncrement(kg * (1 - by), kind, units);
+  const less = (by) => easeWeight(kg, by, kind, units);
 
   if (off) return { kg: less(off.cut), days: off.days, reason: off.reason,
     reps: repsArr((r) => (kg ? Math.max(repMin, Math.min(repMax, r)) : Math.max(step, Math.round((Math.min(repMax, r) * (1 - off.cut)) / step) * step))) };
   if (deload) return { kg: less(0.1), reps: repsArr((r) => Math.min(r, repMax)), reason: 'deload' };
   if (newRange) return { kg, reps: repsArr(() => repMin), reason: 'range' };
   if (kg && isStalled(history, repMin)) return { kg: less(0.1), reps: repsArr(() => repMin), reason: 'stall' };
-  if (isStuck(history, repMin)) return { kg: less(0.1), reps: repsArr(() => repMin), reason: 'stuck' };
+  if (isStuck(history, repMin, kind)) return { kg: less(0.1), reps: repsArr(() => repMin), reason: 'stuck' };
   const allTop = top.every((s) => s.reps >= repMax);
   const allMin = top.every((s) => s.reps >= repMin);
   // Strength comes back faster than it was built: climb in bigger steps until the old weight.
   const old = before ? main(before) : 0;
-  if (allMin && old > kg) {
+  if (allMin && old && kind === 'assisted' && isHarder(old, kg, kind)) return { kg: addIncrement(kg, kind, units), reps: repsArr(() => repMin), reason: 'rebuild' };
+  if (allMin && old > kg && kind !== 'assisted') {
     const half = roundDownToIncrement(Math.min(kg + (old - kg) / 2, kg * REBUILD_STEP), kind, units);
     return { kg: Math.min(old, Math.max(half, addIncrement(kg, kind, units))), reps: repsArr(() => repMin), reason: 'rebuild' };
   }
@@ -419,6 +424,22 @@ export const REASON_TEXT = {
   rough: 'Lighter today, because you feel rough',
   max_weight: 'Heaviest weight you have: add reps instead',
 };
+/** The same, on a machine that helps: less help is harder. */
+const HELP_TEXT = {
+  increase: 'Less help: you hit the top of the range',
+  increase_easy: 'Felt easy: two steps less help this time',
+  reps: 'Same help, one more rep',
+  repeat: 'Same help: one more rep on the sets that fell short',
+  reps_only: 'Hardly any help left: try one without the machine',
+  stall: 'Stalled twice: a step more help, then build back up',
+  stuck: 'Stuck here: a step more help, then build back up',
+  deload: 'Lighter week: a step more help',
+  layoff: 'After a break: more help, then build back up',
+  rusty: 'A while since this one: more help to start',
+  range: 'New rep range: help changed to suit',
+  short_rest: 'Shorter rests cost a few reps at first: same help',
+  rough: 'More help today, because you feel rough',
+};
 /** The same, for exercises without a weight. */
 const REPS_TEXT = {
   reps: 'One more rep than last time',
@@ -440,7 +461,7 @@ const HOLD_TEXT = {
   rusty: 'A while since this one: shorter holds to start',
   short_rest: 'Shorter rests cost a few seconds at first: repeat these',
 };
-export const reasonText = (sug) => (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
+export const reasonText = (sug) => (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
 /** Exercises stalled with their latest session within the last 14 days. */
 export function stalledExercises(workouts, today) {

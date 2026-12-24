@@ -1,13 +1,21 @@
 // Other exercises for a workout in the plan: a shuffle, and a couple worth a try with the reason. Pure and deterministic.
 // Neither ever touches an exercise in `keep`: lifts with a goal, and changes being tried out.
-import { availableExercises, estimateSessionSec, exerciseHistory, maxExercises } from './engine.js';
+import { availableExercises, estimateSessionSec, exerciseHistory, maxExercises, worthwhile } from './engine.js';
 import { dayCap, list as L } from './routine.js';
-import { MUSCLE_LABEL, findExercise } from './data.js';
+import { LIBRARY, MUSCLE_LABEL, findExercise } from './data.js';
+import { isWorking } from './stats.js';
 import { usesWeight } from './units.js';
 import { buildWith } from './ready.js';
 import { activeGoals, fromNone } from './goals.js';
 import { activeTrial } from './trends.js';
 import { daysBetween } from './util.js';
+
+/** Exercises to keep quiet about: kit many gyms don't have, or a hard move, until it's been done, or is in the plan, a goal or a favourite. */
+export function quietIds({ workouts = [], routine = null, liftGoals = [], exercisePrefs = {} }) {
+  const known = new Set([...(exercisePrefs.favourite || []), ...activeGoals(liftGoals).map((g) => g.exId), ...(routine?.sessions || []).flatMap((d) => d.exercises.map((e) => e.exId)),
+    ...workouts.flatMap((w) => (w.exercises || []).filter((e) => (e.sets || []).some(isWorking)).map((e) => e.exId))]);
+  return LIBRARY.filter((e) => e.seldom && !known.has(e.id)).map((e) => e.id);
+}
 
 /** After "Not now". */
 export const IDEAS_QUIET = 28;
@@ -39,7 +47,7 @@ export function keepIds(st, library) {
 const setting = (day, { library, profiles, prefs = {} }) => {
   const profile = profiles.find((p) => p.id === day.profileId) || profiles[0];
   const no = new Set(prefs.exclude || []);
-  return { profile, pool: availableExercises(library, profile).filter((e) => !no.has(e.id)), byId: (id) => library.find((e) => e.id === id) || findExercise(id) };
+  return { profile, pool: worthwhile(availableExercises(library, profile).filter((e) => !no.has(e.id))), byId: (id) => library.find((e) => e.id === id) || findExercise(id) };
 };
 const idsIn = (days) => new Set(days.flatMap((d) => d.exercises.map((e) => e.exId)));
 const losesWeight = (from, to, profile) => usesWeight(from, profile.equipment) && !usesWeight(to, profile.equipment);

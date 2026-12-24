@@ -16,10 +16,10 @@ import { earnedCard } from './steps.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
-import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isTimed } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
-import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
+import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, loadText, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library, goalLine } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
@@ -329,10 +329,11 @@ function surpriseCard(st, w, e, i, ex) {
   const profile = w.profileId ? profileOf(st, w.profileId) : null;
   const r = D.surprise(e, j, ex, units(), maxKgAt(profile, ex));
   if (!r) return null;
-  const now = fmtWeight(e.sets[j].kg, units());
-  const to = fmtWeight(r.kg, units());
+  const now = loadText(e.sets[j].kg, ex, units());
+  const to = loadText(r.kg, ex, units());
+  const help = isAssisted(e.exId);
   return h('div.banner.info', { role: 'status' }, h('strong', r.dir === 'up' ? 'That looked easy' : 'Tougher than planned'),
-    h('span.small', `${e.sets[j].reps} reps at ${now}, and you were aiming for ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}. ${r.dir === 'up' ? 'Go heavier' : 'Go lighter'} for the sets left?`),
+    h('span.small', `${e.sets[j].reps} reps at ${now}, and you were aiming for ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}. ${help ? (r.dir === 'up' ? 'Use less help' : 'Use more help') : r.dir === 'up' ? 'Go heavier' : 'Go lighter'} for the sets left?`),
     h('div.row', h('button.btn.small.primary', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i] = D.retune(a.exercises[i], j, r); }, { rerender: true }) }, `Use ${to}`),
       h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].asked = true; }, { rerender: true }) }, `Stay at ${now}`)));
 }
@@ -380,7 +381,7 @@ function whySheet(i) {
     goal && goal.exId !== e.exId ? `It builds the strength for your first full one. Your goal: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : goal ? `It's your goal lift: ${goalTitle(st, goal)} by ${fmtDate(goal.by)}.` : null,
   ].filter(Boolean);
   const m = moreReps(ex, { ...st, library: library(st), today: todayFn() });
-  sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : e.suggestion.kg ? fmtWeight(e.suggestion.kg, u) : e.timed ? 'this long' : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
+  sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : e.suggestion.kg ? loadText(e.suggestion.kg, ex, u) : e.timed ? 'this long' : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
     h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex))),
     hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u, isTimed(e.exId)))))) : null,
     m ? liftsList(st, m.gain, 'Lifts for the same muscles') : null,
@@ -596,7 +597,7 @@ function collapsedCard(st, w, e, i, label) {
     } },
     exIcon(ex),
     h('span.grow', h('div.ex-name', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
-      h('div.small.muted.num', `${work.length} × ${rangeText(e)}${kg ? ` · ${fmtWeight(kg, units())}` : ''}`), goalLine(st, e.exId)),
+      h('div.small.muted.num', `${work.length} × ${rangeText(e)}${kg ? ` · ${loadText(kg, ex, units())}` : ''}`), goalLine(st, e.exId)),
     complete ? h('span.tick-mark', icon('check')) : n ? h('span.small.muted.num', `${n}/${work.length}`) : null),
     w.exercises.length > 1 ? dragGrip(ex?.name || e.exId, i, w.exercises.length, (d) => { reorder(i, i + d); root().querySelectorAll('.sortable')[i + d]?.querySelector('.grip')?.focus(); }) : null);
 }
@@ -667,7 +668,7 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`), goalLine(st, e.exId)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? fmtWeight(sug.kg, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? loadText(sug.kg, ex, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', isAssisted(e.exId) ? 'First time: start with about half your weight as help, then change it to suit.' : kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? countRow(st, w, e, i, ex) : null,
@@ -1222,7 +1223,7 @@ async function finish() {
 }
 
 function prText(p, u) {
-  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `heaviest ${fmtWeight(p.kg, u)}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, u)}` : ''}`}`;
+  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `${isAssisted(p.exId) ? 'least help' : 'heaviest'} ${fmtWeight(p.kg, u)}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` ${isAssisted(p.exId) ? 'with' : 'at'} ${loadText(p.kg, { load: isAssisted(p.exId) ? 'assisted' : 'barbell' }, u)}` : ''}`}`;
 }
 
 /** The week so far and what's next, after a workout. */

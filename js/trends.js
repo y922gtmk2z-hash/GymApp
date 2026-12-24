@@ -1,5 +1,6 @@
 // Which lifts are going up, stuck or slipping, and whether a change to the plan worked. Pure.
 import { isAway } from './away.js';
+import { isAssisted } from './data.js';
 import { exerciseHistory } from './engine.js';
 import { e1rmSeries, epley, E1RM_MAX_REPS } from './stats.js';
 import { addDays, daysBetween } from './util.js';
@@ -9,6 +10,7 @@ const RECENT = 21;
 
 /** One value per session, newest first: estimated max, or reps for bodyweight work. Lighter and test sessions don't count. */
 export function values(exId, workouts, from, to) {
+  if (isAssisted(exId)) return []; // its weight is help: js/steps.js follows it instead
   const h = exerciseHistory(exId, workouts, { before: to }).filter((x) => x.date >= from);
   const loaded = !!h[0]?.sets.some((s) => s.kg > 0); // by reps once it's done without weight
   return h.map((x) => ({ date: x.date, restSec: x.restSec || 0,

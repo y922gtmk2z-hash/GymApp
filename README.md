@@ -39,6 +39,8 @@ More things you can do:
 - **How strong you are:** Home shows your level, from Weak to Capable, Strong and Powerful. It compares what you lift with what's expected at your weight. Tap it for push, pull, squat and deadlift, and what takes each one up a level. You choose whether to compare with men or women in Settings. It's a guide: published standards differ.
 - **Goal lifts stand out:** a lift with a goal shows it (**Goal: 60 kg by 21 Feb**), and others that carry over to it say which one they help.
 - **Fresh exercises:** tap a workout in Plan, then **Shuffle** for different exercises for the same muscles. Lifts with a goal stay. Under the list, **Worth a try** suggests one or two others and says why.
+- **No equipment at home?** Home starts that way, and every muscle has something to do. If yours lists kit you don't have, turn it off in Settings > Equipment.
+- **Assisted pull-up machine:** enter the help it gives you. The number goes down as you get stronger, and your pull-up goal uses it to say how close you are.
 - **Your gear:** set the heaviest dumbbell and kettlebell for each equipment profile; progression then adds reps instead of weight you don't have. In the library, star favourites and mark exercises you never want to use.
 - **Progress:** your most improved lifts, any that have stalled, a consistency calendar, and bodyweight exercises tracked by reps. Export sets, cardio and check-ins as CSV for a spreadsheet.
 - **Your own exercises:** Settings > Exercises > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.

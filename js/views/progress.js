@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
 import * as E from '../engine.js';
-import { MUSCLES, MUSCLE_LABEL, isTimed } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, isAssisted, isTimed } from '../data.js';
 import { countText, fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, icon, exIcon, volRow } from './common.js';
@@ -225,7 +225,7 @@ function liftSheet(ctx, ids) {
       items.replaceChildren(...(found.length ? found.map((id) => {
         const b = S.exerciseBests(id, st.workouts);
         return h('button.list-btn.ex', { type: 'button', 'aria-current': id === ui.lift ? 'true' : undefined, onclick: () => { ui.lift = id; ui.allPrs = false; close(); ctx.rerender(); } },
-          exIcon(exById(st, id)), h('span.grow', h('span.ex-name.block', exName(st, id)), h('span.small.muted.num', `${b.kg ? `Best ${fmtWeight(b.kg, units)} · ` : ''}${b.sessions} session${b.sessions === 1 ? '' : 's'}`)),
+          exIcon(exById(st, id)), h('span.grow', h('span.ex-name.block', exName(st, id)), h('span.small.muted.num', `${b.kg ? `${isAssisted(id) ? 'Least help' : 'Best'} ${fmtWeight(b.kg, units)} · ` : ''}${b.sessions} session${b.sessions === 1 ? '' : 's'}`)),
           gains[id] ? h('strong.good.num', `+${Math.round(gains[id].pct)}%`) : null, id === ui.lift ? icon('check', '.on') : null);
       }) : [h('p.muted.pad', 'No lift matches.')]));
     };
@@ -255,24 +255,26 @@ function renderLifts(stack, ctx) {
   const gains = gainsCard(ctx, today);
   if (gains) stack.append(gains);
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
-  const series = S.e1rmSeries(ui.lift, st.workouts);
+  const help = isAssisted(ui.lift);
+  const series = (help ? S.helpSeries : S.e1rmSeries)(ui.lift, st.workouts);
   const from = C.rangeStart(ui.range, today, series[0]?.x);
   const pts = C.filterRange(series, from, today).map((p) => ({ x: p.x, y: fromKg(p.y, units) }));
   const key = `lift:${ui.lift}:e1rm`;
   const target = st.targets[key];
-  const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, fmt: (v) => String(round(v, 1)), title: 'Estimated max chart', goal: goalLine(st, 'kg') });
+  const chart = C.lineChart({ series: [{ points: pts, cls: 's0', dots: true, area: true }], target: target !== undefined ? fromKg(target, units) : null, from, to: today, fmt: (v) => String(round(v, 1)), title: help ? 'Help used chart' : 'Estimated max chart', goal: goalLine(st, 'kg') });
   const bests = S.exerciseBests(ui.lift, st.workouts);
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === ui.lift).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
   stack.append(h('section.card.lift-card', { 'aria-label': exName(st, ui.lift) },
     liftButton(ctx, ids),
-    h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'Est. max'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
+    help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
+      : h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'Est. max'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
     chartBox(chart),
     rangePicker(ctx),
-    h('p.tiny.muted', 'Est. max (1RM) is the most you could probably lift once, worked out from your best set of 12 reps or fewer.'),
-    goalLink(st, target)));
+    h('p.tiny.muted', help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : 'Est. max (1RM) is the most you could probably lift once, worked out from your best set of 12 reps or fewer.'),
+    help ? null : goalLink(st, target)));
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
     prs.length ? h('div', prs.slice(0, ui.allPrs ? prs.length : 6).map((p) => h('div.line',
-      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `Heaviest ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
+      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Est. max ${fmtWeight(p.value, units)}` : p.type === 'weight' ? `${help ? 'Least help' : 'Heaviest'} ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. Your first session sets the baseline.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
 }

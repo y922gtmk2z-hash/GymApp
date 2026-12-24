@@ -74,6 +74,22 @@ add('pec_deck', ['Start', 'Bring together'], [{ ...FS, elbow: [82, 42], hand: [9
   'Bring the handles together in front of your chest and pause.',
   'Open slowly until you feel a stretch.'], 'Letting the weight pull your shoulders back at the end.');
 
+add('smith_bench', ['Start', 'Lower'], [{ ...flat, hand: [42, 35.6] }, { ...flat, hand: [42, 51] }], [BENCH, ['line', [42, 0], [42, 90]], ['plate', 'hand']], [
+  'Set the bench so the bar comes down to the middle of your chest. Set the safety stops just below that.',
+  'Grip a little wider than your shoulders and turn the bar to unhook it.',
+  'Lower it under control to your chest.',
+  'Press up until your arms are straight. Turn the bar to hook it back.'], 'Lying too far up or down the bench. The bar only moves straight up and down.');
+add('incline_pushup', ['Start', 'Lower'], [{ hip: [48.7, 61.6], t: 50, foot: [22, 84], toe: 15, hand: [79, 68.5] }, { hip: [53.1, 68.2], t: 63, foot: [22, 84], toe: 15, hand: [79, 68.5] }], [['box', 71, 71, 30, 19.5]], [
+  'Put your hands on something sturdy, such as a kitchen counter, a sofa or a stair.',
+  'Walk your feet back until your body is straight from head to heels.',
+  'Lower your chest to the edge, elbows about 45° from your sides.',
+  'Push back up until your arms are straight.'], 'Letting your hips sag. The lower your hands, the harder it gets.');
+add('decline_pushup', ['Start', 'Lower'], [{ hip: [52.9, 62.8], t: 88.6, foot: [18, 63.5], toe: 15, hand: [78, 87] }, { hip: [51.9, 71.8], t: 104, foot: [18, 63.5], toe: 15, hand: [78, 87] }], [['box', 5, 70, 24, 20.5]], [
+  'Put your feet on a sturdy chair or step and your hands on the floor.',
+  'Hold a straight line from head to heels.',
+  'Lower until your chest is just above the floor.',
+  'Push the floor away until your arms are straight.'], 'Letting your lower back sag. Use a lower step if it does.');
+
 // ---------- Back ----------
 const hung = (y) => ({ ...B, hip: [60, y], knee: [64.5, y + 18], foot: [63.5, y + 34] });
 add('pullup', ['Hang', 'Pull'], [{ ...hung(45.5), elbow: [75, 9.5], hand: [77, -2] }, { ...hung(31), elbow: [81, 10], hand: [77, -2] }], [['line', [26, -2], [94, -2], 'eq-bar', 'one']], [
@@ -132,6 +148,32 @@ add('band_row', ['Start', 'Pull'], [{ hip: [40, 83], t: 6, foot: [73, 86], toe: 
   'Pull your hands to your ribs and squeeze your shoulder blades.',
   'Straighten your arms slowly.'], 'Rounding your back as your arms straighten.');
 
+add('assisted_pullup', ['Start', 'Pull'], [{ hip: [62, 47], t: 0, leg: [0, -90], toe: -80, hand: [64, -2] }, { hip: [58, 32], t: -8, leg: [4, -90], toe: -80, hand: [64, -2] }], [['line', [88, -8], [88, 90]], ['line', [64, -2], [88, -2]], ['bar', [64, -2]], ['line', ['knee', 0, 5.5], ['knee', 26, 5.5]], ['pad', ['knee', -14, 5.5], ['knee', 6, 5.5]]], [
+  'Set the weight. It lifts you, so more weight makes it easier.',
+  'Hold the bar a little wider than your shoulders and kneel on the pad.',
+  'Pull your shoulders down, then pull until your chin is over the bar.',
+  'Lower slowly until your arms are straight.'], 'Bouncing on the pad, or stopping halfway down.');
+add('pulldown_close', ['Start', 'Pull'], [{ ...seated, t: -6, hand: [56, 19] }, { ...seated, t: -14, hand: [56, 42] }], [['seat'], ['cable', [60, -10], 'hand'], ['bar', 'hand'], ['roller', ['knee', -3, -6]]], [
+  'Fix a narrow handle to the cable and set the thigh pad so it holds you down.',
+  'Sit tall with straight arms, palms facing each other.',
+  'Pull the handle to the top of your chest, elbows close to your sides.',
+  'Let it rise slowly until your arms are straight.'], 'Leaning far back to use your weight.');
+add('tbar_row', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [60, 53] }], [['line', [10, 88], ['hand', 15, -6], 'eq-bar'], ['plate', ['hand', 15, -6], 8]], [
+  'Stand over the bar with your feet either side and hold the handle.',
+  'Push your hips back until your chest faces the floor at about 45°, back flat.',
+  'Pull the handle to your stomach, leading with your elbows.',
+  'Lower it until your arms are straight.'], 'Standing up to heave the weight, or rounding your back.');
+add('backpack_row', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [59, 52.5] }], [['bag', 'hand']], [
+  'Fill a backpack with books or bottles and close it well. Hold it by the top or the straps.',
+  'Push your hips back until your chest faces the floor at about 45°, back flat.',
+  'Pull the bag to your stomach and squeeze your shoulder blades together.',
+  'Lower it until your arms are straight.'], 'Rounding your back. When it gets easy, add more books.');
+add('prone_raise', ['Start', 'Raise'], [{ hip: [50, 84], t: 89, leg: [-90, -88], arm: [86, 88] }, { hip: [50, 84], t: 84, leg: [-90, -88], arm: [112, 114] }], [], [
+  'Lie face down with your arms stretched out in front, a little wider than your shoulders.',
+  'Point your thumbs up and keep looking at the floor.',
+  'Raise your arms as high as you can, squeezing your shoulder blades, and hold for 2 seconds.',
+  'Lower slowly.'], 'Lifting your head, or throwing your arms up.');
+
 // ---------- Shoulders ----------
 add('ohp_bb', ['Start', 'Press'], [{ ...stand, hand: [62, 26] }, { ...stand, hand: [57, 3.5] }], [['plate', 'hand']], [
   'Hold the bar at your collarbones, hands just outside your shoulders.',
@@ -185,6 +227,22 @@ add('band_pull_apart', ['Start', 'Pull apart'], [{ ...F, elbow: [74, 38], hand: 
   'Pull the band apart until it touches your chest.',
   'Return slowly, keeping some tension.'], 'Shrugging your shoulders.');
 
+add('lat_raise_m', ['Start', 'Raise'], [{ ...FS, elbow: [74, 53.5], hand: [73, 65] }, { ...FS, elbow: [83.3, 40], hand: [84.5, 52] }], [['box', 50, 28, 20, 44], ['seat', 'one'], ['over', ['elbow', 3.5, -5], ['elbow', 3.5, 5], 'eq-pad']], [
+  'Set the seat so the pivots line up with your shoulders.',
+  'Sit with your arms against the pads and your elbows bent.',
+  'Push your elbows out and up to shoulder height.',
+  'Lower slowly, stopping before the weights touch.'], 'Shrugging your shoulders up to your ears.');
+add('rear_delt_m', ['Start', 'Open'], [{ ...FS, back: true, elbow: [75.5, 48], hand: [63.5, 46] }, { ...FS, back: true, elbow: [82, 42], hand: [92, 37] }], [['box', 50, 22, 20, 50], ['line', ['hand', 0, -9], ['hand', 0, 7]]], [
+  'Sit facing the pad with your chest against it and the handles at shoulder height.',
+  'Hold the handles with a slight bend in your elbows.',
+  'Open your arms wide until they\'re level with your body.',
+  'Return slowly, stopping before the weights touch.'], 'Letting your chest come off the pad.', 'Seen from behind.');
+add('pike_pushup_up', ['Start', 'Lower'], [{ hip: [60.3, 44], t: 140, foot: [32, 63.5], toe: 40, hand: [82, 87], nod: -10 }, { hip: [64.3, 55.2], t: 140, foot: [32, 63.5], toe: 40, hand: [82, 87], nod: -20 }], [['box', 13, 69, 28, 21.5]], [
+  'Put your feet on a sturdy chair or step and your hands on the floor.',
+  'Walk your hands back until your hips are high and your body makes an upside-down V.',
+  'Bend your elbows and lower the top of your head towards the floor.',
+  'Push back up until your arms are straight.'], 'Dropping your hips. Use a lower step if it\'s too much.');
+
 // ---------- Biceps ----------
 const curl = { ...stand, arm: [2, 12] }, curled = { ...stand, arm: [10, 142] };
 const curlSteps = (hold) => [hold, 'Keep your elbows close to your sides.', 'Curl up towards your shoulders without moving your upper arms.', 'Lower slowly until your arms are straight.'];
@@ -203,6 +261,9 @@ add('preacher_m', ['Start', 'Curl'], [{ hip: [42, 66], t: 10, foot: [58, 87], ar
   'Curl up as far as you can.',
   'Lower slowly until your arms are almost straight.'], 'Dropping the weight at the bottom, where your elbows are most exposed.');
 add('band_curl', ['Start', 'Curl'], [curl, curled], [['band', ['foot', 3, 2], 'hand']], curlSteps('Stand on the middle of the band and hold the ends, palms forward.'), 'Letting the band snap back down.');
+
+add('rope_curl', ['Start', 'Curl'], [curl, curled], [['cable', [102, 86], 'hand'], ['over', ['hand', -1, -5], ['hand', 1, 5], 'eq-bar']], curlSteps('Set the pulley at the bottom. Hold the rope with palms facing each other and step back.'), 'Leaning back as you curl.');
+add('backpack_curl', ['Start', 'Curl'], [curl, curled], [['bag', 'hand']], curlSteps('Fill a backpack with books or bottles and hold it by the top with both hands, palms up.'), 'Swinging your hips. When it gets easy, add more books.');
 
 // ---------- Triceps ----------
 add('cgbp', ['Start', 'Lower'], [{ ...flat, hand: [38, 36] }, { ...flat, hand: [47, 51] }], [BENCH, ['plate', 'hand']], [
@@ -247,6 +308,12 @@ add('band_pushdown', ['Start', 'Push down'], [{ ...down, arm: [6, 122] }, { ...d
   'Hold it with your elbows at your sides.',
   'Push down until your arms are straight and pause.',
   'Let your hands rise slowly.'], 'Letting your elbows drift forward and back.');
+
+add('dips', ['Start', 'Lower'], [{ hip: [53, 49.6], t: 5, leg: [10, -75], hand: [56, 50] }, { hip: [50.8, 60.7], t: 22, leg: [22, -80], hand: [56, 50] }], [['line', [34, 53], [80, 53], 'eq-bar'], ['line', [37, 53], [37, 90]], ['line', [77, 53], [77, 90]]], [
+  'Hold the bars and push up until your arms are straight.',
+  'Lean forward slightly and bend your knees behind you.',
+  'Lower until your elbows are at about 90°.',
+  'Push back up until your arms are straight.'], 'Going too deep, or letting your shoulders rise to your ears.');
 
 // ---------- Quads ----------
 add('squat_bb', ['Start', 'Lower'], [{ ...stand, hip: [54, 52.5], t: 6, arm: [-30, 146] }, { hip: [40, 70], t: 38, foot: [56, 87], arm: [-60, 112] }], [['plate', ['sh', -3.5, -1.5], 7.5]], [
@@ -302,6 +369,27 @@ add('split_squat_bw', ['Start', 'Lower'], [{ hip: [52, 55.5], t: 2, foot: [66, 8
   'Lower straight down until your back knee is just above the floor.',
   'Push up through your front foot. Finish one side, then switch.'], 'Leaning forward over your front knee.');
 
+add('smith_squat', ['Start', 'Lower'], [{ ...stand, hip: [54, 52.5], t: 6, arm: [-30, 146] }, { hip: [40.7, 70], t: 38, foot: [57, 87], arm: [-60, 112] }], [['line', [52.8, -6], [52.8, 90]], ['plate', ['sh', -3.5, -1.5], 7.5]], [
+  'Rest the bar across your upper back, feet shoulder width and slightly in front of you.',
+  'Turn the bar to unhook it. Set the safety stops just below your lowest point.',
+  'Sit down until your thighs are about level with the floor.',
+  'Drive up through your whole foot. Turn the bar to hook it back.'], 'Knees caving in, or heels lifting.');
+add('squat_bw', ['Start', 'Lower'], [{ ...stand, arm: [6, 14] }, { hip: [41, 71], t: 32, foot: [56, 87], arm: [86, 92] }], [], [
+  'Stand with your feet shoulder width, toes slightly out.',
+  'Sit down and back, raising your arms in front for balance.',
+  'Stop when your thighs are about level with the floor.',
+  'Drive up through your whole foot.'], 'Knees caving in, or heels lifting. Sit to a chair if you need to.');
+add('lunge_rev_bw', ['Start', 'Step back'], [{ ...stand, hand: [57, 50.5] }, { ...lunge, hand: [56, 64.5] }], [], [
+  'Stand tall with your hands on your hips.',
+  'Take a long step back with one foot.',
+  'Lower until both knees are at about 90°, back knee just above the floor.',
+  'Push through your front foot to stand up. Finish one side, then switch.'], 'Taking a short step, which pushes your front knee forward.');
+add('wall_sit', ['Hold'], [{ hip: [43, 69], t: 0, foot: [61, 87], arm: [4, 14] }], [['box', 27, 12, 10, 78.5]], [
+  'Stand with your back flat against a wall and your feet a long step in front.',
+  'Slide down until your thighs are level with the floor.',
+  'Keep your knees above your ankles and your back on the wall.',
+  'Hold for the time shown, and keep breathing.'], 'Resting your hands on your knees. Sit a little higher if it\'s too hard.');
+
 // ---------- Hamstrings ----------
 add('deadlift', ['Start', 'Stand up'], [{ hip: [42, 67], t: 58, foot: [55, 87], hand: [61, 78] }, { ...stand, hand: [60, 52] }], [['plate', 'hand', 10]], [
   'Stand with the bar over the middle of your feet, feet hip width.',
@@ -342,6 +430,27 @@ add('band_leg_curl', ['Start', 'Curl'], [{ hip: [50, 84], t: 88, leg: [-90, -88]
   'Lie face down with your legs straight.',
   'Curl your heels towards your glutes.',
   'Lower slowly.'], 'Letting the band pull your legs straight.');
+
+add('trap_bar_dl', ['Start', 'Stand up'], [{ hip: [43, 71], t: 45, foot: [55, 87], hand: [58, 78] }, { ...stand, arm: [2, 2] }], [['plate', 'hand', 10]], [
+  'Stand in the middle of the bar, feet hip width.',
+  'Push your hips back, bend your knees and hold the handles at your sides. Back flat, chest up.',
+  'Push the floor away and stand tall.',
+  'Push your hips back and bend your knees to lower it.'], 'Rounding your back, or jerking the bar off the floor.');
+add('back_ext', ['Start', 'Lower'], [{ hip: [56, 57], t: 39, foot: [34, 84], toe: 125, hand: [70, 50] }, { hip: [56, 57], t: 118, foot: [34, 84], toe: 125, hand: [69, 63] }], [['pad', [54.5, 70.5], [62.5, 61.5]], ['line', [58.5, 66], [58.5, 90]], ['line', [31, 90], [43, 87], 'eq-bar'], ['roller', ['foot', -4, -3.5]]], [
+  'Set the pad just below your hips so you can bend forward freely. Hook your heels under the rollers.',
+  'Cross your arms over your chest, body straight.',
+  'Bend forward at the hips with a flat back until you feel a stretch behind your thighs.',
+  'Squeeze your glutes to come back up, and stop when your body is straight.'], 'Leaning back at the top.');
+add('hinge_sl_bw', ['Start', 'Hinge'], [{ ...stand, arm: [6, 14] }, { hip: [48, 54], t: 78, foot: [55, 87], foot2: [14, 49], toe2: 10, arm: [22, 30] }], [], [
+  'Stand on one leg with a slight bend in the knee.',
+  'Push your hips back and let your free leg rise behind you.',
+  'Reach towards the floor until your body and back leg are close to level.',
+  'Drive your hips forward to stand. Finish one side, then switch.'], 'Twisting your hips open. Touch a wall if balance is the limit.');
+add('slide_curl', ['Start', 'Slide out'], [{ hip: [53, 71], t: -127, foot: [73, 87], arm: [88, 90], nod: 37 }, { hip: [57, 79.5], t: -105, foot: [89, 87], arm: [88, 90], nod: 15 }], [['line', ['foot', -4, 3.4], ['foot', 8, 3.4], 'eq-band']], [
+  'Lie on your back on a smooth floor with your heels on a towel, or wear socks. Lift your hips.',
+  'Slide your heels away slowly until your legs are almost straight.',
+  'Keep your hips off the floor the whole time.',
+  'Pull your heels back towards you.'], 'Dropping your hips. If you can\'t pull back in yet, only do the slow slide out.');
 
 // ---------- Glutes ----------
 const thrustA = { hip: [52, 79], t: -48, foot: [74, 87], hand: [49, 73] }, thrustB = { hip: [58, 63], t: -88, foot: [74, 87], hand: [55, 57] };
@@ -385,6 +494,17 @@ add('band_walk', ['Start', 'Step out'], [{ ...crab, knee: [67, 72], foot: [66, 8
   'Take a wide step to the side, keeping tension in the band.',
   'Bring the other foot in slowly. Do all your steps one way, then go back.'], 'Letting your knees cave in, or rocking side to side.');
 
+add('hip_thrust_m', ['Start', 'Lift'], [thrustA, thrustB], [['pad', [16, 71.5], [36, 71.5]], ['line', [26, 71], [26, 90]], ['line', ['hip', 6, -8], [100, 74]], ['line', [100, 74], [100, 90]], ['over', ['hip', -6, -8], ['hip', 8, -8], 'eq-pad']], [
+  'Sit with your upper back against the pad and the belt or pad across your hips.',
+  'Plant your feet flat, shoulder width, and release the safety.',
+  'Push through your heels to lift your hips until your body is level from knees to shoulders.',
+  'Squeeze your glutes for a second, then lower.'], 'Arching your lower back at the top.');
+add('side_leg_raise', ['Start', 'Raise'], [{ ...F, elbowL: [48, 15], handL: [56, 9], elbow: [73, 40], hand: [64, 47], turn: [-90, 24.5] }, { ...F, elbowL: [48, 15], handL: [56, 9], elbow: [73, 40], hand: [64, 47], knee: [77, 65.5], foot: [88, 78.5], kneeL: [54.8, 70.3], footL: [54.4, 87.3], turn: [-90, 24.5] }], [], [
+  'Lie on your side with your legs straight and your head on your arm.',
+  'Keep your top hip above the bottom one, toes pointing forward.',
+  'Raise your top leg to about 45° and pause.',
+  'Lower slowly. Finish one side, then switch.'], 'Rolling back to lift higher.');
+
 // ---------- Calves ----------
 const heelLow = { hip: [56, 49.5], t: 0, foot: [55, 84], toe: 112 }, heelHigh = { hip: [56, 41.5], t: 0, foot: [57, 76.2], toe: 46 };
 const STEP = ['box', 57, 83.5, 16, 7];
@@ -398,6 +518,12 @@ add('calf_leg_press', ['Stretch', 'Push'], [{ ...press, foot: [66, 48], toe: 190
   'Push the plate away with your toes and pause.'], 'Taking the safety off. Leave it on in case your feet slip.');
 add('calf_sl_db', ['Stretch', 'Raise'], [{ ...heelLow, foot2: [44, 72], toe2: 30, arm: [0, 0], arm2: [60, 80] }, { ...heelHigh, foot2: [45, 64], toe2: 30, arm: [0, 0], arm2: [60, 80] }], [STEP, ['line', [82, 10], [82, 90]], DB2()], calf('Stand on one foot on the edge of a step, holding a dumbbell. Use your free hand for balance.'), 'Leaning on the wall to push yourself up.');
 add('calf_bw', ['Stretch', 'Raise'], [{ ...heelLow, hand: [79.5, 34] }, { ...heelHigh, hand: [79.5, 26] }], [STEP, ['line', [82, 6], [82, 90]]], calf('Stand on the edge of a step on the balls of your feet, one hand on a wall.'), 'Rushing. Try 2 seconds up and 3 seconds down.');
+
+add('calf_sl_bw', ['Stretch', 'Raise'], [{ ...heelLow, foot2: [44, 72], toe2: 30, hand: [79.5, 34] }, { ...heelHigh, foot2: [45, 64], toe2: 30, hand: [79.5, 26] }], [STEP, ['line', [82, 6], [82, 90]]], [
+  'Stand on one foot on the edge of a step, one hand on a wall.',
+  'Let your heel drop until you feel a stretch.',
+  'Push up onto your toes as high as you can and pause.',
+  'Lower slowly. Finish one side, then switch.'], 'Leaning on the wall to push yourself up.');
 
 // ---------- Core ----------
 add('hanging_leg_raise', ['Hang', 'Raise'], [{ hip: [56, 47], t: 0, leg: [2, -6], toe: 40, hand: [57, -2] }, { hip: [58, 46.5], t: -8, leg: [92, 84], hand: [57, -2] }], [['bar', [57, -2]]], [
@@ -446,6 +572,22 @@ add('side_bend_db', ['Start', 'Bend'], [{ ...F, elbow: [73, 40.5], hand: [75, 52
   'Bend sideways towards the dumbbell, sliding it down your leg.',
   'Pull yourself back up with the opposite side of your waist.',
   'Finish one side, then switch.'], 'Holding a dumbbell in both hands, which cancels the work out.');
+
+add('woodchop', ['Start', 'Chop'], [{ ...F, elbow: [80, 20], hand: [74, 11], elbowL: [60, 19], handL: [71, 12] }, { ...F, t: -8, elbow: [57, 38], hand: [47, 47], elbowL: [41, 41], handL: [44, 49] }], [['cable', [106, -6], 'hand', 'one']], [
+  'Set the pulley high. Stand side-on to it and hold the handle with both hands.',
+  'Start with your hands above the shoulder nearest the cable.',
+  'Turn your body and pull down across to the opposite hip, arms almost straight.',
+  'Return slowly. Finish one side, then switch.'], 'Pulling with your arms. The turn comes from your waist.');
+add('bird_dog', ['Start', 'Reach'], [{ hip: [42, 68.5], t: 78, leg: [0, -90], toe: -75, hand: [68, 87] }, { hip: [42, 68.5], t: 80, leg: [0, -90], toe: -75, leg2: [-88, -94], arm: [100, 100], hand2: [68, 87] }], [], [
+  'Start on your hands and knees, hands under your shoulders and knees under your hips.',
+  'Tighten your stomach and keep your back flat.',
+  'Reach one arm forward and the opposite leg back until both are level. Hold for 2 seconds.',
+  'Return and switch sides.'], 'Letting your hips tip or your lower back sag.');
+add('hollow_hold', ['Hold'], [{ hip: [58, 83.5], t: -76, curl: 3, leg: [102, 100], arm: [254, 252], nod: -8 }], [], [
+  'Lie on your back and press your lower back into the floor.',
+  'Lift your shoulders and legs a little off the floor.',
+  'Stretch your arms past your head and keep your legs straight.',
+  'Hold for the time shown, and keep breathing.'], 'Letting your lower back lift. Bend your knees or raise your legs to make it easier.');
 
 /** Steps and diagram for a built-in exercise, or null for custom ones. */
 export const howTo = (id) => (Object.hasOwn(G, id) ? G[id] : null);

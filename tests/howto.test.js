@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIBRARY, ACTIVITIES } from '../js/data.js';
+import { LIBRARY, ACTIVITIES, isTimed } from '../js/data.js';
 import { howTo, cardioHowTo } from '../js/howto.js';
 import { joints, poseSvg, cropFor } from '../js/figure.js';
 import { exerciseLevels } from '../js/bodymap.js';
@@ -13,7 +13,7 @@ test('every built-in exercise has steps, something to avoid and a diagram', () =
     assert.ok(g, `${ex.id} has no how-to`);
     assert.equal(g.steps.length, 4, ex.id);
     for (const t of [...g.steps, g.avoid]) assert.match(t, /^[A-Z].*\.$/s, `${ex.id}: ${t}`);
-    assert.ok(g.frames.length === 2 || /plank/.test(ex.id), ex.id);
+    assert.ok(g.frames.length === (isTimed(ex.id) ? 1 : 2), ex.id);
   }
   for (const a of ACTIVITIES) assert.ok(cardioHowTo(a.id)?.length >= 3, a.id);
   assert.equal(howTo('c_custom'), null);

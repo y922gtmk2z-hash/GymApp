@@ -383,6 +383,16 @@ Training days vary each week, so workouts no longer have one.
 - Tried first and turned down as too complicated: a "Balance my plan" button with every change listed and a checkbox for the schedule.
 - "Choose which workouts to keep" and the line on what's not in the plan are gone. A workout can be taken out by opening it.
 
+## 7x. [R26] 28 more exercises (2026-12-24)
+- 116 in all, each with drawings, four steps, what to avoid and what its numbers mean.
+- **Gym (13):** assisted pull-up, dips, Smith machine squat and bench press, trap bar deadlift, T-bar row, close-grip pulldown, machine lateral raise, reverse pec deck, machine hip thrust, back extension, rope hammer curl, cable woodchop.
+- **Home (15), all without equipment:** hands-raised, feet-raised and feet-raised pike push-ups, backpack row, backpack curl, face-down arm raise, bodyweight squat, reverse lunge, wall sit, single-leg hip hinge, sliding leg curl, side-lying leg raise, single-leg calf raise, bird dog, hollow hold.
+- Home starts with no equipment. Places already saved stay as they are.
+- A plan someone has doesn't change. The new ones turn up in search, Shuffle and Worth a try.
+- Kit many gyms don't have, and the hardest moves, can always be found but aren't suggested until they've been done once. Stand-ins for having no equipment are never suggested where there's a weight for the same muscle.
+- **Assisted pull-up:** the number is help, so it goes down as you get stronger. Records are the least help used, it adds nothing to the total lifted, and it says how close a first full pull-up is.
+- Left out: shrugs and the inner-thigh machine (muscles the app doesn't track), and dumbbell exercises for home.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.
