@@ -41,10 +41,10 @@ export function goalLine(st, exId) {
   const r = roleOf(st, exId);
   return r && h('div.goal-line', { class: r.kind }, icon('target'), h('span', r.kind === 'goal' ? `Goal: ${goalText(st, r.goals[0])}` : r.kind === 'build' ? `Builds up to your first ${forLifts(st, r)}` : `Helps ${forLifts(st, r)}`));
 }
-/** Just the target, where there's only room for a name. */
-export function goalDot(st, exId) {
+/** Two words, where there's only room for a name: 'Goal' or 'Helps goal'. */
+export function goalTag(st, exId) {
   const r = roleOf(st, exId);
-  return r && h('span.goal-dot', { class: r.kind, role: 'img', 'aria-label': r.kind === 'goal' ? 'Goal' : r.kind === 'build' ? `Builds up to ${forLifts(st, r)}` : `Helps ${forLifts(st, r)}` }, icon('target'));
+  return r && h('span.goal-tag', { class: r.kind }, r.kind === 'goal' ? 'Goal' : 'Helps goal');
 }
 /** The same in full, for its how-to. */
 function goalNote(st, exId) {

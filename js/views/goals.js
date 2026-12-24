@@ -171,7 +171,7 @@ export function goalLine(st, today) {
   const u = st.settings.units;
   const path = `${unitless(g, s.now, u)} → ${fmtGoal(g, g.target, u)}`;
   const [tone, state] = paused(st, g, today) ? ['', 'Paused'] : stateText(s);
-  return { name: exName(st, g.exId), path, tone, state, label: `Goal: ${exName(st, g.exId)}, ${path}. ${state}`, open: () => weeksSheet(g.id) };
+  return { name: exName(st, g.exId), path, target: fmtGoal(g, g.target, u), tone, state, label: `Goal: ${exName(st, g.exId)}, ${path}. ${state}`, open: () => weeksSheet(g.id) };
 }
 
 /** A suggested goal: the number, the date and what it's based on. Nothing changes until it's started. */
