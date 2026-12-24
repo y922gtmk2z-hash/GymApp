@@ -95,6 +95,13 @@ function forGoal(g, { library, equipment, settings, prefs, known, workouts, shuf
   return session;
 }
 
+/** What can't be done yet never fills a gap: a goal still at 0, or a pull-up nobody's seen them do. known: exercises in the plan. */
+export function notYet({ goals = [], workouts, known = [] }) {
+  const open = activeGoals(goals);
+  const seen = new Set([...known, ...open.map((g) => g.exId), ...workouts.flatMap((w) => (w.exercises || []).filter((e) => e.sets?.some(isWorking)).map((e) => e.exId))]);
+  return [...open.filter((g) => fromNone(g, workouts)).map((g) => g.exId), ...HARD.filter((id) => !seen.has(id))];
+}
+
 /**
  * Quick workouts ready to start: one for each goal, and others for what's rested, so there are always two or more.
  * args: {goals, workouts, library, equipment, settings, prefs, known: exercises in the plan, resting, away, lighter, today, shuffle}
@@ -103,10 +110,7 @@ function forGoal(g, { library, equipment, settings, prefs, known, workouts, shuf
  * `extra` on the session keeps it from taking a planned workout's turn (rotation.js).
  */
 export function readyMade({ goals = [], workouts, library, equipment, settings = {}, prefs: asked = {}, known = [], resting = [], away = [], lighter = false, today, shuffle = 0 }) {
-  // What can't be done yet never fills a gap: a goal still at 0, or a pull-up nobody's seen them do.
-  const none = activeGoals(goals).filter((g) => fromNone(g, workouts)).map((g) => g.exId);
-  const seen = new Set([...known, ...activeGoals(goals).map((g) => g.exId), ...workouts.flatMap((w) => (w.exercises || []).filter((e) => e.sets?.some(isWorking)).map((e) => e.exId))]);
-  const prefs = { ...asked, exclude: [...(asked.exclude || []), ...none, ...HARD.filter((id) => !seen.has(id))] };
+  const prefs = { ...asked, exclude: [...(asked.exclude || []), ...notYet({ goals, workouts, known })] };
   const last = lastWorked(workouts, library, today);
   const from = addDays(today, 1 - TIRED_DAYS);
   const tiredOf = (ms) => {

@@ -375,6 +375,14 @@ Training days vary each week, so workouts no longer have one.
 - Everyone's plan starts as it was: their workouts, then one rest day.
 - Not built: patterns to pick from, several schedules, dates.
 
+## 7w. [R25] Balance my plan (2026-12-24)
+- For a plan someone made themselves, where one workout is too much and another not enough. A button in Plan.
+- It evens out the size of each workout, moves an exercise to the workout it belongs in, trims what's too much and fills what's thin. Workouts stay about their muscles.
+- Goals are part of it: the lift goes in twice each time round where a workout suits it, with two days between, first in the workout and in reps that suit it. A goal still at 0 gets the lift that builds up to it.
+- Most of what was chosen stays. The order, the rest days and the number of workouts never change.
+- It shows each workout before and after, with every change in words, and where each goal is trained. "Use this" or "Keep mine", with Undo. If there's nothing to change it says so.
+- Muscles no workout suits are named, not squeezed in.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

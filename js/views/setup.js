@@ -216,7 +216,7 @@ export function editDay(id, card = null) {
 }
 
 /** Forget changes made to a workout for next time only. */
-function dropNext(s, dayId) {
+export function dropNext(s, dayId) {
   const wk = weekStart(todayFn());
   const p = s.plans[wk];
   if (p) p.sessions = p.sessions.filter((x) => x.dayId !== dayId || !x.edited || x.date || s.activeWorkout?.sessionId === x.id || s.workouts.some((w) => w.sessionId === x.id));
