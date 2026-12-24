@@ -28,7 +28,6 @@ import { doExport } from './settings.js';
 const root = () => document.getElementById('overlay');
 let open = false;
 let ticker = null;
-let audioUnlocked = false;
 let scrollToNext = false;
 let focusEx = null; // exercise the user chose to work on; null = in order
 let lastLogged = null; // [i, j] of the set just ticked, for Undo
@@ -169,18 +168,13 @@ export function openOverlay() {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', 'Workout');
   document.body.style.overflow = 'hidden';
-  el.addEventListener('pointerdown', unlockOnce);
+  // A finger lifting counts as a tap for sound; a finger landing doesn't.
+  for (const ev of ['pointerup', 'click']) el.addEventListener(ev, T.unlockAudio);
   keepAwake();
   render();
   clearInterval(ticker);
   ticker = setInterval(tick, 250);
   store.commit(() => {}); // hide the resume bar behind
-}
-
-function unlockOnce() {
-  if (audioUnlocked) return;
-  audioUnlocked = true;
-  T.unlockAudio();
 }
 
 export function closeOverlay() {
@@ -409,7 +403,7 @@ function dockBody(st, w, next) {
         h('div.dock-head', actIcon(x.activityId), h('div.grow', h('div.ex-name', actName(st, x.activityId)), h('div.small.muted', x.minutes ? `${x.minutes} min · ${x.intensity}` : 'Enter your minutes above'))),
         h('button.done-btn', { type: 'button', onclick: () => {
           if (!(aw().cardio[c].minutes > 0)) { toast('Enter the minutes first'); return; }
-          unlockOnce();
+          T.unlockAudio();
           commitAW((a) => { a.cardio[c].done = true; }, { rerender: true });
         } }, icon('check'), 'Cardio done'));
     }
@@ -462,7 +456,7 @@ function startHold(i, j) {
   const e = aw().exercises[i];
   const sec = e.sets[j].reps ?? targetReps(e, j);
   if (!(sec > 0)) { toast('Enter the seconds first'); return; }
-  unlockOnce();
+  T.unlockAudio();
   lastLogged = null;
   commitAW((a, st) => { a.hold = T.startHold(i, j, e.exId, sec); st.timer = null; }, { rerender: true });
 }
@@ -713,7 +707,7 @@ const WARMUP_REST = 45;
 
 /** Tick or untick ONE set. Ticking starts the rest timer (after the pair, for supersets). */
 function toggleDone(i, j) {
-  unlockOnce();
+  T.unlockAudio();
   heldFor = null;
   let partnerHint = null;
   let ticked = false;
@@ -1139,7 +1133,7 @@ function tick() {
 }
 
 function startRest(sec) {
-  unlockOnce();
+  T.unlockAudio();
   store.commit((s) => { s.timer = T.startTimer(sec, null); }, { silent: true });
   tick();
 }

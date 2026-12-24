@@ -109,3 +109,22 @@ test('a side plank does the second side for as long as the first', () => {
   const short = otherSide(first, 12, 17000);
   assert.deepEqual([short.sec, short.aim, short.startAt], [12, 30, 17000 + SWITCH_SEC * 1000]);
 });
+
+test('sound comes back on with a tap after the app was left', () => {
+  const log = [];
+  class Fake {
+    constructor() { this.state = 'suspended'; this.currentTime = 0; log.push('new'); Fake.last = this; }
+    resume() { this.state = 'running'; log.push('resume'); return Promise.resolve(); }
+    createBuffer() { return {}; }
+    createBufferSource() { return { connect() {}, start() {} }; }
+  }
+  globalThis.AudioContext = Fake;
+  try {
+    T.unlockAudio(); T.unlockAudio();
+    assert.deepEqual(log, ['new', 'resume'], 'nothing more to do while it\'s on');
+    for (const state of ['interrupted', 'suspended']) { Fake.last.state = state; T.unlockAudio(); assert.equal(Fake.last.state, 'running', state); }
+    Fake.last.state = 'closed';
+    T.unlockAudio();
+    assert.equal(log.filter((x) => x === 'new').length, 2);
+  } finally { delete globalThis.AudioContext; }
+});

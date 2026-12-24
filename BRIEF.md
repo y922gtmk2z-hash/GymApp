@@ -336,6 +336,11 @@ Training days vary each week, so workouts no longer have one.
 - The total lifted counts both dumbbells and both sides, for past workouts too: it's worked out, never stored.
 - The side plank timer does the first side, gives 8 seconds to switch, then does the second for as long as the first was held. That's one set.
 
+## 7r. [R20] Fresh exercises, and a sound that works (2026-12-24)
+- Opening a workout in Plan has "Shuffle": other exercises for the same muscles, with the same sets, in the same places. It takes the place of "Pick others", which rebuilt the workout, lost changes made by hand and could drop a goal's lift. Lifts a goal or a trial is built on stay.
+- Under the exercises, "Worth a try" suggests two others at most, each with what it replaces and why: a movement the plan lacks, a favourite that isn't in it, a change from a smaller exercise done for months, or one never done. "Not now" hides them for 4 weeks. Big lifts aren't offered a change for its own sake, because that's where progress shows.
+- The rest sound is switched on with every tap in a workout, so it comes back after leaving the app. Settings has a button to test it. It can't play in silent mode or while the phone is locked.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

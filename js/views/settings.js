@@ -9,6 +9,7 @@ import { exName, actName, actIcon, icon, howBtn, exerciseInfo, activityInfo } fr
 import { muscleFilter } from './edit.js';
 import { withSampleData } from '../sample.js';
 import { setRest } from '../routine.js';
+import { beep, unlockAudio } from '../timer.js';
 import { openSessions } from '../rotation.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
@@ -128,6 +129,8 @@ function renderSettings(root, ctx) {
           onChange: (v) => set((st) => { st.settings.units = v; }) }))),
     group('During a workout',
       toggle('Add warm-up sets', 'To the first big lift of a planned session', s.autoWarmups !== false, (st, v) => { st.settings.autoWarmups = v; }),
+      h('div.row.between.nowrap', h('span.grow', 'Rest sound', h('span.small.muted.block', 'Three beeps when your rest ends. Not in silent mode')),
+        h('button.btn.small', { type: 'button', 'aria-label': 'Play the rest sound', onclick: () => { unlockAudio(); beep(); } }, icon('play'), 'Test')),
       toggle('Log effort', 'Reps you had left per set. Fine-tunes weight jumps', !!s.logEffort, (st, v) => { st.settings.logEffort = v; }),
       h('div.grid2',
         field('Rest, big lifts (s)', restInput('compound', 'big lifts')),

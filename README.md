@@ -34,6 +34,7 @@ More things you can do:
 - **If something hurts:** during a workout, tap **…** > **This hurts** to swap that exercise out for 2 to 4 weeks. The app asks before bringing it back.
 - **In the gym:** −/+ buttons change the weight by the right step, warm-up sets are added to your first big lift, barbell lifts add up the bar and the plates for each side, and setup notes (seat height, grip) stay with each exercise. Optionally log reps in reserve (in Settings) to fine-tune weight jumps. Interval sessions have a work/rest timer.
 - **What to enter:** for a barbell, the total with the bar (a 20 kg bar and 10 kg each side is 40 kg). For dumbbells, the weight of one. For anything done with each arm or leg, the reps for one side. The app says so as you log, and **How to** explains it with an example. The total lifted counts both dumbbells and both sides.
+- **Fresh exercises:** tap a workout in Plan, then **Shuffle** for different exercises for the same muscles. Lifts with a goal stay. Under the list, **Worth a try** suggests one or two others and says why.
 - **Your gear:** set the heaviest dumbbell and kettlebell for each equipment profile; progression then adds reps instead of weight you don't have. In the library, star favourites and mark exercises you never want to use.
 - **Progress:** your most improved lifts, any that have stalled, a consistency calendar, and bodyweight exercises tracked by reps. Export sets, cardio and check-ins as CSV for a spreadsheet.
 - **Your own exercises:** Settings > Exercises > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.
@@ -89,6 +90,6 @@ These can only be confirmed on a real device:
 
 ## Known iOS limits
 
-- The rest-timer beep can't play while the phone is locked. When you unlock, the timer is still accurate and shows **Rest over**. The beep is also silenced by the ring/silent switch; the screen flash always works.
+- The rest-timer beep can't play while the phone is locked. When you unlock, the timer is still accurate and shows **Rest over**. The beep is also silenced by the ring/silent switch (test it in Settings > During a workout); the screen flash always works.
 - Vibration isn't available to web apps on iPhone.
 - Keeping the screen awake during a workout needs iOS 18.4 or newer when installed to the home screen.

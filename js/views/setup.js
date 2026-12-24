@@ -4,16 +4,18 @@ import { MUSCLES } from '../data.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
+import * as I from '../ideas.js';
 import { lastDone, mostDays, reorder, upNext } from '../rotation.js';
 import { goalFor, setGoal } from '../streak.js';
-import { today as todayFn, weekStart, clone } from '../util.js';
-import { bodyFig, icon, planCtx, profileOf } from './common.js';
+import { today as todayFn, daysBetween, weekStart, clone } from '../util.js';
+import { bodyFig, exById, exName, howBtn, icon, library, planCtx, profileOf } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 
 const MINUTES = [30, 45, 60, 90];
 /** How workouts are built: sets, reps and rests. Not a goal: those are numbers with a date, in goals.js. */
 export const STYLES = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps', 'dumbbell'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps', 'trophy'], ['general', 'General fitness', 'Lighter weights, 8–15 reps', 'heart']];
 
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const levels = (muscles) => Object.fromEntries(muscles.map((m) => [m, 3]));
 
 // ---------- First setup ----------
@@ -110,6 +112,8 @@ export function editDay(id) {
   const same = JSON.stringify(d);
   let more = false;
   let removed = false;
+  let offer = 2; // ideas to show. One that's taken isn't replaced by another
+  const seen = [];
   const others = () => store.get().routine.sessions.filter((x) => x.id !== id);
   const ctx = () => planCtx(store.get(), goal);
   // A workout with nothing in it is never saved: what was there last stays until a muscle is picked.
@@ -125,22 +129,56 @@ export function editDay(id) {
     const m = Math.round(estimateSessionSec(d) / 60);
     time.textContent = n ? `${n} exercise${n > 1 ? 's' : ''} · about ${m} min${m > d.minutes ? `, over your ${d.minutes} min` : ''}` : 'Pick at least one muscle.';
     time.className = `small ${!n || m > d.minutes ? 'warn' : 'muted'}`;
+    drawIdeas();
     const title = body.closest('.sheet')?.querySelector('.sheet-head h2');
     if (title) title.textContent = n ? d.name : 'Edit workout';
   };
   const change = (next) => { put(next); draw(); };
   const refill = (p) => { const n = { ...d, ...p }; change(n.tuned ? n : R.fillDay(n, others(), ctx()).day); };
+  /** New exercises for the same muscles. What a goal is built on stays. */
+  const shuffle = () => {
+    const st = store.get();
+    const before = d;
+    const keep = I.keepIds(st, library(st));
+    seen.push(...d.exercises.map((e) => e.exId));
+    const { exercises, changed, stuck } = I.shuffleDay(d, others(), ctx(), { keep, seen });
+    if (!changed) { toast('Nothing else fits with this equipment'); return; }
+    change(R.setExercises(d, exercises));
+    const stay = exercises.filter((e) => keep.includes(e.exId)).map((e) => exName(st, e.exId));
+    toast(`${changed} new exercise${changed > 1 ? 's' : ''}.${stay.length ? ` ${stay.join(' and ')} stay${stay.length > 1 ? '' : 's'}: you're working on ${stay.length > 1 ? 'them' : 'it'}.` : ''}${stuck ? ` Nothing else fits your equipment for the other${stuck > 1 ? 's' : ''}.` : ''}`, { action: 'Undo', ms: 7000, onAction: () => change(before) });
+  };
+  /** Other exercises worth a try, with why. Two at most, and none for a while after a no. */
+  const ideas = h('div');
+  const drawIdeas = () => {
+    const st = store.get();
+    const today = todayFn();
+    const no = st.dismissed[`ideas:${id}`];
+    const quiet = no && daysBetween(no, today) < I.IDEAS_QUIET;
+    const found = quiet || !d.exercises.length ? [] : I.exerciseIdeas(d, others(), ctx(), { workouts: st.workouts, keep: I.keepIds(st, library(st)), max: offer, turn: Math.floor(daysBetween('2026-01-05', today) / 7) });
+    ideas.replaceChildren(...(found.length ? [h('section.stack.tight', { 'aria-label': 'Worth a try' },
+      h('div.row.between.nowrap', h('h3', 'Worth a try'), h('button.link-btn', { type: 'button', onclick: () => {
+        store.commit((s) => { s.dismissed[`ideas:${id}`] = today; });
+        drawIdeas();
+        toast(`Hidden for ${I.IDEAS_QUIET / 7} weeks`, { action: 'Undo', onAction: () => { store.commit((s) => { delete s.dismissed[`ideas:${id}`]; }); drawIdeas(); } });
+      } }, 'Not now')),
+      found.map((x) => h('div.try-row', howBtn(st, x.exId), h('span.grow', h('div.ex-name', exName(st, x.exId)), h('div.small.muted', x.instead ? [h('b', `Instead of ${lower(exName(st, x.instead))}.`), ' '] : null, x.why)),
+        h('button.btn.small', { type: 'button', 'aria-label': x.instead ? `Swap ${exName(st, x.instead)} for ${exName(st, x.exId)}` : `Add ${exName(st, x.exId)}`, onclick: () => {
+          const before = d;
+          const ex = exById(st, x.exId);
+          const was = offer;
+          offer = found.length - 1;
+          change(R.setExercises(d, x.instead ? R.list.swap(d.exercises, d.exercises.findIndex((e) => e.exId === x.instead), ex, goal, st.settings) : I.addTo(d.exercises, ex, { goal, settings: st.settings })));
+          toast(x.instead ? `${ex.name} instead of ${lower(exName(st, x.instead))}` : `${ex.name} added`, { action: 'Undo', ms: 7000, onAction: () => { offer = was; change(before); } });
+        } }, x.instead ? 'Swap' : 'Add'))))] : []));
+  };
   const draw = () => {
     const st = store.get();
     const at = body.contains(document.activeElement) ? document.activeElement.dataset.m : null;
     body.replaceChildren(h('div.stack', time,
       musclePick(d.muscles, (ms) => change(R.setMuscles(d, ms, others(), ctx())), { pictures: true }),
-      d.muscles.length ? h('div.row.between.nowrap', h('h3', 'Exercises'), h('button.link-btn', { type: 'button', onclick: () => {
-        const before = d;
-        change(R.fillDay({ ...d, shuffle: (d.shuffle || 0) + 1 }, others(), ctx()).day);
-        toast('New exercises picked', { action: 'Undo', onAction: () => change(before) });
-      } }, 'Pick others')) : null,
+      d.muscles.length ? h('div.row.between.nowrap', h('h3', 'Exercises'), h('button.link-btn.shuffle', { type: 'button', 'aria-label': 'Shuffle the exercises', onclick: shuffle }, icon('shuffle'), 'Shuffle')) : null,
       d.muscles.length ? exerciseListEditor({ get: () => d.exercises, set: (xs) => { const was = d.muscles.join(); put(R.setExercises(d, xs)); if (d.muscles.join() !== was) draw(); }, profile: profileOf(st, d.profileId), goal, onDraw: head }) : null,
+      ideas,
       h('button.edit-main.more', { type: 'button', 'aria-expanded': String(more), onclick: () => { more = !more; draw(); } },
         h('span.grow', h('b', 'Time, place and name'), h('div.small.muted', `${d.minutes} min · ${profileOf(st, d.profileId).name}`)), icon(more ? 'chev_u' : 'chev_d', '.go')),
       more ? h('div.stack',

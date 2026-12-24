@@ -54,13 +54,17 @@ export function display(sec) {
 
 let audioCtx = null;
 
-/** Call from a user gesture to unlock WebAudio on iOS. */
+/**
+ * Switch sound on, or back on. Call it on every tap: iPhones only allow it as a finger lifts, and take it away again
+ * when the app is left ('suspended', or 'interrupted'). Does nothing while sound is already on.
+ */
 export function unlockAudio() {
   try {
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) return;
-    if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!audioCtx || audioCtx.state === 'closed') audioCtx = new AC();
+    else if (audioCtx.state === 'running') return;
+    audioCtx.resume()?.catch?.(() => {});
     const buf = audioCtx.createBuffer(1, 1, 22050);
     const src = audioCtx.createBufferSource();
     src.buffer = buf;
@@ -73,7 +77,7 @@ export function unlockAudio() {
 export function beep(short = false) {
   try {
     if (!audioCtx) return;
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (audioCtx.state !== 'running') audioCtx.resume()?.catch?.(() => {});
     const t0 = audioCtx.currentTime + 0.02;
     for (let i = short ? 2 : 0; i < 3; i++) {
       const osc = audioCtx.createOscillator();
