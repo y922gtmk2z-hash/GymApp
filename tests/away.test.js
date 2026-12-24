@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Aw from '../js/away.js';
 import * as E from '../js/engine.js';
-import { streakState } from '../js/streak.js';
+import { streakState, weekLeft } from '../js/streak.js';
 import { backupState } from '../js/stats.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults, validate } from '../js/schema.js';
@@ -114,4 +114,32 @@ test('bad time away in a backup is refused', () => {
   const s = defaults();
   s.away = [{ from: 'soon' }];
   assert.ok(validate(s).some((e) => e.includes('away')));
+});
+
+test('one or two days off are rest days, not time away', () => {
+  const one = [{ from: today, to: today }];
+  assert.deepEqual([Aw.isRestDay(one, today), Aw.isAway(one, today), Aw.isOff(one, today)], [true, false, true]);
+  // However many there are in a week, they don't pause it.
+  const three = [0, 2, 4].map((n) => ({ from: addDays(wk, n), to: addDays(wk, n) }));
+  assert.equal(Aw.isAwayWeek(three, wk), false);
+  assert.equal(streakState({ workouts: [], goals: [{ from: '2026-01-01', n: 3 }], away: three, today }).week.away, false);
+  // Three in a row is a break, however it was put together.
+  const joined = [1, 2, 3].reduce((a, n) => Aw.addAway(a, addDays(wk, n), addDays(wk, n)), []);
+  assert.deepEqual([joined.length, Aw.isAwayWeek(joined, wk), Aw.isRestDay(joined, today)], [1, true, false]);
+  assert.deepEqual(Aw.dayOn(joined, today), [{ from: addDays(wk, 1), to: addDays(wk, 1) }, { from: addDays(wk, 3), to: addDays(wk, 3) }]);
+  assert.deepEqual(Aw.dayOn(one, today), []);
+  // A rest day in the middle doesn't explain two weeks without training.
+  const last = [{ date: addDays(today, -14) }];
+  assert.ok(Aw.unexplainedGap(last, [{ from: addDays(today, -13), to: addDays(today, -13) }], today));
+});
+
+test('what a rest day leaves of the week', () => {
+  const thu = addDays(wk, 3);
+  const did = [0, 3].map((n) => ({ date: addDays(wk, n) }));
+  const at = (away, n = 3, workouts = did) => weekLeft({ workouts, goals: [{ from: '2026-01-01', n }], away }, addDays(wk, 4), thu);
+  assert.deepEqual(at([]), { goal: 3, need: 1, left: 3 }, 'today is used up');
+  assert.deepEqual(at([{ from: addDays(wk, 4), to: addDays(wk, 4) }]), { goal: 3, need: 1, left: 2 });
+  assert.deepEqual(at([{ from: addDays(wk, 4), to: addDays(wk, 6) }]), { goal: 3, need: 1, left: 0 });
+  assert.equal(at([], 2).need, 0);
+  assert.equal(at([], 3, did.slice(0, 1)).left, 4, 'today still counts until it\'s used');
 });

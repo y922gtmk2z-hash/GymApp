@@ -50,18 +50,21 @@ function queue(st, plan, today) {
     ids.splice(to, 0, ...ids.splice(from, 1));
     store.commit((s) => { s.routine = Rot.reorder(s.routine, ids, { date: today, at: Date.now() }); });
   };
-  // The rest day sits where it falls: first once it's due, otherwise after the last workout of the round.
-  const restOn = Rot.restDay(st, today);
-  const restAt = restOn ? 0 : Rot.untilRest(Rot.roundNow(st, today), days.map((d) => d.id));
-  const rest = restAt === null ? null : h('div.rest-row', { role: 'listitem', class: restOn ? 'due' : '' }, icon('moon'), h('b.grow', 'Rest day'),
-    h('span.small.muted', restOn ? (restOn === today ? 'Today' : 'Tomorrow') : `After all ${days.length}`));
+  // The rest day sits where it falls: today or tomorrow once it's due or chosen, otherwise after the last workout of the round.
+  const tomorrow = addDays(today, 1);
+  const when = Rot.restOn(st, today, today) ? 'Today' : Rot.restOn(st, tomorrow, today) ? 'Tomorrow' : null;
+  const lifted = st.workouts.some((w) => w.date === today && w.exercises?.length);
+  const restAt = when ? (when === 'Today' || lifted ? 0 : 1) : Rot.untilRest(Rot.roundNow(st, today), days.map((d) => d.id));
+  const restFirst = restAt === 0;
+  const rest = restAt === null ? null : h('div.rest-row', { role: 'listitem', class: when ? 'due' : '' }, icon('moon'), h('b.grow', 'Rest day'),
+    h('span.small.muted', when || `After all ${days.length}`));
   // Done today goes to the back, whatever the order: it isn't next again until tomorrow.
   const list = h('div.days', { role: 'list' }, days.map((d, i) => {
     const did = last[d.id]?.date === today;
     const s = open.find((x) => x.dayId === d.id);
     const min = sessionMinutes(d);
-    const facts = [did ? h('span.done-tag', icon('check'), 'Done today') : i || restOn ? null : h('span.accent-text', 'Next'), `${min} min`, did ? null : last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
-    return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, class: i || did || restOn ? '' : 'today', 'aria-label': d.name }, h('div.row.nowrap',
+    const facts = [did ? h('span.done-tag', icon('check'), 'Done today') : i || restFirst ? null : h('span.accent-text', 'Next'), `${min} min`, did ? null : last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
+    return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, class: i || did || restFirst ? '' : 'today', 'aria-label': d.name }, h('div.row.nowrap',
       h('button.day-head', { type: 'button', onclick: () => editDay(d.id) }, bodyFig(sessionLevels(st, d), '.small-fig'),
         h('span.grow', h('b.day-title', d.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))), days.length > 1 ? null : icon('chev_r', '.go')),
       days.length > 1 ? dragGrip(d.name, i, days.length, (n) => { move(i, i + n); document.querySelector(`.day[data-id="${d.id}"] .grip`)?.focus(); }) : null));

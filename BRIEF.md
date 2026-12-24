@@ -321,6 +321,13 @@ Training days vary each week, so workouts no longer have one.
 - An exercise is "finding your level" for its first 3 sessions, and again after 8 weeks without it.
 - No question for each increase: the weight is filled in and can be changed. Nothing on Home.
 
+## 7p. [R18] Choose your own rest days (2026-12-24)
+- After a workout, Home says what tomorrow holds, with "Rest instead". On the day, "Rest today" is in Something else. "Going away?" in Plan is now "Time off", and starts at one day.
+- The next workout waits: nothing is skipped. A rest day chosen during a round takes the place of the one after it.
+- One or two days off are rest days. They don't protect the streak, so the app says how much training the week still needs. Three or more in a week do.
+- "Next session" after finishing is now "Do it now", because it read as tomorrow's plan.
+- Left out: fixed weekdays, bank holidays, skipping a workout.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

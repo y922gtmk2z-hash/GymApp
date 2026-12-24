@@ -1,18 +1,19 @@
 // Home, one screen: one insight at most, the next workout, then a line each for what follows, the week and your goal.
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
-import { today as todayFn, weekStart, fmtDate, clone } from '../util.js';
+import { today as todayFn, addDays, weekStart, fmtDate, clone } from '../util.js';
 import { MUSCLES, inSeconds, muscleGroups } from '../data.js';
 import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { changePlace, editSession, ensurePlan } from './plan.js';
 import { setupWizard } from './setup.js';
-import { awayCard } from './away.js';
+import { awayCard, takeRest, trainAfterAll, weekNote } from './away.js';
+import { isAway } from '../away.js';
 import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { workoutFacts, workoutSheet } from './history.js';
-import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restDay, roundNow, untilRest } from '../rotation.js';
+import { lastDone, runningSession, lastTrained, openSessions, pickedSince, reorder, restOn, roundNow, untilRest } from '../rotation.js';
 import { goalLine } from './goals.js';
 import * as store from '../store.js';
 import * as S from '../stats.js';
@@ -48,15 +49,18 @@ export function render(root, ctx) {
   const did = st.workouts.filter((w) => w.date === today).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
   // Anything lifted today counts, from the plan or not. Cardio alone leaves the next workout up, with a line to say it's done.
   const done = !!plan && !running && !picked && !away && did.some((w) => w.exercises?.length);
-  const restOn = plan ? restDay(st, today) : null;
-  const rest = restOn === today && !running && !away && !picked && trainAnyway !== today;
+  // A rest day is due after every workout's been done, or chosen by hand.
+  const tomorrow = addDays(today, 1);
+  const restNow = plan ? restOn(st, today, today) : null;
+  const restNext = plan ? restOn(st, tomorrow, today) : null;
+  const rest = !!restNow && !running && !away && !picked && !(restNow === 'due' && trainAnyway === today);
   const main = running || (away || rest || done ? null : todo[0]);
   const insight = findInsight(ctx, { today, wk, away });
   if (insight) stack.append(insightCard(insight, today));
   if (!plan) {
     stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose how often you train and what to work on. It takes about a minute.'),
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
-  } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, last, today) : doneCard(ctx, did)));
+  } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, last, today, restNow === 'chosen') : doneCard(ctx, did)));
 
   const backup = away || st.activeWorkout ? null : backupLine(ctx, today);
   if (backup) stack.append(backupRow(backup));
@@ -64,17 +68,22 @@ export function render(root, ctx) {
   const goal = goalLine(st, today);
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
-  if (done && !st.activeWorkout) stack.append(againRow(ctx, then[0], !!restOn));
+  if (done && !st.activeWorkout) {
+    const next = then[0] || todo[0];
+    if (next) stack.append(h('div.home-lines', tomorrowRow(next, isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow)));
+    stack.append(againRow(ctx, then[0]));
+  }
   // What follows, with the rest day in its place, so it's never a surprise.
   const round = plan ? roundNow(st, today) : null;
   const names = then.map((s) => s.name);
-  const restAt = restOn ? null : untilRest(round, [...(main ? [main] : []), ...then].map((s) => s.dayId));
+  const restAt = restNow || restNext ? null : untilRest(round, [...(main ? [main] : []), ...then].map((s) => s.dayId));
+  if (restNext && !done) names.unshift('Rest day');
   if (restAt !== null) names.splice(restAt - (main ? 1 : 0), 0, 'Rest day');
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // An insight takes this line's room when there's a backup to do as well. The order is in Plan.
     names.length && !done && !(insight && backup) ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
-    done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
+    done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !rest && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
     insight ? h('div.home-split', weekLine(ctx, g, today), goal ? line('target', [h('span.clip', goal.name), h('span.small.muted.num', goal.path)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null)
       : goal ? line('target', [h('span.clip', goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
@@ -92,12 +101,12 @@ const weekText = (g) => (g.week.away ? 'Week paused' : g.week.hit ? `Weekly goal
 let trainAnyway = null; // the day someone chose to train on their rest day
 
 /** Every workout in the plan is done, so today's for resting. Never a block: one tap brings the next one up. */
-function restCard(ctx, last, today) {
+function restCard(ctx, last, today, chosen) {
   const { sessions } = ctx.state.routine;
   return h('section.card.hero.rest-day', { 'aria-label': 'Rest day' },
-    h('div.hero-top', h('div.grow', h('div.eyebrow', 'Rest day'), h('h2.hero-title', `All ${sessions.length} workouts done`), h('p.muted', 'Take today to recover, then start again.')), h('span.hero-ic', icon('moon'))),
+    h('div.hero-top', h('div.grow', h('div.eyebrow', 'Rest day'), h('h2.hero-title', chosen ? 'Enjoy the day off' : `All ${sessions.length} workouts done`), h('p.muted', chosen ? weekNote(today) || 'Your plan carries on where you left off.' : 'Take today to recover, then start again.')), h('span.hero-ic', icon('moon'))),
     h('div.hero-list', sessions.map((d) => h('div', h('span.clip', d.name), h('span.muted', last[d.id] ? agoText(last[d.id].date, today) : '')))),
-    h('button.btn.on-hero.block', { type: 'button', onclick: () => { trainAnyway = today; ctx.commit(() => {}); } }, 'Train anyway'));
+    h('button.btn.on-hero.block', { type: 'button', onclick: () => { if (chosen) trainAfterAll(today); else { trainAnyway = today; ctx.commit(() => {}); } } }, 'Train anyway'));
 }
 
 /** Everything done today, whether or not it was in the plan. */
@@ -125,10 +134,17 @@ function didSheet(ctx, did) {
   sheet('Done today', h('div.did-rows', did.map((w) => didRow(ctx, w))));
 }
 
+/** After finishing: what tomorrow holds, and a way to rest instead. rest: 'chosen' | 'due' | 'away' | null */
+function tomorrowRow(next, rest, date) {
+  const what = rest === 'away' ? 'Time off' : rest ? 'Rest day' : next.name;
+  return h('div.home-line.tomorrow', icon(rest ? 'moon' : 'plan'), h('span.grow', h('span.muted', 'Tomorrow: '), what, rest && rest !== 'away' ? h('span.small.muted.block', `Then ${next.name}`) : null),
+    rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest instead'));
+}
+
 /** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Either starts from here. */
-function againRow(ctx, s, rest) {
+function againRow(ctx, s) {
   return h('div.quick-row.again',
-    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), h('span', h('small', rest ? 'After a rest day' : 'Next session'), h('b', s.name))) : null,
+    s ? h('button.quick-btn', { type: 'button', 'aria-label': `Start ${s.name} now`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), h('span', h('small', 'Do it now'), h('b', s.name))) : null,
     h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('span', h('small', 'Or your pick'), h('b', 'Quick workout'))));
 }
 
@@ -205,7 +221,7 @@ function shortSheet(ctx, s) {
 }
 
 /** Not this workout: another from the plan, one made on the spot, or cardio. */
-function elseSheet(ctx, others, last, today) {
+function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
   const st = ctx.state;
   sheet('Something else', (close) => {
     const row = (s) => h('button.swap-row', { type: 'button', onclick: () => {
@@ -225,7 +241,8 @@ function elseSheet(ctx, others, last, today) {
       others.length && !st.activeWorkout ? h('div.stack.tight', h('h3.group', 'From your plan'), h('p.small.muted', 'It goes first, and the others keep their turn.'), others.map(row)) : null,
       h('div.quick-row',
         h('button.quick-btn.main', { type: 'button', onclick: go(quickSheet) }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))),
-        h('button.quick-btn', { type: 'button', onclick: go(() => ctx.quickCardio()) }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity')))));
+        h('button.quick-btn', { type: 'button', onclick: go(() => ctx.quickCardio()) }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity'))),
+        canRest ? h('button.quick-btn.rest-pick', { type: 'button', onclick: go(() => takeRest(today)) }, icon('moon'), h('span', h('b', 'Rest today'), h('small', 'Your plan waits'))) : null));
   });
 }
 

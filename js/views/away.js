@@ -1,41 +1,83 @@
-// Time away and resting an exercise that hurts: sheets, the "you're away" card and the questions afterwards.
+// Rest days, time away and resting an exercise that hurts: sheets, the "you're away" card and the questions afterwards.
 import { h, sheet, toast, field, segmented } from '../ui.js';
 import * as store from '../store.js';
 import * as Aw from '../away.js';
 import { painAlternatives } from '../engine.js';
 import { openSessions } from '../rotation.js';
+import { weekLeft } from '../streak.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, clone } from '../util.js';
-import { exById, exName, exIcon, icon, infoExtras, library, prefsOf, profileOf } from './common.js';
+import { exById, exName, exIcon, icon, infoExtras, library, prefsOf, profileOf, streakOf } from './common.js';
 
 const span = (a) => (a.from === a.to ? fmtDate(a.from) : `${fmtDate(a.from)} to ${fmtDate(a.to)}`);
 
 const setAway = (away) => store.commit((s) => { s.away = away; });
 
-/** Mark days away: a holiday, or being ill. `range` edits time away that's already there. */
+/** What a rest day leaves of the week, or null when the goal's met or it's too soon to matter. */
+export function weekNote(date, away = store.get().away) {
+  const st = store.get();
+  const today = todayFn();
+  const { goal, need, left } = weekLeft({ workouts: st.workouts, goals: st.game.goals, away }, date, today);
+  if (need > left) return `That leaves too few days to reach ${goal} this week${weekStart(date) === weekStart(today) && streakOf(st, today).streak ? ', so your streak would end' : ''}.`;
+  if (!need || weekStart(date) !== weekStart(today)) return null;
+  return `Train ${need === 1 ? 'once more' : need === 2 ? 'twice more' : `on ${need} more days`} by Sunday to reach your ${goal} days.`;
+}
+
+/** Rest today or tomorrow. The next workout waits. */
+export function takeRest(date) {
+  const cur = clone(store.get().away);
+  const away = Aw.addAway(cur, date, date);
+  setAway(away);
+  toast([`Rest day ${date === todayFn() ? 'today' : 'tomorrow'}.`, weekNote(date, away)].filter(Boolean).join(' '), { action: 'Undo', ms: 7000, onAction: () => setAway(cur) });
+}
+
+/** Train on a day that was going to be off. */
+export const trainAfterAll = (date) => setAway(Aw.dayOn(store.get().away, date));
+
+/** The first day that could still be a day off: today, unless there's been a workout. */
+function firstFree(st, today) {
+  let d = st.workouts.some((w) => w.date === today && w.exercises?.length) ? addDays(today, 1) : today;
+  while (Aw.isOff(st.away, d)) d = addDays(d, 1);
+  return d;
+}
+
+/** Days off: one to rest, or longer for a holiday or being ill. `range` edits time off that's already there. */
 export function awaySheet(range = null) {
   const today = todayFn();
-  const d = range ? { ...range } : { from: today, to: addDays(today, 6) };
-  const cur = clone(store.get().away);
-  sheet('Going away?', (close) => {
+  const st = store.get();
+  const cur = clone(st.away);
+  const others = range ? cur.filter((a) => a.from !== range.from) : cur;
+  const first = firstFree(st, today);
+  const d = range ? { ...range } : { from: first, to: first };
+  sheet('Time off', (close) => {
     const from = h('input', { type: 'date', value: d.from, onchange: (e) => { d.from = e.target.value || d.from; if (d.to < d.from) d.to = d.from; draw(); } });
     const to = h('input', { type: 'date', value: d.to, onchange: (e) => { d.to = e.target.value || d.to; if (d.to < d.from) d.from = d.to; draw(); } });
     const note = h('p.small.muted');
-    const chips = h('div.row', [['This week', () => addDays(weekStart(d.from), 6)], ['1 week', () => addDays(d.from, 6)], ['2 weeks', () => addDays(d.from, 13)]].map(([label, end]) => h('button.chip', { type: 'button', onclick: () => { d.to = end(); draw(); } }, label)));
+    const go = h('button.btn.primary.block.big', { type: 'button', onclick: () => {
+      close();
+      setAway(Aw.addAway(others, d.from, d.to));
+      toast(`${Aw.isRest(d) ? (d.from === d.to ? 'Rest day' : 'Rest days') : 'Plan paused'}, ${span(d)}`, { action: 'Undo', ms: 7000, onAction: () => setAway(cur) });
+    } });
+    const pick = (a, b) => () => { d.from = a; d.to = b(); draw(); };
+    const tomorrow = addDays(today, 1);
+    const chips = h('div.row', [['Today', pick(today, () => today)], ['Tomorrow', pick(tomorrow, () => tomorrow)], ['1 week', () => { d.to = addDays(d.from, 6); draw(); }]].map(([label, onclick]) => h('button.chip', { type: 'button', onclick }, label)));
     const draw = () => {
       from.value = d.from; to.value = d.to;
       const n = daysBetween(d.from, d.to) + 1;
-      note.textContent = `${n} day${n > 1 ? 's' : ''}. Your streak is safe.${n >= 14 ? ' Weights start a little lighter when you\'re back.' : ''}`;
+      const away = Aw.addAway(others, d.from, d.to);
+      const rest = Aw.isRest(d);
+      go.textContent = rest ? (n === 1 ? 'Make it a rest day' : 'Make them rest days') : 'Pause my plan';
+      // Only weeks mostly away are left out of the streak, so say so.
+      let safe = true;
+      for (let wk = weekStart(d.from); wk <= d.to; wk = addDays(wk, 7)) if (!Aw.isAwayWeek(away, wk)) safe = false;
+      note.textContent = rest ? [`${n} day${n > 1 ? 's' : ''}.`, d.to >= today ? weekNote(d.from, away) : null].filter(Boolean).join(' ')
+        : `${n} days. ${safe ? 'Your streak is safe.' : `Weeks with ${Aw.AWAY_WEEK} or more days off don't count towards your streak. The others still do.`}${n >= 14 ? ' Weights start a little lighter when you\'re back.' : ''}`;
     };
     draw();
     return h('div.stack',
-      h('p.muted', 'On holiday, ill, or just need time off? Your next workout waits for you.'),
-      h('div.grid2.dates', field('First day', from), field('Last day', to)), chips, note,
-      h('button.btn.primary.block.big', { type: 'button', onclick: () => {
-        close();
-        setAway(Aw.addAway(range ? cur.filter((a) => a.from !== range.from) : cur, d.from, d.to));
-        toast(`Plan paused, ${span(d)}`, { action: 'Undo', ms: 7000, onAction: () => setAway(cur) });
-      } }, 'Pause my plan'),
-      range ? h('button.link-btn', { type: 'button', onclick: () => { close(); setAway(cur.filter((a) => a.from !== range.from)); toast('Plan back on'); } }, 'Not going away after all') : null);
+      h('p.muted', 'A day to rest, a holiday, or ill? Your next workout waits for you.'),
+      chips, h('div.grid2.dates', field('First day', from), field('Last day', to)), note, go,
+      range ? h('div.row.even', h('button.btn', { type: 'button', onclick: () => { close(); setAway(others); toast('Plan back on', { action: 'Undo', onAction: () => setAway(cur) }); } }, 'Take it off'),
+        h('button.btn', { type: 'button', onclick: () => { close(); awaySheet(); } }, 'Add more')) : null);
   });
 }
 
@@ -45,16 +87,16 @@ export function awayCard(today) {
   if (!a) return null;
   return h('section.card.hero.rest-day', { 'aria-label': 'Away' },
     h('div.hero-top', h('div.grow', h('div.eyebrow', 'Plan paused'), h('h2.hero-title', a.to === today ? 'Last day away' : `Away until ${fmtDate(a.to, { weekday: true })}`),
-      h('p.muted', 'Your next workout is waiting, and your streak is safe.')), h('span.hero-ic', icon('moon'))),
+      h('p.muted', `Your next workout is waiting${Aw.isAwayWeek(store.get().away, weekStart(today)) ? ', and your streak is safe' : ''}.`)), h('span.hero-ic', icon('moon'))),
     h('div.row.nowrap.even',
       h('button.btn.on-hero', { type: 'button', onclick: () => awaySheet(a) }, 'Change dates'),
       h('button.btn.on-hero', { type: 'button', onclick: () => { const cur = clone(store.get().away); setAway(Aw.endAway(cur, today)); toast('Welcome back', { action: 'Undo', onAction: () => setAway(cur) }); } }, 'I\'m back')));
 }
 
-/** On the Plan page: any time away still to come, or a way to add some. */
+/** On the Plan page: any time off still to come, or a way to add some. */
 export function awayRow(today) {
   const next = store.get().away.filter((a) => a.to >= today).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
-  return h('button.btn.block', { type: 'button', onclick: () => awaySheet(next || null) }, icon('moon'), next ? `Away ${span(next)}` : 'Going away?');
+  return h('button.btn.block', { type: 'button', onclick: () => awaySheet(next || null) }, icon('moon'), next ? `${Aw.isRest(next) ? 'Rest' : 'Away'} ${span(next)}` : 'Time off');
 }
 
 /** After a long gap nobody explained: was that time away? Protects the streak after the fact. */
@@ -64,7 +106,7 @@ export function wasAwayInsight(ctx, { today }) {
   const g = Aw.unexplainedGap(st.workouts, st.away, today);
   if (!g || (st.dismissed.wasAway || '') >= g.from) return null;
   const cur = clone(st.away);
-  return { key: 'away', tone: 'info', about: 'Time off', title: 'Been away?', text: `Nothing logged since ${fmtDate(addDays(g.from, -1))}. Mark it as time away and your streak is safe.`,
+  return { key: 'away', tone: 'info', about: 'Time off', title: 'Been away?', text: `Nothing logged since ${fmtDate(addDays(g.from, -1))}. Mark it as time away and it won't count against your streak.`,
     acts: [{ label: 'Yes, I was away', run: () => { setAway(Aw.addAway(cur, g.from, g.to)); toast('Marked as time away', { action: 'Undo', onAction: () => store.commit((s) => { s.away = cur; delete s.dismissed.insight; }) }); } }],
     no: { label: 'No', run: () => store.commit((s) => { s.dismissed.wasAway = today; }), say: 'OK. It won\'t ask again.' } };
 }

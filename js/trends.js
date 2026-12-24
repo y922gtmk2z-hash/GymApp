@@ -1,4 +1,5 @@
 // Which lifts are going up, stuck or slipping, and whether a change to the plan worked. Pure.
+import { isAway } from './away.js';
 import { exerciseHistory } from './engine.js';
 import { e1rmSeries, epley, E1RM_MAX_REPS } from './stats.js';
 import { addDays, daysBetween } from './util.js';
@@ -62,7 +63,7 @@ export const activeTrial = (coach) => (coach?.trials || []).find((t) => !t.done)
 /** The day a trial has had long enough. Days away don't count. */
 export function trialEnds(t, away = []) {
   let end = addDays(t.since, 7 * t.weeks);
-  for (let d = t.since; d < end; d = addDays(d, 1)) if (away.some((a) => d >= a.from && d <= a.to)) end = addDays(end, 1);
+  for (let d = t.since; d < end; d = addDays(d, 1)) if (isAway(away, d)) end = addDays(end, 1);
   return end;
 }
 

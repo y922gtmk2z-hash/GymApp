@@ -108,6 +108,44 @@ test('a rest day follows once every workout is done, on whatever days', () => {
   assert.equal(Rot.restDay(st, at(9)), at(9));
 });
 
+test('a rest day chosen during a round takes the place of the one after it', () => {
+  const st = fresh();
+  const at = (n) => addDays(MON, n);
+  // Two sessions, then a day off by choice: Christmas Day.
+  train(st, at(2)); train(st, at(3));
+  assert.deepEqual([Rot.restOn(st, at(4), at(3)), Rot.untilRest(Rot.roundNow(st, at(3)), ['day3'])], [null, 1], 'the third would come first');
+  st.away = [{ from: at(4), to: at(4) }];
+  assert.equal(Rot.restOn(st, at(4), at(3)), 'chosen', 'tomorrow');
+  assert.equal(Rot.restOn(st, at(4), at(4)), 'chosen', 'today');
+  assert.equal(Rot.untilRest(Rot.roundNow(st, at(3)), ['day3']), null, 'no second one listed');
+  assert.equal(open(st, at(5))[0].dayId, 'day3', 'the third waited');
+  train(st, at(5));
+  assert.equal(Rot.restDay(st, at(5)), null, 'no second rest day');
+  assert.equal(Rot.restOn(st, at(6), at(6)), null);
+  // The next round gets its own again.
+  train(st, at(6)); train(st, at(7)); train(st, at(8));
+  assert.equal(Rot.restOn(st, at(9), at(8)), 'due');
+});
+
+test('training on a chosen rest day, or one before the round, is no rest', () => {
+  const st = fresh();
+  const at = (n) => addDays(MON, n);
+  st.away = [{ from: at(0), to: at(0) }];
+  train(st, at(1)); train(st, at(2)); train(st, at(3));
+  assert.equal(Rot.restDay(st, at(3)), at(4), 'rested before it began');
+  const b = fresh();
+  b.away = [{ from: at(1), to: at(1) }];
+  train(b, at(0)); train(b, at(1));
+  assert.equal(Rot.restOn(b, at(1), at(1)), null, 'trained anyway');
+  train(b, at(2));
+  assert.equal(Rot.restDay(b, at(2)), at(3));
+  // Something planned for later says nothing about this round.
+  const c = fresh();
+  c.away = [{ from: at(20), to: at(20) }];
+  train(c, at(0));
+  assert.equal(Rot.roundNow(c, at(0)).rested, false);
+});
+
 test('the rest day can be seen coming', () => {
   const st = fresh();
   const at = (n) => addDays(MON, n);

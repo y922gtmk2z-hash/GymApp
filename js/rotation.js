@@ -6,7 +6,7 @@
 // picked: one was chosen in Something else, so it's meant for today.
 // plans[wk] holds this week's finished workouts, plus one still to do for each workout in the plan. Those have no date.
 import { buildWeek } from './engine.js';
-import { applyResting } from './away.js';
+import { applyResting, isOff, isRestDay } from './away.js';
 import { applyGoals, isLightWeek, isTestWeek } from './goals.js';
 import { moveToPlace } from './place.js';
 import { dayIdOf, setExercises } from './routine.js';
@@ -49,32 +49,48 @@ export function lastDone(st) {
   return out;
 }
 
-/** The round so far: how many workouts make one (n), which are done, and when the last full round ended. Null with fewer than 2 workouts. */
+const liftedOn = (st, date) => st.workouts.some((w) => w.date === date && w.exercises?.length);
+
+/**
+ * The round so far: how many workouts make one (n), which are done, and when the last full round ended. Null with fewer than 2 workouts.
+ * rested: a day off was chosen since this round began (or is, tomorrow), so it needs no other. endRested: the same for the last full one.
+ */
 export function roundNow(st, today) {
   const { sessions = [], round = '' } = st.routine || {};
   if (sessions.length < 2) return null;
+  // Trained on all the same: that was no rest.
+  const off = (from, to) => { for (let d = addDays(from, 1); d <= to; d = addDays(d, 1)) if (isOff(st.away, d) && !liftedOn(st, d)) return true; return false; };
   let done = new Set();
+  let start = null;
   let end = null;
+  let endRested = false;
   for (const t of turns(st).filter((x) => x.date >= round && x.date <= today).sort((a, b) => (later(a, b) ? 1 : -1))) {
+    if (!done.size) start = t.date;
     done.add(t.id);
-    if (done.size === sessions.length) { end = t.date; done = new Set(); }
+    if (done.size === sessions.length) { end = t.date; endRested = off(start, end); done = new Set(); }
   }
-  return { n: sessions.length, done, end };
+  return { n: sessions.length, done, end, endRested, rested: done.size > 0 && off(start, addDays(today, 1)) };
 }
 
-/** How many of these workouts, done in this order, come before the round's rest day. Null when they don't finish it. */
+/** How many of these workouts, done in this order, come before the round's rest day. Null when they don't finish it, or it's had one. */
 export function untilRest(round, ids) {
   const done = new Set(round?.done);
-  const i = round ? ids.findIndex((id) => done.add(id).size === round.n) : -1;
+  const i = round && !round.rested ? ids.findIndex((id) => done.add(id).size === round.n) : -1;
   return i < 0 ? null : i + 1;
 }
 
-/** The rest day after every workout in the plan has been done: its date, today or tomorrow. Null when it isn't due, or was trained through. */
+/** The rest day after every workout in the plan has been done: its date, today or tomorrow. Null when it isn't due, was trained through, or one was chosen during the round. */
 export function restDay(st, today) {
-  const end = roundNow(st, today)?.end;
-  if (!end || st.workouts.some((w) => w.date > end && w.exercises?.length)) return null;
+  const { end, endRested } = roundNow(st, today) || {};
+  if (!end || endRested || st.workouts.some((w) => w.date > end && w.exercises?.length)) return null;
   const rest = addDays(end, 1);
   return rest >= today ? rest : null;
+}
+
+/** Is today, or tomorrow, a rest day? 'chosen' by hand, 'due' after a round, or null. */
+export function restOn(st, date, today) {
+  if (isRestDay(st.away, date) && !liftedOn(st, date)) return 'chosen';
+  return restDay(st, today) === date ? 'due' : null;
 }
 
 /** The most days a week this many workouts allow, with a rest day after each round. */

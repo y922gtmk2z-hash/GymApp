@@ -1,7 +1,7 @@
 // The weekly goal and the streak of weeks that met it. Pure: worked out from logged history,
 // so editing or deleting a workout always gives the right answer.
 import { isWorking } from './stats.js';
-import { isAwayWeek } from './away.js';
+import { isAwayWeek, isOff } from './away.js';
 import { addDays, weekStart } from './util.js';
 
 /** Weekly training-day goal in force for a week. goals: [{from, n}] */
@@ -42,4 +42,14 @@ export function streakState({ workouts = [], goals = [], away = [], exMuscle = (
   const goal = goalFor(goals, thisWk);
   const days = daysIn[thisWk]?.size || 0;
   return { streak, best, week: { goal, days, hit: days >= goal, away: days < goal && isAwayWeek(away, thisWk), muscles } };
+}
+
+/** What's left of the week a date is in, days off taken out: {goal, need, left}. need: days still to train. left: days there are to do it. */
+export function weekLeft({ workouts = [], goals = [], away = [] }, date, today) {
+  const wk = weekStart(date);
+  const trained = new Set(workouts.filter((w) => w.date >= wk && w.date <= addDays(wk, 6)).map((w) => w.date));
+  const goal = goalFor(goals, wk);
+  let left = 0;
+  for (let i = 0; i < 7; i++) { const d = addDays(wk, i); if (d >= today && !trained.has(d) && !isOff(away, d)) left++; }
+  return { goal, need: Math.max(0, goal - trained.size), left };
 }

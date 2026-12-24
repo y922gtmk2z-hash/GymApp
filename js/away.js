@@ -1,15 +1,24 @@
 // Time away (holiday, illness) and exercises being rested because they hurt. Pure, DOM-free.
-// away = [{from, to}] inclusive dates. resting = [{exId, since, until, use, back?}]: `use` stands in for it (null: go without), `until` is when
+// away = [{from, to}] inclusive dates. One or two days are rest days someone chose, more is time away. resting = [{exId, since, until, use, back?}]: `use` stands in for it (null: go without), `until` is when
 // to ask about bringing it back, `back` is the day it returned.
 import { addDays, clone, daysBetween } from './util.js';
 import { isAvailable, painAlternatives, repRest } from './engine.js';
 
 // ---------- Away ----------
 
-export const isAway = (away, date) => (away || []).some((a) => date >= a.from && date <= a.to);
+/** A week with this many days away doesn't count for or against anyone. Fewer days off than this are rest days: the plan waits, and that's all. */
+export const AWAY_WEEK = 3;
+export const isRest = (a) => daysBetween(a.from, a.to) + 1 < AWAY_WEEK;
+const covers = (a, date) => date >= a.from && date <= a.to;
 
-/** The time away that covers a date, if any. */
-export const awayOn = (away, date) => (away || []).find((a) => date >= a.from && date <= a.to) || null;
+/** Any day off, a rest day or longer. */
+export const isOff = (away, date) => (away || []).some((a) => covers(a, date));
+/** A rest day someone chose. */
+export const isRestDay = (away, date) => (away || []).some((a) => isRest(a) && covers(a, date));
+
+/** The time away that covers a date, if any. Rest days aren't time away. */
+export const awayOn = (away, date) => (away || []).find((a) => !isRest(a) && covers(a, date)) || null;
+export const isAway = (away, date) => !!awayOn(away, date);
 
 /** Days away in a week (0-7). */
 export function awayDays(away, wk) {
@@ -18,8 +27,6 @@ export function awayDays(away, wk) {
   return n;
 }
 
-/** A week with this many days away doesn't count for or against anyone. */
-export const AWAY_WEEK = 3;
 export const isAwayWeek = (away, wk) => awayDays(away, wk) >= AWAY_WEEK;
 
 /** Add time away, joining it to any it touches. */
@@ -33,9 +40,12 @@ export function addAway(away, from, to) {
   return [...rest, a].sort((x, y) => (x.from < y.from ? -1 : 1));
 }
 
+/** One day back on: the days either side stay off. */
+export const dayOn = (away, date) => (away || []).flatMap((a) => (covers(a, date) ? [{ ...a, to: addDays(date, -1) }, { ...a, from: addDays(date, 1) }] : [a])).filter((a) => a.from <= a.to);
+
 /** Back from this day on: the days before stay as time away. */
 export function endAway(away, date) {
-  return (away || []).map((a) => (date >= a.from && date <= a.to ? { ...a, to: addDays(date, -1) } : a)).filter((a) => a.from <= a.to);
+  return (away || []).map((a) => (covers(a, date) ? { ...a, to: addDays(date, -1) } : a)).filter((a) => a.from <= a.to);
 }
 
 /** A gap in training long enough to have been time away: {from, to}, or null. */
@@ -44,7 +54,7 @@ export function unexplainedGap(workouts, away, today, days = 10) {
   if (!last || daysBetween(last, today) < days) return null;
   const from = addDays(last, 1);
   const to = addDays(today, -1);
-  return (away || []).some((a) => a.to >= from && a.from <= to) ? null : { from, to };
+  return (away || []).some((a) => !isRest(a) && a.to >= from && a.from <= to) ? null : { from, to };
 }
 
 // ---------- Resting an exercise ----------
