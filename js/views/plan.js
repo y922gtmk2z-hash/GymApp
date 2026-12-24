@@ -36,7 +36,7 @@ export function render(root, ctx) {
   stack.append(h('p.small.muted', 'The top one is next, then it repeats. Drag to reorder, tap to change.'), queue(st, today),
     h('div.row.nowrap.even', h('button.btn', { type: 'button', 'aria-label': 'Add a workout', onclick: () => addWorkout() }, icon('plus'), 'Workout'),
       h('button.btn', { type: 'button', 'aria-label': 'Add a rest day', onclick: () => addRest() }, icon('plus'), 'Rest day')));
-  if (st.routine.sessions.length > 1) stack.append(h('button.btn.block', { type: 'button', onclick: () => balanceSheet() }, icon('balance'), 'Balance my plan'));
+  stack.append(h('button.btn.block', { type: 'button', onclick: () => balanceSheet() }, icon('balance'), 'Balance my plan'));
   const fits = coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
   if (fits) stack.append(fits);
   const gap = R.balance(st.routine.sessions);

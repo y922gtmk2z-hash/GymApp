@@ -379,9 +379,11 @@ Training days vary each week, so workouts no longer have one.
 - For a plan someone made themselves, where one workout is too much and another not enough. A button in Plan.
 - It evens out the size of each workout, moves an exercise to the workout it belongs in, trims what's too much and fills what's thin. Workouts stay about their muscles.
 - Goals are part of it: the lift goes in twice each time round where a workout suits it, with two days between, first in the workout and in reps that suit it. A goal still at 0 gets the lift that builds up to it.
-- Most of what was chosen stays. The order, the rest days and the number of workouts never change.
+- Most of what was chosen stays.
+- The schedule changes only when it needs to. The same muscles worked hard two days running: workouts change places, then a rest day moves, then one more goes in if the weekly goal still fits. Nothing in the plan suits a muscle or a goal: a new workout, away from the same muscles.
+- The new order is shown with what moved, what's new and why. "Change my schedule too" can be turned off, and the exercises are still evened out.
 - It shows each workout before and after, with every change in words, and where each goal is trained. "Use this" or "Keep mine", with Undo. If there's nothing to change it says so.
-- Muscles no workout suits are named, not squeezed in.
+- What it can't fix is said, not squeezed in: muscles there's no room for, or ones still worked two days running.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

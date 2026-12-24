@@ -695,7 +695,9 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .accent-text { color: var(--accent); }
 /* Balance my plan: one block a workout. */
 .bal { padding: 12px 14px; background: var(--fill); border-radius: var(--r-md); }
-.bal ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
+.bal ul, .bal ol { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .92rem; }
+.bal p { margin-top: 6px; }
+.bal .check { margin-top: 10px; }
 .bal li, .goal-in { display: flex; align-items: flex-start; gap: 10px; }
 .bal li .ic, .goal-in .ic { flex: none; width: 1.0625rem; height: 1.0625rem; margin-top: .15em; color: var(--muted); }
 /* What a suggestion would change, line by line. */
