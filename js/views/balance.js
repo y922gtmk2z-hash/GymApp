@@ -94,8 +94,8 @@ export function topUpRow(st, today) {
   const r = once(topUp, st, today);
   if (!r) return null;
   const some = r.days.some((d) => d.lines.length);
-  return h('div.stack.tight', h('p.small', `${upper(names(r.short))} ${r.short.length > 1 || r.short[0].endsWith('s') ? 'are' : 'is'} under target.${some ? '' : ' Your workouts are full, so it takes another one.'}`),
-    some ? h('button.btn.block.big', { type: 'button', onclick: () => topUpSheet(st, r) }, icon('plus'), 'Reach my targets') : null);
+  return some ? h('button.btn.block.big', { type: 'button', onclick: () => topUpSheet(st, r) }, icon('plus'), 'Reach my targets')
+    : h('p.small', 'Your workouts are full, so reaching your targets takes another one.');
 }
 
 const names = (muscles) => listed(muscles.map((m) => lower(MUSCLE_LABEL[m])));

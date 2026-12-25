@@ -13,7 +13,7 @@ import { exerciseListEditor, musclePick } from './edit.js';
 import { mostOf } from '../schedule.js';
 import { STYLES, addRest, addWorkout, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
-import { awayRow } from './away.js';
+import { awayNext, awayRow, openAway } from './away.js';
 import { balanceCard, topUpRow } from './balance.js';
 import { perWeek, plannedSets } from '../balance.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText, library } from './common.js';
@@ -41,9 +41,7 @@ export function render(root, ctx) {
       h('button.btn', { type: 'button', 'aria-label': 'Add a rest day', onclick: () => addRest() }, icon('plus'), 'Rest day')));
   const fits = check || coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
   if (fits) stack.append(fits);
-  stack.append(volumeCard(st, today, !check),
-    h('div.row.nowrap.even', h('button.btn', { type: 'button', onclick: () => openBuilder() }, icon('dumbbell'), 'Training style'), awayRow(today)),
-    h('button.link-btn', { type: 'button', onclick: () => setupWizard() }, 'Start a new plan'));
+  stack.append(volumeCard(st, today, !check), moreRow(today));
 }
 
 /** More days a week asked for than the rest days leave room for: say so, with one tap to put it right. */
@@ -112,17 +110,40 @@ function queue(st, today) {
   return list;
 }
 
-/** canFix: offer to make up what's short. Not while the plan needs a tweak: that comes first. */
+let everyMuscle = false; // the full table, once it's been asked for
+
+/** Only the muscles that are short, then a line for the rest: tap it for all of them. canFix: offer to make up what's short. Not while the plan needs a tweak: that comes first. */
 function volumeCard(st, today, canFix) {
   const n = perWeek(st.routine, st, today);
   const targets = E.weeklyTargets(st.builder.goal, st.builder.focus);
   const planned = plannedSets(st.routine, { st, today, library: library(st) });
   const max = Math.max(...MUSCLES.map((m) => Math.max(targets[m].max, planned[m] || 0)));
-  return h('section.card', { 'aria-label': 'Sets planned per muscle' },
-    h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', `In a week with ${n} workout${n > 1 ? 's' : ''}. The tick marks your target.`)),
-    h('div.vol', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], planned[m] || 0, targets[m], max))),
-    canFix ? topUpRow(st, today) : null,
-    h('p.tiny.muted', 'Exercises that also work a muscle count for half. Targets are a guide.'));
+  const short = MUSCLES.filter((m) => (planned[m] || 0) < targets[m].min);
+  const fine = MUSCLES.length - short.length;
+  const body = h('div.stack');
+  const draw = () => {
+    const rows = everyMuscle ? MUSCLES : short;
+    const text = everyMuscle ? 'Show less' : !short.length ? 'Every muscle is on target' : fine === 1 ? 'The other one is on target' : `The other ${fine} are on target`;
+    body.replaceChildren(...[
+      rows.length ? h('p.small.muted.sub', `In a week with ${n} workout${n > 1 ? 's' : ''}. The tick marks your target.`) : null,
+      rows.length ? h('div.vol', rows.map((m) => volRow(MUSCLE_LABEL[m], planned[m] || 0, targets[m], max))) : null,
+      canFix ? topUpRow(st, today) : null,
+      fine ? h('button.more-line', { type: 'button', 'aria-expanded': String(everyMuscle), onclick: () => { everyMuscle = !everyMuscle; draw(); body.querySelector('.more-line').focus(); } },
+        everyMuscle ? null : icon('check'), h('span.grow', text), icon('chev_d', '.go')) : null,
+      everyMuscle ? h('p.tiny.muted', 'Exercises that also work a muscle count for half. Targets are a guide.') : null].filter(Boolean));
+  };
+  draw();
+  return h('section.card', { 'aria-label': 'Sets planned per muscle' }, h('h2', 'Sets per muscle'), body);
+}
+
+/** What's changed now and then, out of the way. Time off that's booked stays in sight. */
+function moreRow(today) {
+  const row = (close, ic, label, sub, run) => h('button.list-btn.menu', { type: 'button', onclick: () => { close(); run(); } }, icon(ic), h('span.grow', label, h('span.small.muted.block', sub)));
+  const more = h('button.btn.block', { type: 'button', 'aria-label': 'More for your plan', onclick: () => sheet('Your plan', (close) => h('div',
+    row(close, 'dumbbell', 'Training style', 'Fitness, muscle or strength, and muscles to focus on', openBuilder),
+    row(close, 'moon', 'Time off', 'A rest day, a holiday, or ill', () => openAway(today)),
+    row(close, 'plan', 'Start a new plan', 'Set it up again from the beginning', () => setupWizard()))) }, icon('dots'), 'More');
+  return awayNext(today) ? h('div.row.nowrap.even', awayRow(today), more) : more;
 }
 
 /** The training block that covers this week, if any: {startWeek, weeks, deloadLast, n}. */

@@ -96,12 +96,19 @@ export function awayCard(today) {
       h('button.btn.on-hero', { type: 'button', onclick: () => { const cur = clone(store.get().away); setAway(Aw.endAway(cur, today)); toast('Welcome back', { action: 'Undo', onAction: () => setAway(cur) }); } }, 'I\'m back')));
 }
 
-/** On the Plan page: any time off still to come, or a way to add some. */
-export function awayRow(today) {
+/** The next time off that's booked, today's included. */
+export function awayNext(today) {
   // Trained today after all: today's no longer a day off.
   const from = firstFree({ ...store.get(), away: [] }, today);
-  const next = store.get().away.filter((a) => a.to >= from).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
-  return h('button.btn.block', { type: 'button', onclick: () => awaySheet(next || null) }, icon('moon'), next ? `${Aw.isRest(next) ? 'Rest' : 'Away'} ${span(next)}` : 'Time off');
+  return store.get().away.filter((a) => a.to >= from).sort((a, b) => (a.from < b.from ? -1 : 1))[0] || null;
+}
+
+export const openAway = (today) => awaySheet(awayNext(today));
+
+/** On the Plan page: time off that's booked. */
+export function awayRow(today) {
+  const next = awayNext(today);
+  return h('button.btn.block', { type: 'button', onclick: () => awaySheet(next) }, icon('moon'), `${Aw.isRest(next) ? 'Rest' : 'Away'} ${span(next)}`);
 }
 
 /** After a long gap nobody explained: was that time away? Protects the streak after the fact. */

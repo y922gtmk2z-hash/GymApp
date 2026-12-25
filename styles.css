@@ -349,6 +349,11 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .vol { display: flex; flex-direction: column; gap: 10px; }
 .vol-row { display: grid; grid-template-columns: 6.2em 1fr 3.9em; white-space: nowrap; align-items: center; gap: 10px; font-size: .92rem; }
 .vol-row > .num { text-align: right; }
+/* The rest of a list, folded into one line. */
+.more-line { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: -6px 0 -10px; padding: 0; border: 0; background: none; color: var(--muted); font-size: .92rem; text-align: left; cursor: pointer; }
+.more-line .ic { width: 1.125rem; height: 1.125rem; flex: none; }
+.more-line .ic:first-child:not(.go) { color: var(--good); }
+.more-line[aria-expanded="true"] .go { transform: rotate(180deg); }
 .vol-row.wide { grid-template-columns: 6.2em 1fr 5.4em; }
 .vol.pick { gap: 0; margin: 0 -10px; }
 .vol.pick .vol-row { min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: none; text-align: left; cursor: pointer; }

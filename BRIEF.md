@@ -35,7 +35,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **A schedule of cards,** workouts and rest days, that repeats from the top. Cards can be moved, added and taken out. No weekdays: miss a day and the same workout is still next.
 - **Workouts are built from muscles,** to fit the time and equipment. Exercises can be swapped, shuffled, reordered or picked by hand.
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work.
-- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it. When a muscle is short of its target, one button shows what would get it there.
+- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
@@ -80,6 +80,7 @@ Body weight, waist and cardio can be logged. They don't drive the plan.
   - Slow-lowering reps for a first pull-up.
   - Stretches added to workouts.
   - A fourth tab for goals.
+  - One long Progress page in place of its four sections.
   - Strength levels for shoulders, arms and core: there's no sound standard.
 
 ## 6. How to tell it's working
