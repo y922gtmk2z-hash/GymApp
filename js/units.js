@@ -1,6 +1,6 @@
 // Weight units. Storage is always kg; lb is display only. Pure.
 
-import { isTimed } from './data.js';
+import { isAssisted, isTimed } from './data.js';
 // 'assisted' is a machine's help: a weight like any other to log, but less of it is harder.
 
 export const LB = 0.45359237;
@@ -102,3 +102,18 @@ export function easeWeight(kg, by, kind, units) {
 export const isHarder = (a, b, kind) => (kind === 'assisted' ? a < b - 1e-6 : a > b + 1e-6);
 
 /** Body weight to one decimal place (lifting weights use plate rounding instead). */
+
+/** A record in plain words: {what, was}. what: the set that made it; was: the best before, or null when there's nothing to compare. */
+export function recordText(p, units) {
+  const timed = isTimed(p.exId);
+  const help = isAssisted(p.exId);
+  const set = p.kg ? `${fmtWeight(p.kg, units)}${help ? ' help' : ''}` : '';
+  const from = (now, before, word = 'Up') => (p.previous && now !== before ? `${word} from ${before}` : null);
+  if (p.type === 'e1rm') {
+    const [now, before] = [p.value, p.previous || 0].map((v) => `${Math.round(fromKg(v, units))} ${units}`); // an estimate, so no decimals
+    const was = from(now, before);
+    return { what: `${set} × ${p.reps}: your strongest set yet`, was: `Worth about ${now} for one rep${was ? `, ${was[0].toLowerCase()}${was.slice(1)}` : ''}` };
+  }
+  if (p.type === 'weight') return { what: `${set}: ${help ? 'the least yet' : 'your heaviest yet'}`, was: from(fmtWeight(p.kg, units), fmtWeight(p.previous || 0, units), help ? 'Down' : 'Up') };
+  return { what: `${countText(p.reps, timed)}${set ? ` ${help ? 'with' : 'at'} ${set}` : ''}: your ${timed ? 'longest' : 'most'} yet`, was: from(countText(p.reps, timed), countText(p.previous || 0, timed)) };
+}

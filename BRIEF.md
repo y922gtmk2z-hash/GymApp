@@ -399,6 +399,11 @@ Training days vary each week, so workouts no longer have one.
 - **Reach my targets:** when muscles are under target, one button shows exactly what would bring them up, in which workouts and how much longer they get. Nothing changes until it's confirmed, and it can be undone.
 - Sets come out only for muscles with plenty, never from a goal's lift. If there's no room left, it says which muscles need another workout.
 
+## 7z. [R28] What a record was for (2026-12-25)
+- A past workout with a trophy says which lift, the set that did it and what it beat.
+- "Lifts with a record" in Progress opens this week's records. Tapping one opens that lift.
+- The finish screen uses the same words.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.

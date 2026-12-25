@@ -9,7 +9,7 @@ import { countText, fromKg, toKg, fmtWeight } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, icon, exIcon, volRow } from './common.js';
 import { goalSheet, goalTitle, renderGoals } from './goals.js';
-import { recentWorkouts, renderHistory } from './history.js';
+import { recentWorkouts, recordsSheet, renderHistory } from './history.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepsCard } from './steps.js';
@@ -355,16 +355,19 @@ function consistencyCard(st, today) {
 
 // ---------- Training volume ----------
 
-function summaryCard(st, today, wk) {
+function summaryCard(ctx, today, wk) {
+  const st = ctx.state;
   const units = st.settings.units;
   const weekW = st.workouts.filter((w) => w.date >= wk && w.date <= addDays(wk, 6));
   const days = new Set(weekW.map((w) => w.date)).size;
   const prs = S.liftsWithPRs(weekW);
   const wt = S.weekOverWeek(st.metrics, 'weightKg', today);
   const delta = (d, f) => (d === null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${f(Math.abs(d))}`);
+  const show = (id) => { ui.tab = 'lifts'; ui.lift = id; ui.allPrs = false; ctx.rerender(); document.querySelector('.lift-card')?.scrollIntoView({ block: 'start' }); };
+  const label = [h('div.v', String(prs)), h('div.l', prs === 1 ? 'Lift with a record' : 'Lifts with a record')];
   const tiles = [
     h('div.tile', h('div.v', `${days}/${goalFor(st.game.goals, wk)}`), h('div.l', 'Days trained')),
-    h('div.tile', h('div.v', String(prs)), h('div.l', 'Lifts with a record')),
+    prs ? h('button.tile.tap', { type: 'button', 'aria-label': `${prs} lift${prs > 1 ? 's' : ''} with a record this week. Show what`, onclick: () => recordsSheet('Records this week', weekW, show) }, icon('chev_r', '.go'), label) : h('div.tile', label),
     h('div.tile', h('div.v', delta(wt.delta, (v) => `${round(fromKg(v, units), 1)} ${units}`)), h('div.l', 'Weight vs last week')),
   ];
   return h('section.card', { 'aria-label': 'This week' }, h('h2', 'This week'), h('div.tiles.three', tiles));
@@ -425,5 +428,5 @@ function renderVolume(stack, ctx) {
   // Weeks from before the first workout would only be empty bars.
   const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => setShares(exById(st, id)));
-  stack.append(summaryCard(st, today, wk), recentWorkouts(ctx), trendCard(ctx, today, weeks), musclesCard(ctx, sets, today, weeks), consistencyCard(st, today));
+  stack.append(summaryCard(ctx, today, wk), recentWorkouts(ctx), trendCard(ctx, today, weeks), musclesCard(ctx, sets, today, weeks), consistencyCard(st, today));
 }

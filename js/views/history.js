@@ -3,9 +3,9 @@ import { h, toast, confirmSheet, sheet, empty } from '../ui.js';
 import * as store from '../store.js';
 import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
 import { inSeconds } from '../data.js';
-import { fmtVolume, setsText } from '../units.js';
+import { fmtVolume, recordText, setsText } from '../units.js';
 import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
-import { exName, actName, exById, howBtn, actIcon, icon, bodyFig, sessionLevels } from './common.js';
+import { exName, actName, exById, howBtn, actIcon, exIcon, icon, bodyFig, sessionLevels } from './common.js';
 
 const newestFirst = (workouts) => [...workouts].sort((a, b) => (a.date === b.date ? (b.endedAt || 0) - (a.endedAt || 0) : a.date < b.date ? 1 : -1));
 
@@ -46,6 +46,25 @@ export function renderHistory(root, ctx) {
 
 const monthName = (k) => parseDate(`${k}-01`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
 
+/** One record: the exercise, what was done and what it beat. go: opens the lift. */
+function recordRow(st, p, { date = null, go = null } = {}) {
+  const { what, was } = recordText(p, st.settings.units);
+  return h(go ? 'button.ex-line.tall.tap' : 'div.ex-line.tall', go ? { type: 'button', onclick: go } : {}, exIcon(exById(st, p.exId), '.sm'),
+    h('span.grow', h('span.ex-name.block', exName(st, p.exId)), h('span.small.block', what), was || date ? h('span.small.muted.block', [was, date].filter(Boolean).join(' · ')) : null), go ? icon('chev_r', '.go') : null);
+}
+
+/** What a workout's trophy is for. Null without one. */
+export function recordsCard(st, w) {
+  const best = bestPRsByLift(w.prs);
+  return best.length ? h('section.card.flat', { 'aria-label': 'New records' }, h('div.row', icon('trophy', '.gold'), h('h3', `${best.length} new record${best.length > 1 ? 's' : ''}`)), best.map((p) => recordRow(st, p))) : null;
+}
+
+/** Every record in some workouts, newest first. show(exId) opens the lift. */
+export function recordsSheet(title, workouts, show) {
+  const st = store.get();
+  sheet(title, (close) => h('div', newestFirst(workouts).flatMap((w) => bestPRsByLift(w.prs).map((p) => recordRow(st, p, { date: fmtDate(w.date, { weekday: true }), go: () => { close(); show(p.exId); } })))));
+}
+
 export function workoutSheet(ctx, id) {
   const st = store.get();
   const w = st.workouts.find((x) => x.id === id);
@@ -53,6 +72,7 @@ export function workoutSheet(ctx, id) {
   sheet(w.name, (close) => h('div.stack',
     h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
     workoutVolume(w).sets ? h('div.small.muted.num', workoutFacts(st, { ...w, durationSec: 0 }).join(' · ').concat(workoutVolume(w).volume ? ' lifted' : '')) : null,
+    recordsCard(st, w),
     w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
     w.exercises.map((e) => h('div.ex-line.tall', howBtn(st, e.exId), h('div.grow', h('div.ex-name', exName(st, e.exId)),
       h('div.small.muted.num', setsText(e.sets, u, inSeconds(e))),

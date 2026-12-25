@@ -180,10 +180,9 @@ export function planNow(st, today, ctx) {
   const idFor = (dayId) => { const base = `s-${wk}-${dayId}`; let id = base; for (let n = 2; used.has(id); n++) id = `${base}~${n}`; return id; };
 
   const live = runningSession(st);
-  const order = upNext(st, today).filter((d) => !live || dayIdOf(live) !== d.id);
-  const plan = buildWeek({ ...ctx, weekStart: wk, routine: { ...st.routine, sessions: order }, deload });
+  const plan = buildWeek({ ...ctx, weekStart: wk, routine: { ...st.routine, sessions: upNext(st, today) }, deload });
   const place = { ...ctx, resting: st.resting, deload };
-  plan.sessions = plan.sessions.map((s) => {
+  plan.sessions = plan.sessions.filter((s) => !live || dayIdOf(live) !== s.dayId).map((s) => {
     const m = mine.find((x) => x.dayId === s.dayId);
     if (!m) return { ...s, id: idFor(s.dayId) };
     // Being somewhere else was for that day only.

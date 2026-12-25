@@ -15,7 +15,7 @@ import { maxKgAt, nextFor } from '../steps.js';
 import { earnedCard } from './steps.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
-import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume, bestPRsByLift } from '../stats.js';
+import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
@@ -24,6 +24,7 @@ import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseN
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library, goalLine } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
 import { doExport } from './settings.js';
+import { recordsCard } from './history.js';
 
 const root = () => document.getElementById('overlay');
 let open = false;
@@ -1222,10 +1223,6 @@ async function finish() {
   summarySheet(saved);
 }
 
-function prText(p, u) {
-  return `${p.type === 'e1rm' ? `est. max ${fmtWeight(p.value, u)} (${fmtWeight(p.kg, u)} × ${p.reps})` : p.type === 'weight' ? `${isAssisted(p.exId) ? 'least help' : 'heaviest'} ${fmtWeight(p.kg, u)}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` ${isAssisted(p.exId) ? 'with' : 'at'} ${loadText(p.kg, { load: isAssisted(p.exId) ? 'assisted' : 'barbell' }, u)}` : ''}`}`;
-}
-
 /** The week so far and what's next, after a workout. */
 function weekLine(st) {
   const { streak, week: w } = streakOf(st, todayFn());
@@ -1244,7 +1241,6 @@ function summarySheet(w) {
   const { volume, sets } = workoutVolume(w);
   const mins = w.cardio.reduce((a, c) => a + c.minutes, 0);
   const u = units();
-  const best = bestPRsByLift(w.prs);
   const since = st.lastExportAt ? st.workouts.filter((x) => (x.endedAt || 0) > new Date(st.lastExportAt).getTime()).length : st.workouts.length;
   const verdict = goalVerdict(st, w, todayFn());
   sheet('Workout saved', (close) => h('div.stack',
@@ -1256,8 +1252,7 @@ function summarySheet(w) {
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,
       volume ? h('div.tile', h('div.v', fmtVolume(volume, u)), h('div.l', 'Lifted')) : null,
       mins ? h('div.tile', h('div.v', `${mins} min`), h('div.l', 'Cardio')) : null),
-    best.length ? h('div.card.flat', h('div.row', icon('trophy', '.gold'), h('h3', `${best.length} new record${best.length > 1 ? 's' : ''}`)),
-      best.map((p) => h('div.ex-line', exIcon(exById(st, p.exId), '.sm'), h('span.grow', h('span.ex-name.block', exName(st, p.exId)), h('span.small.muted.block.cap', prText(p, u)))))) : null,
+    recordsCard(st, w),
     since >= 3 ? h('div.row.between.nowrap', h('span.small.muted', `${since} workouts not backed up. They only live on this phone.`),
       h('button.btn.small', { type: 'button', onclick: () => doExport({ state: store.get(), commit: store.commit, rerender: () => {} }) }, 'Back up')) : null,
     h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done'))));

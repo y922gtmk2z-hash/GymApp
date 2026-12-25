@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../js/stats.js';
+import { recordText } from '../js/units.js';
 import * as T from '../js/timer.js';
 
 const W = (id, date, exId, sets) => ({ id, date, endedAt: 1, exercises: [{ exId, sets: sets.map(([kg, reps, warmup = false, done = true]) => ({ kg, reps, warmup, done })) }] });
@@ -92,4 +93,16 @@ test('bodyweight exercises chart best reps', () => {
   assert.equal(S.isBodyweightOnly('pullup', was.slice(0, 1)), false);
   assert.equal(S.isBodyweightOnly('none', was), false);
   assert.deepEqual(S.repsSeries('pushup', ws), [{ x: '2026-11-01', y: 15 }, { x: '2026-11-04', y: 18 }]);
+});
+
+test('a record says what was done and what it beat', () => {
+  const say = (p) => Object.values(recordText({ exId: 'row_bb', ...p }, 'kg'));
+  const [w1, w2] = [W('1', '2026-11-01', 'row_bb', [[30, 10]]), W('2', '2026-11-04', 'row_bb', [[36, 10]])];
+  assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(w2, [w1]))[0]), ['36 kg × 10: your strongest set yet', 'Worth about 48 kg for one rep, up from 40 kg']);
+  assert.deepEqual(say({ type: 'weight', kg: 40, reps: 14, previous: 35 }), ['40 kg: your heaviest yet', 'Up from 35 kg']);
+  assert.deepEqual(say({ type: 'reps', kg: 30, reps: 15, previous: 13 }), ['15 reps at 30 kg: your most yet', 'Up from 13 reps']);
+  assert.deepEqual(say({ exId: 'pushup', type: 'reps', kg: 0, reps: 12, previous: 9 }), ['12 reps: your most yet', 'Up from 9 reps']);
+  assert.deepEqual(say({ exId: 'plank', type: 'reps', kg: 0, reps: 60, previous: 45 }), ['60 sec: your longest yet', 'Up from 45 sec']);
+  assert.deepEqual(say({ exId: 'assisted_pullup', type: 'weight', kg: 35, reps: 8, previous: 40 }), ['35 kg help: the least yet', 'Down from 40 kg']);
+  assert.equal(recordText({ exId: 'pullup', type: 'weight', kg: 5, reps: 5, previous: 0 }, 'kg').was, null, 'nothing to compare the first added weight with');
 });

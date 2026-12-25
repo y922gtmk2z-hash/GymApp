@@ -38,6 +38,18 @@ test('workouts take turns whatever the days, across weeks', () => {
   assert.equal(new Set(st.workouts.map((w) => w.sessionId)).size, 8, 'every session has its own id');
 });
 
+test('the only workout in a plan can be started and finished', () => {
+  const st = fresh();
+  st.routine.sessions = st.routine.sessions.slice(0, 1);
+  const [s] = open(st, MON);
+  st.activeWorkout = { sessionId: s.id };
+  assert.deepEqual(open(st, MON).map((x) => x.id), [s.id], 'just the one being done');
+  st.activeWorkout = null;
+  log(st, s, MON);
+  const [next] = open(st, addDays(MON, 2));
+  assert.deepEqual([next.dayId, next.id === s.id], ['day1', false]);
+});
+
 test('opening the app changes nothing by itself', () => {
   const st = fresh();
   train(st, MON);
