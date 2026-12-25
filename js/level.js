@@ -4,7 +4,7 @@
 import { exerciseHistory, historyAt } from './engine.js';
 import { BASELINE } from './steps.js';
 import { weightAt } from './ready.js';
-import { E1RM_MAX_REPS, epley, isWorking } from './stats.js';
+import { E1RM_MAX_REPS, epley, isWorking, worth } from './stats.js';
 import { loadKind } from './units.js';
 import { WEIGHTED } from './trends.js';
 import { isPair } from './counting.js';
@@ -56,8 +56,8 @@ function scoreOf(kg, t) {
 }
 export const levelAt = (score) => Math.min(LEVELS.length, Math.floor(score + 1e-9) + 1);
 
-/** Every day a lift was done, latest first: {date, kg} for one rep, and the reps when it's body weight alone. Test days count: they're the real thing. */
-function days(ex, workouts, weightKg, today) {
+/** Every day a lift was done, latest first: {date, kg} for one rep, and the reps when it's body weight alone. Test days count: they're the real thing. most: a level goes by sets of 12 reps or fewer. */
+function days(ex, workouts, weightKg, today, most = E1RM_MAX_REPS) {
   const seen = workouts.filter((w) => w.date <= today).map((w) => ({ ...w, exercises: (w.exercises || []).map(({ test, eased, ...e }) => e) }));
   const all = exerciseHistory(ex.id, seen);
   // Machines and dumbbells differ from place to place, so only where it was last done counts.
@@ -65,8 +65,8 @@ function days(ex, workouts, weightKg, today) {
     let best = { kg: 0 };
     for (const s of h.sets.filter(isWorking)) {
       const body = BODY.includes(ex.id);
-      if (!body && s.reps > E1RM_MAX_REPS) continue;
-      const kg = body ? PULLUP * epley(weightKg + (s.kg || 0), Math.min(s.reps, E1RM_MAX_REPS)) : epley(s.kg || 0, s.reps);
+      if (!body && s.reps > most) continue;
+      const kg = body ? PULLUP * epley(weightKg + (s.kg || 0), Math.min(s.reps, E1RM_MAX_REPS)) : worth(s.kg || 0, s.reps);
       if (kg > best.kg) best = { kg, ...(body && !s.kg ? { reps: s.reps } : {}) };
     }
     return best.kg ? [{ date: h.date, ...best }] : [];
@@ -161,7 +161,7 @@ export function mainLifts({ workouts, metrics, library, today, area = null, musc
   const done = new Set(real.flatMap((w) => w.exercises.map((e) => e.exId)));
   const most = (ms) => {
     const all = library.filter((ex) => done.has(ex.id) && (!ms || ms.includes(ex.primary)) && WEIGHTED.includes(loadKind(ex))).flatMap((ex) => {
-      const ds = days(ex, real, weightKg, today);
+      const ds = days(ex, real, weightKg, today, Infinity);
       return ds.length ? [{ exId: ex.id, lately: ds.filter((d) => daysBetween(d.date, today) < WINDOW).length, all: ds.length, kg: ds[0].kg }] : [];
     });
     const enough = all.filter((x) => x.all >= BASELINE);
@@ -170,9 +170,9 @@ export function mainLifts({ workouts, metrics, library, today, area = null, musc
   const ids = area ? AREA_MOVES[area] : MOVEMENTS.map((m) => m.id);
   let lifts = (ids || []).flatMap((id) => { const { on } = pick(MOVEMENTS.find((m) => m.id === id), { workouts, library, weightKg, today }); return on ? [{ exId: on.exId, move: id }] : []; });
   if (!lifts.length) lifts = (ids ? [muscles] : muscles.map((m) => [m])).flatMap(most).map(({ exId }) => ({ exId, move: null }));
-  const lines = lifts.map(({ exId }) => {
+  const lines = lifts.map(({ exId, move }) => {
     const ex = library.find((e) => e.id === exId);
-    return days(ex, real, weightKg, today).reverse().map((d) => ({ x: d.date, y: d.kg * share(ex, lifts.length) }));
+    return days(ex, real, weightKg, today, move ? undefined : Infinity).reverse().map((d) => ({ x: d.date, y: d.kg * share(ex, lifts.length) }));
   }).filter((ds) => ds.length);
   const at = (ds, x) => { const last = ds.filter((d) => d.x <= x).slice(-2); return last.length ? Math.max(...last.map((d) => d.y)) : ds[0].y; };
   const dates = [...new Set(lines.flatMap((ds) => ds.map((d) => d.x)))].sort();

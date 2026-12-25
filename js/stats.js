@@ -12,39 +12,62 @@ export function epley(kg, reps) {
   return kg * (1 + reps / 30);
 }
 
+/** Sets of up to this many reps say how strong someone is. After that it's stamina. */
+const COUNTS_TO = 20;
+/**
+ * How good a set was: what it's worth for one rep. The one way to compare sets, whether for records, best sets, how much stronger or stuck.
+ * Up to 12 reps it's the estimated max. Above that an estimate reads too high, so each rep adds half as much. For kg goals and
+ * levels, which are a real number, use sets of 12 or fewer (`most` in e1rmSeries()).
+ */
+export function worth(kg, reps) {
+  return epley(kg, Math.min(reps, E1RM_MAX_REPS) + Math.max(0, Math.min(reps, COUNTS_TO) - E1RM_MAX_REPS) / 2);
+}
+
 /** Holds logged as reps, before they were timed, can't be compared with seconds. */
 const oldHold = (e) => isTimed(e.exId) && !inSeconds(e);
 
 export const isWorking = (s) => s.done && !s.warmup && Number.isFinite(s.reps) && s.reps > 0;
 
-/** Best e1RM for an exercise entry (working sets up to 12 reps). */
-export function entryE1rm(entry) {
+/** Best e1RM for an exercise entry (working sets of up to `most` reps). */
+export function entryE1rm(entry, most = E1RM_MAX_REPS) {
   let best = 0;
   if (isAssisted(entry.exId)) return best; // that weight is help, not something lifted
   for (const s of entry.sets || []) {
-    if (!isWorking(s) || s.reps > E1RM_MAX_REPS) continue;
-    best = Math.max(best, epley(s.kg || 0, s.reps));
+    if (!isWorking(s) || s.reps > most) continue;
+    best = Math.max(best, worth(s.kg || 0, s.reps));
   }
   return best;
 }
 
-/** e1RM series [{x: date, y}] for an exercise, one point per workout (best of the day). */
-export function e1rmSeries(exId, workouts) {
-  const byDate = {};
+/** One point per day trained: [{x: date, y}], the best of valueOf(entry). A lighter session only counts when it beat everything before it, so taking it easy never looks like getting weaker. */
+function daily(exId, workouts, valueOf, less = false) {
+  const better = (a, b) => (less ? a < b : a > b);
+  const by = {};
   for (const w of workouts) for (const e of w.exercises || []) {
-    if (e.exId !== exId) continue;
-    const v = entryE1rm(e);
-    if (v > 0) byDate[w.date] = Math.max(byDate[w.date] || 0, v);
+    const v = e.exId === exId ? valueOf(e) : 0;
+    if (!v || !Number.isFinite(v)) continue;
+    const kind = e.eased ? 'eased' : 'real';
+    const d = (by[w.date] ||= {});
+    if (d[kind] === undefined || better(v, d[kind])) d[kind] = v;
   }
-  return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
+  const out = [];
+  let top = null;
+  for (const [x, { real, eased }] of Object.entries(by).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const y = eased !== undefined && (real === undefined ? top !== null && better(eased, top) : better(eased, real)) ? eased : real;
+    if (y === undefined) continue;
+    out.push({ x, y });
+    if (top === null || better(y, top)) top = y;
+  }
+  // Only ever done lightly: that's all there is to show.
+  return out.length ? out : Object.entries(by).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, d]) => ({ x, y: d.eased }));
 }
+const setsOf = (e) => (e.sets || []).filter(isWorking);
+
+/** e1RM series [{x: date, y}] for an exercise, one point per day. most: Infinity counts sets of any length, for how it's going rather than what could be lifted once. */
+export const e1rmSeries = (exId, workouts, most = E1RM_MAX_REPS) => daily(exId, workouts, (e) => entryE1rm(e, most));
 
 /** Least help used on an assisted machine, per workout date: [{x, y}]. */
-export function helpSeries(exId, workouts) {
-  const byDate = {};
-  for (const w of workouts) for (const e of w.exercises || []) if (e.exId === exId) for (const s of e.sets || []) if (isWorking(s) && s.kg) byDate[w.date] = Math.min(byDate[w.date] ?? Infinity, s.kg);
-  return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
-}
+export const helpSeries = (exId, workouts) => daily(exId, workouts, (e) => Math.min(...setsOf(e).filter((s) => s.kg).map((s) => s.kg)), true);
 
 export function cardioMinutesByWeek(workouts) {
   const out = {};
@@ -79,19 +102,23 @@ export function recentAverage(series, today, days = 7) {
 
 // ---------- Workouts and PRs ----------
 
-/** Bests for one exercise across workouts: {e1rm, kg, repsAt: {kg: reps}}. On an assisted machine kg is the least help, and there's no e1rm. */
+/**
+ * Bests for one exercise across workouts: {e1rm, kg, repsAt: {kg: reps}, top}. On an assisted machine kg is the least help, and there's no e1rm.
+ * e1rm is what the best set was worth, and top is that set. Lighter sessions don't count.
+ */
 export function exerciseBests(exId, workouts) {
-  const b = { e1rm: 0, kg: 0, repsAt: {}, sessions: 0 };
+  const b = { e1rm: 0, kg: 0, repsAt: {}, sessions: 0, top: null };
   const help = isAssisted(exId);
   for (const w of workouts) for (const e of w.exercises || []) {
-    if (e.exId !== exId || oldHold(e)) continue;
+    if (e.exId !== exId || e.eased || oldHold(e)) continue;
     let any = false;
     for (const s of e.sets || []) {
       if (!isWorking(s)) continue;
       any = true;
       const kg = s.kg || 0;
       if (help) { if (kg) b.kg = Math.min(b.kg || Infinity, kg); } else {
-        if (s.reps <= E1RM_MAX_REPS) b.e1rm = Math.max(b.e1rm, epley(kg, s.reps));
+        const v = worth(kg, s.reps);
+        if (v > b.e1rm) Object.assign(b, { e1rm: v, top: { kg, reps: s.reps } });
         b.kg = Math.max(b.kg, kg);
       }
       b.repsAt[kg] = Math.max(b.repsAt[kg] || 0, s.reps);
@@ -104,22 +131,23 @@ export function exerciseBests(exId, workouts) {
 /**
  * The best set ever for each exercise: [{exId, kg, reps, date, heaviest}], in the order they were first done. The first time it was done, if more than once.
  * Best is the same as for a record: worth the most for one rep; the least help on an assisted machine; the most reps, or seconds, without a weight.
- * heaviest: the most ever lifted when that was in another set, or null.
+ * heaviest: the most ever lifted when that was in another set, or null. Lighter sessions only count when there's nothing else.
  */
 export function bestSets(workouts) {
   const by = new Map();
   for (const w of [...workouts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.endedAt || 0) - (b.endedAt || 0)))) for (const e of w.exercises || []) {
     if (oldHold(e)) continue;
     const help = isAssisted(e.exId);
-    for (const s of e.sets || []) if (isWorking(s) && (!help || s.kg)) { if (!by.has(e.exId)) by.set(e.exId, []); by.get(e.exId).push({ kg: s.kg || 0, reps: s.reps, date: w.date }); }
+    for (const s of e.sets || []) if (isWorking(s) && (!help || s.kg)) { if (!by.has(e.exId)) by.set(e.exId, []); by.get(e.exId).push({ kg: s.kg || 0, reps: s.reps, date: w.date, eased: !!e.eased }); }
   }
-  return [...by].map(([exId, sets]) => {
+  return [...by].map(([exId, all]) => {
+    const real = all.filter((s) => !s.eased);
+    const sets = (real.length ? real : all).map(({ eased, ...s }) => s);
     const help = isAssisted(exId);
     const plain = !help && isBodyweightOnly(exId, workouts);
-    // Sets of more reps than an estimate is good for only count when there's nothing else.
-    const worth = (s) => (help ? [-s.kg, s.reps] : plain ? [s.reps, s.kg] : [s.reps <= E1RM_MAX_REPS ? epley(s.kg, s.reps) : 0, s.kg, s.reps]);
-    const top = (rank) => sets.reduce((a, s) => { const [x, y] = [rank(s), rank(a)]; const i = x.findIndex((v, k) => Math.abs(v - y[k]) > 1e-9); return i >= 0 && x[i] > y[i] ? s : a; });
-    const best = top(worth);
+    const rank = (s) => (help ? [-s.kg, s.reps] : plain ? [s.reps, s.kg] : [worth(s.kg, s.reps), s.kg, s.reps]);
+    const top = (by) => sets.reduce((a, s) => { const [x, y] = [by(s), by(a)]; const i = x.findIndex((v, k) => Math.abs(v - y[k]) > 1e-9); return i >= 0 && x[i] > y[i] ? s : a; });
+    const best = top(rank);
     const heavy = top((s) => [s.kg, s.reps]);
     return { exId, ...best, heaviest: !help && !plain && heavy.kg > best.kg ? heavy.kg : null };
   });
@@ -133,28 +161,30 @@ function bestRepsAtOrAbove(bests, kg, help) {
 }
 
 /**
- * PRs in `workout` compared with `prior` workouts. No PRs for an exercise's first-ever session.
- * Returns [{exId, type: 'e1rm'|'weight'|'reps', value, kg, reps, previous}]
+ * PRs in `workout` compared with `prior` workouts. None for an exercise's first-ever session, or for a lighter one.
+ * A record is always the best there's been: a set worth more than any other, or the heaviest. More reps than before at an easy weight isn't one,
+ * so 'reps' is for exercises without a weight, and for the least help on an assisted machine.
+ * Returns [{exId, type: 'e1rm'|'weight'|'reps', value, kg, reps, previous, beat?}]. beat: the set it was better than.
  */
 export function detectPRs(workout, prior) {
   const prs = [];
   for (const e of workout.exercises || []) {
     const help = isAssisted(e.exId);
     const sets = (e.sets || []).filter((s) => isWorking(s) && (!help || s.kg));
-    if (!sets.length || oldHold(e)) continue;
+    if (!sets.length || e.eased || oldHold(e)) continue;
     const before = exerciseBests(e.exId, prior);
     if (!before.sessions) continue;
     let bestE = null;
-    for (const s of sets) {
-      if (help || s.reps > E1RM_MAX_REPS) continue;
-      const v = epley(s.kg || 0, s.reps);
-      if (v > before.e1rm + 1e-9 && (!bestE || v > bestE.value)) bestE = { exId: e.exId, type: 'e1rm', value: v, kg: s.kg, reps: s.reps, previous: before.e1rm };
+    for (const s of help || isTimed(e.exId) ? [] : sets) {
+      const v = worth(s.kg || 0, s.reps);
+      if (v > before.e1rm + 1e-9 && (!bestE || v > bestE.value)) bestE = { exId: e.exId, type: 'e1rm', value: v, kg: s.kg, reps: s.reps, previous: before.e1rm, ...(before.top ? { beat: before.top } : {}) };
     }
     if (bestE) prs.push(bestE);
     const heaviest = sets.reduce((a, s) => ((help ? s.kg < a.kg : (s.kg || 0) > (a.kg || 0)) ? s : a), sets[0]);
     if (help ? before.kg && heaviest.kg < before.kg - 1e-9 : (heaviest.kg || 0) > before.kg + 1e-9) prs.push({ exId: e.exId, type: 'weight', value: heaviest.kg, kg: heaviest.kg, reps: heaviest.reps, previous: before.kg });
     let bestR = null;
     for (const s of sets) {
+      if (help ? s.kg > before.kg + 1e-9 : s.kg && (!isTimed(e.exId) || s.kg < before.kg - 1e-9)) continue;
       const prev = bestRepsAtOrAbove(before, s.kg || 0, help);
       if (prev > 0 && s.reps > prev && (!bestR || s.reps - prev > bestR.value - bestR.previous)) {
         bestR = { exId: e.exId, type: 'reps', value: s.reps, kg: s.kg, reps: s.reps, previous: prev };
@@ -271,11 +301,4 @@ export function isBodyweightOnly(exId, workouts) {
 }
 
 /** Best reps in a single working set, per workout date: [{x, y}]. */
-export function repsSeries(exId, workouts) {
-  const byDate = {};
-  for (const w of workouts) for (const e of w.exercises || []) {
-    if (e.exId !== exId || oldHold(e)) continue;
-    for (const s of e.sets || []) if (isWorking(s)) byDate[w.date] = Math.max(byDate[w.date] || 0, s.reps);
-  }
-  return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
-}
+export const repsSeries = (exId, workouts) => daily(exId, workouts, (e) => (oldHold(e) ? 0 : Math.max(0, ...setsOf(e).map((s) => s.reps))));

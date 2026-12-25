@@ -5,7 +5,7 @@ import { MUSCLE_LABEL, inSeconds, isTimed } from './data.js';
 import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
-import { isLight } from './day.js';
+import { isLight, takingItEasy } from './day.js';
 import { dayCards, mostOf } from './schedule.js';
 import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
@@ -493,8 +493,9 @@ export function suggest(args, rules = RULES) {
   const quiet = new Set(log.filter((x) => daysBetween(x.date, today) < QUIET_DAYS).map((x) => x.key));
   // One experiment at a time, or there's no telling what worked.
   const trying = activeTrial(st.coach);
+  const easy = takingItEasy(st, today);
   for (const rule of rules) {
-    if (trying && !HABITS.includes(rule)) continue;
+    if ((trying && !HABITS.includes(rule)) || (easy && PROGRESS.includes(rule))) continue;
     const s = rule({ ...args, weeks, quiet });
     if (!s || quiet.has(s.key)) continue;
     const options = s.options.map((o) => {

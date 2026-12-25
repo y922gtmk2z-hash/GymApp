@@ -1,7 +1,7 @@
 // How ready you are for a bodyweight exercise, going by every lift that trains the same muscles, and your weight. Pure.
 // A guess to act on, not a measurement: people differ, so what's really been done always counts for more.
 import { inSeconds, isAssisted, isTimed } from './data.js';
-import { epley, isWorking, E1RM_MAX_REPS, isBodyweightOnly } from './stats.js';
+import { isWorking, isBodyweightOnly, worth } from './stats.js';
 import { historyAt, exerciseHistory } from './engine.js';
 import { loadKind, usesWeight } from './units.js';
 import { addDays, daysBetween } from './util.js';
@@ -36,7 +36,7 @@ function bestBetween(ex, workouts, from, to) {
     if (h.date <= from) continue;
     for (const s of h.sets) {
       if (!isWorking(s)) continue;
-      if (free) { if (!s.kg) best = Math.max(best, 1 + s.reps / 30); } else if (s.reps <= E1RM_MAX_REPS) best = Math.max(best, epley(s.kg || 0, s.reps));
+      if (free) { if (!s.kg) best = Math.max(best, 1 + s.reps / 30); } else best = Math.max(best, worth(s.kg || 0, s.reps));
     }
   }
   return best;
@@ -45,7 +45,7 @@ function bestBetween(ex, workouts, from, to) {
 /** Most of your own weight lifted with a machine's help, as kg for one rep. */
 function bestHelped(exId, weight, workouts, from, to) {
   const sets = exerciseHistory(exId, workouts).filter((h) => h.date > from && h.date <= to).flatMap((h) => h.sets);
-  return Math.max(0, ...sets.filter((s) => isWorking(s) && s.kg > 0 && s.kg < weight && s.reps <= E1RM_MAX_REPS).map((s) => epley(weight - s.kg, s.reps)));
+  return Math.max(0, ...sets.filter((s) => isWorking(s) && s.kg > 0 && s.kg < weight).map((s) => worth(weight - s.kg, s.reps)));
 }
 
 /** How much a lift says about another: the same movement most, then the same muscle, then the muscles that help. */

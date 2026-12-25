@@ -350,7 +350,7 @@ function pushText(st, w) {
 function feelCard(st, w) {
   if (w.editingId || w.deload || w.exercises.some((e) => e.sets.some((s) => s.done)) || !w.exercises.some((e) => e.suggestion)) return null;
   // Pushing on a test day, or straight after a break, does more harm than good.
-  const canPush = !(w.before || w.exercises).some((e) => e.test || e.suggestion?.reason === 'layoff');
+  const canPush = !D.takingItEasy(st, w.date) && !(w.before || w.exercises).some((e) => e.test || e.suggestion?.reason === 'layoff');
   const value = D.isLight(w.feel) ? 'light' : w.feel || 'normal';
   const row = canPush && value !== 'light' ? D.pushedInRow(st.workouts, todayFn()) : 0;
   const text = value === 'light' ? 'About 15% lighter with a set less. It won\'t count towards your strength or your next weights.' : value === 'push' ? pushText(st, w) : null;
@@ -361,12 +361,14 @@ function feelCard(st, w) {
 }
 const PUSHES = 3;
 
+const easyNow = (st, w) => D.takingItEasy(st, w.date, w);
+
 /** A set went far better or worse than planned: offer a new weight for the ones left. */
 function surpriseCard(st, w, e, i, ex) {
   if (!lastLogged || lastLogged[0] !== i) return null;
   const j = lastLogged[1];
   const profile = w.profileId ? profileOf(st, w.profileId) : null;
-  const r = D.surprise(e, j, ex, units(), maxKgAt(profile, ex));
+  const r = D.surprise(e, j, ex, units(), maxKgAt(profile, ex), { easy: easyNow(st, w) });
   if (!r) return null;
   const now = loadText(e.sets[j].kg, ex, units());
   const to = loadText(r.kg, ex, units());
@@ -921,7 +923,7 @@ function changeRest(i, sec, all, message = null) {
 
 /** Close to a first full pull-up, going by everything else: have a go before the first set for those muscles. */
 function tryCard(st, w, e, i) {
-  if (w.editingId || w.deload || D.isLight(w.feel)) return null;
+  if (w.editingId || easyNow(st, w)) return null;
   const lib = library(st);
   const muscle = (x) => lib.find((y) => y.id === x.exId)?.primary;
   const kit = profileForSwap(st, w);
@@ -950,7 +952,7 @@ function tryCard(st, w, e, i) {
 
 /** The lifts for the same muscles have moved on since this number of reps was reached: go for more. */
 function moreCard(st, w, e, i, ex) {
-  if (w.editingId || w.deload || D.isLight(w.feel) || !ex || e.test || e.sets.some((s) => s.done || s.kg > 0) || ['layoff', 'rusty', 'deload'].includes(e.suggestion?.reason)) return null;
+  if (w.editingId || easyNow(st, w) || !ex || e.test || e.sets.some((s) => s.done || s.kg > 0) || ['layoff', 'rusty', 'deload'].includes(e.suggestion?.reason)) return null;
   const m = moreReps(ex, { ...st, library: library(st), today: todayFn() });
   if (!m || m.target <= (e.sets[0].reps ?? targetReps(e, 0))) return null;
   const kg = m.lighter >= 1 ? `, and you're ${fmtWeight(m.lighter, units())} lighter` : '';
@@ -1282,7 +1284,10 @@ function lessCard(st, w, less, redraw) {
   const list = names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ');
   return h('div.banner.info', h('strong', 'Lighter on purpose?'), h('span.small', `You lifted less than usual on ${list}. If you meant to, it won't count towards your strength or your next weights.`),
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => {
-      store.commit((s) => { for (const e of s.workouts.find((x) => x.id === w.id)?.exercises || []) if (less.includes(e.exId)) e.eased = true; }, { flush: true, finished: w.id });
+      store.commit((s) => {
+        for (const e of s.workouts.find((x) => x.id === w.id)?.exercises || []) if (less.includes(e.exId)) e.eased = true;
+        s.workouts = recomputeAllPRs(s.workouts);
+      }, { flush: true, finished: w.id });
       redraw();
       toast('Left out of your strength');
     } }, 'Yes, on purpose'), h('button.btn.small', { type: 'button', onclick: redraw }, 'No, count it')));
@@ -1310,7 +1315,7 @@ function summary(id, less, redraw, close) {
     verdict ? h('div.row.nowrap.verdict', icon('target'), h('b.grow', verdict)) : null,
     h('p.muted', weekLine(st)),
     less.length ? lessCard(st, w, less, redraw) : null,
-    earnedCard(st, w, todayFn()),
+    less.length ? null : earnedCard(st, w, todayFn()), // what goes up depends on the answer
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,

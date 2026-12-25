@@ -150,14 +150,14 @@ test('overall strength: a break shows what it cost, one bad day doesn\'t', () =>
   near(over(a.concat(back)).pct, -10, 'both back lower');
 });
 
-test('overall strength: lighter days, long sets, reps-only and assisted exercises are left out', () => {
+test('overall strength: lighter days, reps-only and assisted exercises are left out, long sets are not', () => {
   const base = lifted([{ bench_bb: 100 }, { bench_bb: 100 }, { bench_bb: 100 }]);
   const later = (d, o) => lifted([d, d], { from: '2026-02-01', o });
   near(over([...base, ...later({ bench_bb: 60 }, { eased: true })]).pct, 0);
   assert.equal(over(lifted(Array(4).fill({ pullup: 0, assisted_pullup: 40 }))).need, 3);
   const long = lifted(Array(4).fill({ bench_bb: 40 }));
-  for (const x of long) x.exercises[0].sets[0].reps = 20;
-  assert.equal(over(long).need, 3);
+  long.forEach((x, i) => { x.exercises[0].sets[0].reps = 14 + i; });
+  assert.ok(over(long).pct > 0, 'most small exercises are planned for 10 to 15');
 });
 
 test('overall strength: another gym\'s machine is compared with itself', () => {

@@ -4,9 +4,10 @@ import { HOLD } from './engine.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { lastDone } from './rotation.js';
 import { startCards } from './schedule.js';
+import { recomputeAllPRs } from './stats.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 13;
+export const VERSION = 14;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -230,6 +231,12 @@ MIGRATIONS[12] = (s) => {
   }
   const from = end ? { date: end.date, at: end.at } : since ? { date: since.date, at: since.at } : null;
   return { ...s, version: 13, routine: { ...s.routine, cards, ...(from ? { from: { ...from, had, rested: [] } } : {}) } };
+};
+
+// Version 14: a record is always the best there's been, and never from a lighter session. Older ones are worked out again.
+MIGRATIONS[13] = (s) => {
+  const now = recomputeAllPRs(s.workouts || []);
+  return { ...s, version: 14, workouts: (s.workouts || []).map((w, i) => (w.prs ? { ...w, prs: now[i].prs } : w)) };
 };
 
 export function migrate(input) {

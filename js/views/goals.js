@@ -10,6 +10,7 @@ import { countText, fmtWeight, fromKg, toKg, usesWeight } from '../units.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid, clone } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
 import { changePlan, coachArgs, newTrial, TRYING } from './coach.js';
+import { takingItEasy } from '../day.js';
 import { answeredToday } from './insight.js';
 import { upNext } from '../rotation.js';
 import { activeTrial } from '../trends.js';
@@ -394,7 +395,7 @@ export function goalInsight(ctx, { today, wk }) {
         acts: [{ label: 'Pick a new date', run: () => goalSheet({ id: g.id }), opens: true }, { label: 'Finish here', run: () => endGoal(g.id) }],
         no: { run: () => store.commit((x) => { x.dismissed[`over:${g.id}`] = today; }), say: `Hidden for ${G.LATE_QUIET / 7} weeks` } };
     }
-    if (st.dismissed[`ready:${g.id}`] === wk) continue;
+    if (st.dismissed[`ready:${g.id}`] === wk || takingItEasy(st, today)) continue;
     if (s.first?.ready) return { key: `ready:${g.id}`, tone: 'good', about, title: `Worth trying a ${name}`, text: readyText(st, s.first),
       acts: [{ label: 'Try it next workout', run: () => tryNext(g, wk) }, { label: 'See the goal', run: () => weeksSheet(g.id), opens: true }], no: { run: hush(`ready:${g.id}`), say: 'Hidden until next week' } };
     if (s.state === 'ready' && g.plan && !G.isTestWeek(g, wk)) return { key: `ready:${g.id}`, tone: 'good', about, title: `Ready to try ${fmtGoal(g, g.target, u)}?`, text: `Your recent sets point to about ${fmtGoal(g, s.now, u)}.`,
@@ -421,6 +422,7 @@ function tryNext(g, wk) {
 /** Home, when a goal is heading for the wrong date: too late, or sooner than planned. */
 export const headingInsight = (kind) => (ctx, { today }) => {
   const st = ctx.state;
+  if (takingItEasy(st, today)) return null;
   const [key, quiet] = kind === 'late' ? ['late', G.LATE_QUIET] : ['early', G.QUIET_DAYS];
   for (const g of G.activeGoals(st.liftGoals)) {
     const said = st.dismissed[`${key}:${g.id}`];

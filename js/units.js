@@ -109,6 +109,8 @@ export function recordText(p, units) {
   const help = isAssisted(p.exId);
   const set = p.kg ? `${fmtWeight(p.kg, units)}${help ? ' help' : ''}` : '';
   const from = (now, before, word = 'Up') => (p.previous && now !== before ? `${word} from ${before}` : null);
+  // Past 12 reps an estimate for one rep means little, so it's the set it beat.
+  if (p.type === 'e1rm' && p.reps > 12) return { what: `${set} × ${p.reps}: your strongest set yet`, was: p.beat ? `Better than ${setText(p.beat, units)}` : null };
   if (p.type === 'e1rm') {
     const [now, before] = [p.value, p.previous || 0].map((v) => `${Math.round(fromKg(v, units))} ${units}`); // an estimate, so no decimals
     const was = from(now, before);

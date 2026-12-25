@@ -39,6 +39,24 @@ test('pushing: one more set on the main lifts, and the next weight where it is n
   assert.equal(D.push([entry({ sets: Array(6).fill(set(100, 8)) })], { main: [ex.id] })[0].sets.length, 6, 'enough already');
 });
 
+test('an easy day never asks for more', () => {
+  const w = (date, o = {}) => ({ id: date, date, exercises: [{ exId: ex.id, sets: [set(100, 8, { done: true })] }], ...o });
+  const easy = (dates, today, o = {}, running = null) => D.takingItEasy({ workouts: dates.map((d) => w(d)), plans: {}, ...o }, today, running);
+  const steady = ['2026-03-01', '2026-03-04', '2026-03-08'];
+  assert.equal(easy([], '2026-03-10'), false, 'nobody new is coming back from anything');
+  assert.equal(easy(steady, '2026-03-10'), false);
+  assert.equal(easy(steady, '2026-03-22'), true, 'two weeks off');
+  assert.equal(easy([...steady, '2026-03-22', '2026-03-24'], '2026-03-26'), true, 'the first days back');
+  assert.equal(easy([...steady, '2026-03-22', '2026-03-24', '2026-03-26'], '2026-03-28'), false);
+  assert.equal(easy(steady, '2026-03-10', { plans: { '2026-03-09': { deload: true } } }), true, 'a lighter week');
+  for (const o of [{ feel: 'light' }, { feel: 'rough' }, { deload: true }]) assert.equal(easy(steady, '2026-03-10', {}, w('2026-03-10', o)), true);
+  const flew = entry({ sets: [set(100, 15, { done: true }), set(100, 8)] });
+  assert.equal(D.surprise(flew, 0, ex, 'kg').dir, 'up');
+  assert.equal(D.surprise(flew, 0, ex, 'kg', null, { easy: true }), null);
+  assert.equal(D.surprise({ ...flew, eased: true }, 0, ex, 'kg'), null);
+  assert.equal(D.surprise(entry({ sets: [set(100, 3, { done: true }), set(100, 8)] }), 0, ex, 'kg', null, { easy: true }).dir, 'down', 'less is always offered');
+});
+
 test('pushing workout after workout is noticed', () => {
   const w = (date, feel) => ({ id: date, date, exercises: [{}], ...(feel ? { feel } : {}) });
   const run = (...xs) => D.pushedInRow(xs, '2026-03-10');

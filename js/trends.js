@@ -2,20 +2,20 @@
 import { isAway } from './away.js';
 import { isAssisted } from './data.js';
 import { exerciseHistory } from './engine.js';
-import { epley, E1RM_MAX_REPS, isWorking } from './stats.js';
+import { isWorking, worth } from './stats.js';
 import { loadKind } from './units.js';
 import { addDays, daysBetween } from './util.js';
 
 export const DEEP_DAYS = 56;
 const RECENT = 21;
 
-/** One value per session, newest first: estimated max, or reps for bodyweight work. Lighter and test sessions don't count. */
+/** One value per session, newest first: what the best set was worth, or reps for bodyweight work. Lighter and test sessions don't count. */
 export function values(exId, workouts, from, to) {
   if (isAssisted(exId)) return []; // its weight is help: js/steps.js follows it instead
   const h = exerciseHistory(exId, workouts, { before: to }).filter((x) => x.date >= from);
   const loaded = !!h[0]?.sets.some((s) => s.kg > 0); // by reps once it's done without weight
   return h.map((x) => ({ date: x.date, restSec: x.restSec || 0,
-    y: Math.max(0, ...x.sets.map((s) => (loaded ? (s.reps <= E1RM_MAX_REPS ? epley(s.kg || 0, s.reps) : 0) : s.reps))) })).filter((x) => x.y > 0);
+    y: Math.max(0, ...x.sets.map((s) => (loaded ? worth(s.kg || 0, s.reps) : s.reps))) })).filter((x) => x.y > 0);
 }
 const best = (xs) => Math.max(...xs.map((x) => x.y));
 const mean = (xs, f) => xs.reduce((a, x) => a + f(x), 0) / xs.length;
@@ -74,7 +74,7 @@ export function overall(workouts, library, today) {
     const ex = byId.get(e.exId);
     const kind = loadKind(ex);
     if (!ex || e.eased || !WEIGHTED.includes(kind)) continue;
-    const y = Math.max(0, ...(e.sets || []).filter((s) => isWorking(s) && s.reps <= E1RM_MAX_REPS).map((s) => epley(s.kg || 0, s.reps)));
+    const y = Math.max(0, ...(e.sets || []).filter(isWorking).map((s) => worth(s.kg || 0, s.reps)));
     if (!y) continue;
     const key = kind === 'barbell' ? e.exId : `${e.exId}|${w.place || placeOf[e.exId] || ''}`;
     if (!dates.has(w.date)) dates.set(w.date, {});

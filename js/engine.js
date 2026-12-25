@@ -302,6 +302,17 @@ const rustyCut = (days) => (days >= 56 ? 0.2 : 0.1);
 /** Dates of workouts with lifting in them, oldest first. */
 export const liftDates = (workouts) => [...new Set(workouts.filter((w) => (w.exercises || []).some((e) => workingSets(e).length)).map((w) => w.date))].sort();
 
+/** Days of training after a break before anyone's asked for more. */
+const EASE_IN = 3;
+/** Just back from time off, or about to be: a time to build back up, not to push. */
+export function easingBack(workouts, today) {
+  const dates = liftDates(workouts).filter((d) => d <= today);
+  if (!dates.length) return false;
+  if (daysBetween(dates[dates.length - 1], today) >= LAYOFF_DAYS) return true;
+  const since = dates.findLastIndex((d, i) => i > 0 && daysBetween(dates[i - 1], d) >= LAYOFF_DAYS);
+  return since > 0 && dates.length - since < EASE_IN;
+}
+
 /** Longest stretch without lifting between two dates. */
 function longestGap(dates, from, to) {
   let at = from;

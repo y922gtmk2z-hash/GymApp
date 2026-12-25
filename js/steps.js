@@ -3,7 +3,7 @@
 import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
-import { epley, isWorking } from './stats.js';
+import { isWorking, worth } from './stats.js';
 import { addIncrement, isHarder, loadKind } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
 
@@ -98,7 +98,7 @@ export function wentLight(st, entries, library, place) {
     const last = historyAt(exerciseHistory(e.exId, st.workouts), place, kind)[0];
     if (!last) return false;
     const heavy = Math.max(...sets.map((s) => s.kg));
-    const best = (xs) => Math.max(...xs.map((s) => epley(s.kg || 0, s.reps)));
+    const best = (xs) => Math.max(...xs.map((s) => worth(s.kg || 0, s.reps)));
     return heavy < e.suggestion.kg - 1e-6 && heavy <= mainWeight(last.sets, last.repMin ?? e.repMin, kind) * 0.92 && best(sets) <= best(last.sets) * 0.95;
   }).map((e) => e.exId);
 }

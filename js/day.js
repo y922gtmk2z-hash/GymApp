@@ -1,10 +1,17 @@
 // Adjusting to the day: a light workout or a harder one, a new weight when a set surprises, and why each number is what it is. Pure.
 import { addIncrement, easeWeight, isHarder, loadKind } from './units.js';
 import { isWorking } from './stats.js';
-import { clone, daysBetween } from './util.js';
+import { easingBack } from './engine.js';
+import { clone, daysBetween, weekStart } from './util.js';
 
 /** Was it a light workout? 'rough' is what it was called at first. */
 export const isLight = (feel) => feel === 'light' || feel === 'rough';
+
+/**
+ * Is it a time to take it easy: a light workout, a lighter week, or just back from a break? Everything that asks for more (a heavier weight, more
+ * reps, a try at a first pull-up, pushing, a harder plan) asks this first, so they can't disagree. w: the workout that's running, or null.
+ */
+export const takingItEasy = ({ workouts = [], plans = {} }, today, w = null) => !!(w ? w.deload || isLight(w.feel) : plans[weekStart(today)]?.deload) || easingBack(workouts, today);
 
 /** A light workout: about 15% less weight and one set fewer. Sets already done, and test days, stay as they are. */
 export function ease(entries, exOf, units) {
@@ -58,15 +65,16 @@ export function pushedInRow(workouts, today) {
 
 /**
  * The set just done was far better or worse than planned: a weight for the ones left, or null.
- * Returns {dir: 'up'|'down', kg, reps, diff}. Asked once per exercise.
+ * Returns {dir: 'up'|'down', kg, reps, diff}. Asked once per exercise. easy: today isn't for going heavier (takingItEasy()), so it only ever offers less.
  */
-export function surprise(entry, j, ex, units, maxKg = null) {
+export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {}) {
   const s = entry.sets[j];
   if (!s || entry.test || entry.asked || !isWorking(s) || !s.kg || !ex) return null;
   const left = entry.sets.filter((x, k) => k > j && !x.done && !x.warmup);
   if (!left.length || !left.some((x) => x.kg === s.kg)) return null;
   const kind = loadKind(ex);
   if (s.reps >= entry.repMax + 2 || (s.reps >= entry.repMax && s.rir >= 4)) {
+    if (easy || entry.eased || ['layoff', 'rusty'].includes(entry.suggestion?.reason)) return null;
     const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units));
     return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
   }
