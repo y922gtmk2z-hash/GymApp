@@ -403,6 +403,7 @@ Training days vary each week, so workouts no longer have one.
 - A past workout with a trophy says which lift, the set that did it and what it beat.
 - "Lifts with a record" in Progress opens this week's records. Tapping one opens that lift.
 - The finish screen uses the same words.
+- **Your bests**, at the top of Progress > Lifts: the best set on every exercise in one list, by area of the body, with its date. Tapping one opens its chart. The heaviest is there too when that was a different set.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

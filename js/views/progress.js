@@ -4,10 +4,10 @@ import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
 import * as E from '../engine.js';
-import { MUSCLES, MUSCLE_LABEL, isAssisted, isTimed, setShares } from '../data.js';
-import { countText, fromKg, toKg, fmtWeight } from '../units.js';
+import { LEGS, MUSCLES, MUSCLE_LABEL, isAssisted, isTimed, setShares } from '../data.js';
+import { countText, fromKg, toKg, fmtWeight, setText } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
-import { exName, exById, icon, exIcon, volRow } from './common.js';
+import { exName, exById, icon, exIcon, goalTag, volRow } from './common.js';
 import { goalSheet, goalTitle, renderGoals } from './goals.js';
 import { recentWorkouts, recordsSheet, renderHistory } from './history.js';
 import { goalFor } from '../streak.js';
@@ -235,6 +235,33 @@ function liftSheet(ctx, ids) {
   });
 }
 
+/** Go to a lift's chart. */
+function showLift(ctx, id) {
+  ui.tab = 'lifts';
+  ui.lift = id;
+  ui.allPrs = false;
+  ctx.rerender();
+  document.querySelector('.lift-card')?.scrollIntoView({ block: 'start' });
+}
+
+const AREAS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Arms', ['biceps', 'triceps']], ['Legs', LEGS], ['Core', ['core']]];
+
+/** The best set ever on every exercise, by area of the body, the biggest first. Tap one for its chart. */
+function bestsSheet(ctx) {
+  const st = ctx.state;
+  const units = st.settings.units;
+  const size = (b) => S.epley(b.kg, b.reps) * (isAssisted(b.exId) ? 0 : 1);
+  const all = S.bestSets(st.workouts).sort((a, b) => size(b) - size(a) || b.reps - a.reps);
+  const areaOf = (b) => AREAS.find(([, muscles]) => muscles.includes(exById(st, b.exId)?.primary))?.[0] || 'Other';
+  sheet('Your bests', (close) => h('div.stack', [...AREAS.map(([name]) => name), 'Other'].map((name) => {
+    const list = all.filter((b) => areaOf(b) === name);
+    return list.length ? h('section', { 'aria-label': name }, h('h3.group', name), list.map((b) => h('button.list-btn.ex', { type: 'button', onclick: () => { close(); showLift(ctx, b.exId); } },
+      exIcon(exById(st, b.exId)),
+      h('span.grow', h('span.ex-name.block', exName(st, b.exId)), h('span.small.muted.dot-list', h('span', fmtDate(b.date, { year: b.date.slice(0, 4) !== todayFn().slice(0, 4) })), b.heaviest ? h('span', `heaviest ${fmtWeight(b.heaviest, units)}`) : null, goalTag(st, b.exId))),
+      h('strong.num', `${setText(b, units, isTimed(b.exId))}${isAssisted(b.exId) ? ' help' : ''}`)))) : null;
+  })));
+}
+
 const liftButton = (ctx, ids) => h('button.pick-btn', { type: 'button', 'aria-label': `${exName(ctx.state, ui.lift)}. Choose another lift`, onclick: () => liftSheet(ctx, ids) },
   exIcon(exById(ctx.state, ui.lift)), h('span.grow', h('b.ex-name', exName(ctx.state, ui.lift)), h('span.small.muted.block', `${ids.length} lift${ids.length > 1 ? 's' : ''} logged`)), icon('chev_d', '.go'));
 
@@ -250,7 +277,9 @@ function renderLifts(stack, ctx) {
     return;
   }
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
-  const next = stepsCard(st, today, { all: ui.allSteps, more: (label) => moreButton(ctx, 'allSteps', label), show: (id) => { ui.lift = id; ui.allPrs = false; ctx.rerender(); document.querySelector('.lift-card')?.scrollIntoView({ block: 'start' }); } });
+  stack.append(h('div.card.rows', h('button.nav-row', { type: 'button', onclick: () => bestsSheet(ctx) }, icon('trophy', '.gold'),
+    h('span.grow', h('b', 'Your bests'), h('span.small.muted', ids.length > 1 ? `Your best set on all ${ids.length} exercises` : 'Your best set so far')), icon('chev_r', '.go'))));
+  const next = stepsCard(st, today, { all: ui.allSteps, more: (label) => moreButton(ctx, 'allSteps', label), show: (id) => showLift(ctx, id) });
   if (next) stack.append(next);
   const gains = gainsCard(ctx, today);
   if (gains) stack.append(gains);
@@ -363,11 +392,10 @@ function summaryCard(ctx, today, wk) {
   const prs = S.liftsWithPRs(weekW);
   const wt = S.weekOverWeek(st.metrics, 'weightKg', today);
   const delta = (d, f) => (d === null ? '–' : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${f(Math.abs(d))}`);
-  const show = (id) => { ui.tab = 'lifts'; ui.lift = id; ui.allPrs = false; ctx.rerender(); document.querySelector('.lift-card')?.scrollIntoView({ block: 'start' }); };
   const label = [h('div.v', String(prs)), h('div.l', prs === 1 ? 'Lift with a record' : 'Lifts with a record')];
   const tiles = [
     h('div.tile', h('div.v', `${days}/${goalFor(st.game.goals, wk)}`), h('div.l', 'Days trained')),
-    prs ? h('button.tile.tap', { type: 'button', 'aria-label': `${prs} lift${prs > 1 ? 's' : ''} with a record this week. Show what`, onclick: () => recordsSheet('Records this week', weekW, show) }, icon('chev_r', '.go'), label) : h('div.tile', label),
+    prs ? h('button.tile.tap', { type: 'button', 'aria-label': `${prs} lift${prs > 1 ? 's' : ''} with a record this week. Show what`, onclick: () => recordsSheet('Records this week', weekW, (id) => showLift(ctx, id)) }, icon('chev_r', '.go'), label) : h('div.tile', label),
     h('div.tile', h('div.v', delta(wt.delta, (v) => `${round(fromKg(v, units), 1)} ${units}`)), h('div.l', 'Weight vs last week')),
   ];
   return h('section.card', { 'aria-label': 'This week' }, h('h2', 'This week'), h('div.tiles.three', tiles));

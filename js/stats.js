@@ -101,6 +101,30 @@ export function exerciseBests(exId, workouts) {
   return b;
 }
 
+/**
+ * The best set ever for each exercise: [{exId, kg, reps, date, heaviest}], in the order they were first done. The first time it was done, if more than once.
+ * Best is the same as for a record: worth the most for one rep; the least help on an assisted machine; the most reps, or seconds, without a weight.
+ * heaviest: the most ever lifted when that was in another set, or null.
+ */
+export function bestSets(workouts) {
+  const by = new Map();
+  for (const w of [...workouts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.endedAt || 0) - (b.endedAt || 0)))) for (const e of w.exercises || []) {
+    if (oldHold(e)) continue;
+    const help = isAssisted(e.exId);
+    for (const s of e.sets || []) if (isWorking(s) && (!help || s.kg)) { if (!by.has(e.exId)) by.set(e.exId, []); by.get(e.exId).push({ kg: s.kg || 0, reps: s.reps, date: w.date }); }
+  }
+  return [...by].map(([exId, sets]) => {
+    const help = isAssisted(exId);
+    const plain = !help && isBodyweightOnly(exId, workouts);
+    // Sets of more reps than an estimate is good for only count when there's nothing else.
+    const worth = (s) => (help ? [-s.kg, s.reps] : plain ? [s.reps, s.kg] : [s.reps <= E1RM_MAX_REPS ? epley(s.kg, s.reps) : 0, s.kg, s.reps]);
+    const top = (rank) => sets.reduce((a, s) => { const [x, y] = [rank(s), rank(a)]; const i = x.findIndex((v, k) => Math.abs(v - y[k]) > 1e-9); return i >= 0 && x[i] > y[i] ? s : a; });
+    const best = top(worth);
+    const heavy = top((s) => [s.kg, s.reps]);
+    return { exId, ...best, heaviest: !help && !plain && heavy.kg > best.kg ? heavy.kg : null };
+  });
+}
+
 /** Most reps ever done at weight >= kg, or with no more help than this. */
 function bestRepsAtOrAbove(bests, kg, help) {
   let r = 0;

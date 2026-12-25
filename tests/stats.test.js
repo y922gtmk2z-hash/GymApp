@@ -106,3 +106,21 @@ test('a record says what was done and what it beat', () => {
   assert.deepEqual(say({ exId: 'assisted_pullup', type: 'weight', kg: 35, reps: 8, previous: 40 }), ['35 kg help: the least yet', 'Down from 40 kg']);
   assert.equal(recordText({ exId: 'pullup', type: 'weight', kg: 5, reps: 5, previous: 0 }, 'kg').was, null, 'nothing to compare the first added weight with');
 });
+
+test('the best set on every exercise', () => {
+  const ws = [
+    W('3', '2026-11-09', 'row_bb', [[40, 3], [36, 10]]), W('1', '2026-11-01', 'row_bb', [[30, 10], [36, 10]]), W('2', '2026-11-04', 'curl_bb', [[15, 15], [12, 20]]),
+    W('4', '2026-11-04', 'pushup', [[0, 9], [0, 12]]), W('5', '2026-11-05', 'plank', [[0, 60]]), W('6', '2026-11-05', 'assisted_pullup', [[40, 8], [35, 6], [35, 8]]),
+  ];
+  ws[4].exercises[0].timed = true;
+  const best = Object.fromEntries(S.bestSets(ws).map((b) => [b.exId, [b.kg, b.reps, b.date, b.heaviest]]));
+  assert.deepEqual(best.row_bb, [36, 10, '2026-11-01', 40], 'the strongest set, when it was first done, and the most ever lifted');
+  assert.deepEqual(best.curl_bb, [15, 15, '2026-11-04', null], 'nothing of 12 reps or fewer: the heaviest');
+  assert.deepEqual(best.pushup, [0, 12, '2026-11-04', null]);
+  assert.deepEqual(best.plank, [0, 60, '2026-11-05', null]);
+  assert.deepEqual(best.assisted_pullup, [35, 8, '2026-11-05', null], 'the least help');
+  assert.deepEqual(S.bestSets([]), []);
+  const undone = W('7', '2026-11-05', 'dead', [[60, 5]]);
+  undone.exercises[0].sets[0].done = false;
+  assert.deepEqual(S.bestSets([undone]), []);
+});
