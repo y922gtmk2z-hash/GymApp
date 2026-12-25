@@ -50,9 +50,14 @@ export function weeklyTargets(goal, focus) {
 
 export function repRest(goal, type, exId, settings = {}) {
   const base = REP_REST[goal]?.[type] || REP_REST.general[type];
+  const ex = findExercise(exId);
+  const body = type === 'compound' && ex && !usesWeight(ex);
   const override = settings.restOverrides?.[exId] ?? settings.restDefaults?.[type] ?? null;
-  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : {}), restSec: override ?? base.restSec };
+  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : body ? BODY : {}), restSec: override ?? base.restSec };
 }
+
+/** Big lifts with nothing but body weight: there's no lighter one to pick, so there's more room in the range, and never heavy sets of 3. */
+const BODY = { repMin: 6, repMax: 12 };
 
 /** True if the profile has any of the exercise's equipment alternatives. Bodyweight is always available. */
 export function isAvailable(ex, profile) {

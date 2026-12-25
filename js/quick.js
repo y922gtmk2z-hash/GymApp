@@ -2,7 +2,7 @@
 import { MUSCLES, dayName, findExercise, LEGS } from './data.js';
 import { MUSCLE_PRIORITY as PRIORITY, estimateSessionSec, isAvailable, orderSession, repRest } from './engine.js';
 import { fillSession } from './fill.js';
-import { activeGoals, fromNone, isTestWeek, liftFor, pausedNow } from './goals.js';
+import { activeGoals, isTestWeek, liftFor, notYet, pausedNow } from './goals.js';
 import { isWorking } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, weekStart } from './util.js';
@@ -50,8 +50,6 @@ export function buildQuick(args) {
 const MADE_MINUTES = 15;
 /** These start with a big lift, so it's warmed up for. */
 const LIFT_WARMUP = 180;
-/** Many people can't do one yet. */
-const HARD = ['pullup', 'chinup'];
 /** Trained on this many days, today included, is too recent to train again. */
 const TIRED_DAYS = 2;
 const AREAS = [
@@ -93,13 +91,6 @@ function forGoal(g, { library, equipment, settings, prefs, known, workouts, shuf
   const session = { kind: 'lift', name: quickName([...new Set(xs.map((e) => e.primary))]), minutes: MADE_MINUTES, warmupSec: heavy ? LIFT_WARMUP : warmupFor(MADE_MINUTES), warm: heavy, profileId: null, cardio: [], exercises: [lift, ...rest] };
   for (const e of [...rest].reverse()) if (estimateSessionSec(session) > (MADE_MINUTES + 2) * 60) e.sets = 2;
   return session;
-}
-
-/** What can't be done yet never fills a gap: a goal still at 0, or a pull-up nobody's seen them do. known: exercises in the plan. */
-export function notYet({ goals = [], workouts, known = [] }) {
-  const open = activeGoals(goals);
-  const seen = new Set([...known, ...open.map((g) => g.exId), ...workouts.flatMap((w) => (w.exercises || []).filter((e) => e.sets?.some(isWorking)).map((e) => e.exId))]);
-  return [...open.filter((g) => fromNone(g, workouts)).map((g) => g.exId), ...HARD.filter((id) => !seen.has(id))];
 }
 
 /**

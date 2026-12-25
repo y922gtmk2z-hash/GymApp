@@ -1,13 +1,14 @@
 // The card at the top of Plan when the plan really needs a change: what's wrong, one tap to fix it. The rules are in ../balance.js.
 import { h, sheet, toast } from '../ui.js';
 import * as store from '../store.js';
-import { CHECK_QUIET, daysApart, planCheck, topUp } from '../balance.js';
+import { CHECK_QUIET, planCheck, topUp } from '../balance.js';
+import { daysApart } from '../schedule.js';
 import { MUSCLE_LABEL, muscleGroups } from '../data.js';
 import { rangeText } from '../units.js';
 import { clone, today as todayFn } from '../util.js';
 import { arrange } from '../rotation.js';
 import { coachArgs } from './coach.js';
-import { exName, icon, sessionMinutes } from './common.js';
+import { exName, exNames, icon, sessionMinutes } from './common.js';
 import { dropNext } from './setup.js';
 
 const lower = (s) => s[0].toLowerCase() + s.slice(1);
@@ -45,6 +46,7 @@ export function balanceCard(st, today) {
 function says(st, r, p) {
   if (p.type === 'goal') return `${exName(st, p.goal.exId)} goal isn't in your plan: add it${r.goals.find((g) => g.goal.id === p.goal.id).times > 1 ? ' twice' : ''}`;
   if (p.type === 'twice') return `${exName(st, p.goal.exId)} goal is trained once: make it twice`;
+  if (p.type === 'early') return `${exNames(st, p.exId)} are in your plan, but you're building up to your first: swap them for now`;
   if (p.type === 'missing') return `Nothing trains ${parts(p.muscles)}: add a workout`;
   if (p.type === 'light') return `Too little for ${parts(p.muscles)}: add more`;
   if (p.type === 'close') return `${upper(parts(p.muscles))} two days running: ${daysApart(r.schedule.after, p.a, p.b) > 1 ? 'space them out' : 'ease one of them'}`;

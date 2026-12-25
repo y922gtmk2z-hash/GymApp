@@ -93,7 +93,7 @@ test('what to enter is spelt out for an assisted machine', () => {
 test('kit many gyms don\'t have is only suggested once it\'s been used', () => {
   const st = defaults();
   const quiet = quietIds(st);
-  assert.deepEqual(quiet, LIBRARY.filter((e) => e.seldom).map((e) => e.id));
+  assert.deepEqual([...quiet].sort(), [...LIBRARY.filter((e) => e.seldom).map((e) => e.id), 'pullup', 'chinup', 'nordic_curl'].sort());
   for (const id of ['smith_squat', 'smith_bench', 'trap_bar_dl', 'tbar_row', 'dips']) assert.ok(quiet.includes(id), id);
   assert.ok(!quietIds({ ...st, workouts: [on(3, 'dips', x3(0, 8))] }).includes('dips'));
   assert.ok(!quietIds({ ...st, liftGoals: [{ id: 'g', exId: 'dips' }] }).includes('dips'));

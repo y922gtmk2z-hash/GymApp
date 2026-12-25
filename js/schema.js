@@ -5,6 +5,7 @@ import { routineFromPlan, musclesIn } from './routine.js';
 import { lastDone } from './rotation.js';
 import { startCards } from './schedule.js';
 import { recomputeAllPRs } from './stats.js';
+import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
 export const VERSION = 14;
@@ -233,10 +234,12 @@ MIGRATIONS[12] = (s) => {
   return { ...s, version: 13, routine: { ...s.routine, cards, ...(from ? { from: { ...from, had, rested: [] } } : {}) } };
 };
 
-// Version 14: a record is always the best there's been, and never from a lighter session. Older ones are worked out again.
+// Version 14: a record is always the best there's been, and never from a lighter session. Older ones are worked out again, and bodyweight exercises lose their heavy sets.
 MIGRATIONS[13] = (s) => {
   const now = recomputeAllPRs(s.workouts || []);
-  return { ...s, version: 14, workouts: (s.workouts || []).map((w, i) => (w.prs ? { ...w, prs: now[i].prs } : w)) };
+  // Bodyweight exercises planned in heavy sets of 3 to 6, which there's no making heavier.
+  const days = (s.routine?.sessions || []).map((d) => ({ ...d, exercises: d.exercises.map((e) => { const x = findExercise(e.exId); return e.repMin === 3 && e.repMax === 6 && x && !usesWeight(x) ? { ...e, repMin: 6, repMax: 12 } : e; }) }));
+  return { ...s, version: 14, ...(s.routine ? { routine: { ...s.routine, sessions: days } } : {}), workouts: (s.workouts || []).map((w, i) => (w.prs ? { ...w, prs: now[i].prs } : w)) };
 };
 
 export function migrate(input) {

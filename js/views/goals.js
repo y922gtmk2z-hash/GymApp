@@ -6,9 +6,9 @@ import * as G from '../goals.js';
 import { applyEdits, describe, goalOptions } from '../coach.js';
 import { epley, isWorking } from '../stats.js';
 import { isAssisted, isTimed } from '../data.js';
-import { countText, fmtWeight, fromKg, toKg, usesWeight } from '../units.js';
+import { countText, fmtWeight, fromKg, rangeText, toKg, usesWeight } from '../units.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid, clone } from '../util.js';
-import { exById, exIcon, exName, icon, library } from './common.js';
+import { exById, exIcon, exName, exNames, icon, library } from './common.js';
 import { changePlan, coachArgs, newTrial, TRYING } from './coach.js';
 import { takingItEasy } from '../day.js';
 import { answeredToday } from './insight.js';
@@ -318,11 +318,12 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
     const lines = describe(st.routine, applyEdits(st.routine, edits(), coachArgs(st, today)), (x) => exName(st, x));
     const r = c.none ? howClose(st, g, today) : null;
     const build = c.none ? edits().find((e) => e.type === 'first' || e.type === 'add' || e.type === 'reps')?.exId || r?.lift : null;
+    const twice = build && applyEdits(st.routine, edits(), coachArgs(st, today)).sessions.filter((d) => d.exercises.some((e) => e.exId === build)).length > 1;
     changes.replaceChildren(...(c.none ? [h('h3', 'How you\'ll get there'), h('ol.steps-list', [
-      `Your plan puts ${build ? exName(st, build).toLowerCase() : 'a lift for the same muscles'} first, twice a week. Everything else you do for those muscles counts too.`,
+      `Your plan puts ${build ? exName(st, build).toLowerCase() : 'a lift for the same muscles'} first${twice ? ', in two workouts' : ''}. Everything else you do for those muscles counts too.`,
       r?.need && r.have && isAssisted(r.lift) ? buildingText(st, r) : r?.need && r.have ? `From about ${near(r.need, u)} for one rep, your workout asks you to try a full ${lift()}. You're at about ${near(r.have, u)}.`
         : `When your lifts have moved up enough, your workout asks you to try a full ${lift()}.${r && !r.weight && r.lift ? ' Add your weight with Check in for a better guess.' : ''}`,
-      `After your first, Home offers to add small sets of ${lift()}s${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
+      `After your first, Home offers to add small sets of ${exNames(st, g.exId).toLowerCase()}${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
       h('h3', 'What changes in your plan')] : []), h('ul.changes', lines.map((l) => h('li', l)),
       light.length ? h('li', `Lighter week${light.length > 1 ? 's' : ''}: ${light.slice(0, 4).map((w) => fmtDate(w)).join(', ')}${light.length > 4 ? ' and on' : ''}`) : null,
       h('li', `Test day in the week of ${fmtDate(weekStart(g.by))}`)));
@@ -354,7 +355,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
       st.routine?.active ? h('label.check', h('input', { type: 'checkbox', checked: g.plan, onchange: (e) => { g.plan = e.target.checked; refresh(); } }), h('span', 'Make my plan work towards it')) : null,
       changes,
       h('div.sheet-foot', save),
-      old ? h('button.link-btn.bad', { type: 'button', onclick: () => { close(); endGoal(g.id, 'Goal ended. Your plan keeps its exercises.'); } }, 'End this goal') : null,
+      old ? h('button.link-btn.bad', { type: 'button', onclick: () => { close(); finishGoal(old); } }, 'End this goal') : null,
     ].filter(Boolean));
     refresh();
   };
@@ -369,9 +370,22 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
   const close = sheet(old ? goalTitle(st, old) : 'Set a goal', body);
 }
 
-function endGoal(id, msg) {
-  const undo = saveGoals((gs) => gs.map((x) => (x.id === id ? { ...x, done: todayFn() } : x)));
-  if (msg) toast(msg, { action: 'Undo', ms: 7000, onAction: undo });
+/** What a goal leaves in the plan when it's over: {edits, text}. Said before it's done, and done in the same tap. */
+function afterGoal(st, g) {
+  const lift = exName(st, g.exId);
+  const many = exNames(st, g.exId) === lift; // dips
+  const edits = G.endEdits(st.routine, g, coachArgs(st, todayFn()));
+  const reps = edits.find((e) => e.type === 'reps');
+  const planned = g.plan && st.routine?.active && st.routine.sessions.some((d) => d.exercises.some((e) => e.exId === g.exId));
+  return { edits, text: edits.some((e) => e.type === 'add') ? `${exNames(st, g.exId)} go in your plan: 4 small sets of 1 to 5.` : reps ? `${lift} ${many ? 'stay' : 'stays'} in your plan, in sets of ${rangeText(reps)} from now on.` : planned ? `${lift} ${many ? 'stay in your plan as they are' : 'stays in your plan as it is'}.` : '' };
+}
+
+/** The one way a goal ends, however it went. */
+function finishGoal(g, then = null) {
+  const { edits, text } = afterGoal(store.get(), g);
+  const undo = saveGoals((gs) => gs.map((x) => (x.id === g.id ? { ...x, done: todayFn() } : x)), edits);
+  toast(['Goal finished.', text].filter(Boolean).join(' '), { action: 'Undo', ms: 7000, onAction: undo });
+  then?.();
 }
 
 /** Home, when a goal needs a decision: reached, ready to try, or out of time. */
@@ -385,14 +399,14 @@ export function goalInsight(ctx, { today, wk }) {
     const name = lift.toLowerCase();
     const about = `Your ${name} goal`;
     const hush = (key) => () => store.commit((x) => { x.dismissed[key] = wk; });
-    if (s.state === 'reached') return { key: `done:${g.id}`, tone: 'good', always: true, about, title: `You did it: ${fmtGoal(g, g.target, u)}`, text: g.start ? `Up from ${fmtGoal(g, g.start, u)} on ${fmtDate(g.from)}.` : `You started from none on ${fmtDate(g.from)}.`,
-      acts: [{ label: 'Set the next one', run: () => { endGoal(g.id); goalSheet({ exId: g.exId }); } }, { label: 'Done', run: () => endGoal(g.id) }] };
-    if (G.moveOn(g, st.routine, st.workouts) && st.dismissed[`move:${g.id}`] !== wk) return { key: `move:${g.id}`, tone: 'good', always: true, about, title: `You've done your first ${name}`, text: `Add ${name}s to your plan? 4 small sets of 1 to 5, twice a week.`,
-      acts: [{ label: 'Update my plan', run: () => { const undo = changePlan(G.goalEdits(st.routine, g, coachArgs(st, today))); toast(`Your plan has ${name}s now`, { action: 'Undo', ms: 7000, onAction: undo }); } }], no: { run: hush(`move:${g.id}`), say: 'Hidden until next week' } };
+    if (s.state === 'reached') return { key: `done:${g.id}`, tone: 'good', always: true, about, title: `You did it: ${fmtGoal(g, g.target, u)}`, text: g.start ? `Up from ${fmtGoal(g, g.start, u)} on ${fmtDate(g.from)}. ${afterGoal(st, g).text}` : `You started from none on ${fmtDate(g.from)}. ${afterGoal(st, g).text}`,
+      acts: [{ label: 'Set the next one', run: () => finishGoal(g, () => goalSheet({ exId: g.exId })) }, { label: 'Done', run: () => finishGoal(g) }] };
+    if (G.moveOn(g, st.routine, st.workouts) && st.dismissed[`move:${g.id}`] !== wk) return { key: `move:${g.id}`, tone: 'good', always: true, about, title: `You've done your first ${name}`, text: `Add ${exNames(st, g.exId).toLowerCase()} to your plan? 4 small sets of 1 to 5${G.goalEdits(st.routine, g, coachArgs(st, today)).filter((e) => e.type === 'add').length > 1 ? ', in two workouts' : ''}.`,
+      acts: [{ label: 'Update my plan', run: () => { const undo = changePlan(G.goalEdits(st.routine, g, coachArgs(st, today))); toast(`Your plan has ${exNames(st, g.exId).toLowerCase()} now`, { action: 'Undo', ms: 7000, onAction: undo }); } }], no: { run: hush(`move:${g.id}`), say: 'Hidden until next week' } };
     if (s.state === 'late') {
       if (st.dismissed[`over:${g.id}`] && daysBetween(st.dismissed[`over:${g.id}`], today) < G.LATE_QUIET) continue;
       return { key: `over:${g.id}`, tone: 'warn', about, title: `The date for ${fmtGoal(g, g.target, u)} has passed`, text: s.now === 0 ? 'No full one yet, and that\'s common: the first takes the longest.' : `You got to about ${fmtGoal(g, s.now, u)}, from ${fmtGoal(g, g.start, u)}.`,
-        acts: [{ label: 'Pick a new date', run: () => goalSheet({ id: g.id }), opens: true }, { label: 'Finish here', run: () => endGoal(g.id) }],
+        acts: [{ label: 'Pick a new date', run: () => goalSheet({ id: g.id }), opens: true }, { label: 'Finish here', run: () => finishGoal(g) }],
         no: { run: () => store.commit((x) => { x.dismissed[`over:${g.id}`] = today; }), say: `Hidden for ${G.LATE_QUIET / 7} weeks` } };
     }
     if (st.dismissed[`ready:${g.id}`] === wk || takingItEasy(st, today)) continue;

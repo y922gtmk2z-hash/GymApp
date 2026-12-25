@@ -18,6 +18,8 @@ import { today as todayFn, addDays, daysBetween, fmtDate, weekday, WEEKDAY_SHORT
 export const library = (st) => allExercises(st.customExercises);
 export const activities = (st) => allActivities(st.customActivities);
 export const exName = (st, id) => findExercise(id, st.customExercises)?.name || id;
+/** 'Pull-ups', but still 'Dips'. */
+export const exNames = (st, id) => { const n = exName(st, id); return n.endsWith('s') ? n : `${n}s`; };
 export const actName = (st, id) => findActivity(id, st.customActivities)?.name || id;
 export const exById = (st, id) => findExercise(id, st.customExercises);
 export const profileOf = (st, id) => st.profiles.find((p) => p.id === id) || st.profiles[0];
