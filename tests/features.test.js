@@ -1,15 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { activityByDay } from '../js/stats.js';
 import * as CSV from '../js/csv.js';
 
 const W = (date, exId, sets, extra = {}) => ({ id: date + exId, date, endedAt: 1, name: 'Upper, A', exercises: [{ exId, note: 'felt "good"', sets: sets.map(([kg, reps, warmup = false]) => ({ kg, reps, done: true, warmup })) }], cardio: [], prs: [], ...extra });
-
-test('activity by day', () => {
-  const a = activityByDay([W('2026-11-16', 'x', []), W('2026-11-16', 'y', []), W('2025-01-01', 'z', [])], '2026-11-19', 4);
-  assert.equal(a.from, '2026-10-26');
-  assert.deepEqual(a.days, { '2026-11-16': 2 });
-});
 
 test('CSV escaping and rows', () => {
   assert.equal(CSV.cell('a,b'), '"a,b"');

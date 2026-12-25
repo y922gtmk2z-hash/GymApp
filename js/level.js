@@ -73,7 +73,7 @@ function days(ex, workouts, weightKg, today) {
 
 const top = (xs) => xs.reduce((a, x) => (x.kg > a.kg ? x : a), { kg: 0 });
 
-/** One movement: {id, exId, kg, reps, times, sessions, finding, score, level, targets, was}. kg is on the lift itself, and so are targets. For pull-ups (`body`) both are what it's worth on a pulldown. */
+/** One movement: {id, exId, kg, reps, times, sessions, finding, score, level, targets}. kg is on the lift itself, and so are targets. For pull-ups (`body`) both are what it's worth on a pulldown. */
 function move(m, { workouts, library, standards, weightKg, today }) {
   const t = targets(m.id, standards, weightKg);
   const read = ([id, times]) => {
@@ -83,7 +83,7 @@ function move(m, { workouts, library, standards, weightKg, today }) {
     let sessions = 1;
     while (all[sessions] && daysBetween(all[sessions].date, all[sessions - 1].date) < WINDOW) sessions++;
     const now = top(all.filter((d) => daysBetween(d.date, today) < WINDOW));
-    return [{ exId: id, times, sessions, kg: now.kg, reps: now.reps ?? null, was: all.length > BASELINE ? top(all.slice(-BASELINE)).kg : null }];
+    return [{ exId: id, times, sessions, kg: now.kg, reps: now.reps ?? null }];
   };
   const real = m.lifts.map((id) => [id, 1]).flatMap(read);
   const near = Object.entries(m.like).flatMap(read);
@@ -98,9 +98,9 @@ function move(m, { workouts, library, standards, weightKg, today }) {
 }
 
 /**
- * {need: 'setup'|'sessions'|null, moves, score, level, gain, behind, heavier}
- * need: what's missing before there's an overall level. score: the average of the movements known. gain: percent since the first
- * few sessions, on the same lifts. behind: the movement furthest from the top. heavier: kg put on, when that's why the level is lower.
+ * {need: 'setup'|'sessions'|null, moves, score, level, behind, heavier}
+ * need: what's missing before there's an overall level. score: the average of the movements known. behind: the movement
+ * furthest from the top. heavier: kg put on, when that's why the level is lower. How much stronger that is than before is overall() in trends.js.
  */
 export function strength({ workouts, metrics, library, standards, today }) {
   const weightKg = weightAt(metrics, today);
@@ -113,10 +113,8 @@ export function strength({ workouts, metrics, library, standards, today }) {
   const { moves, known, score } = at(weightKg);
   if (known.length < LEAST) return { need: 'sessions', weightKg, moves };
   const level = levelAt(score);
-  const rose = known.filter((m) => m.was);
   const before = weightAt(metrics, addDays(today, -WINDOW));
   return { need: null, weightKg, moves, score, level,
-    gain: rose.length ? rose.reduce((a, m) => a + (m.kg / m.was - 1) * 100, 0) / rose.length : 0,
     behind: known.filter((m) => m.level < LEVELS.length).sort((a, b) => a.score - b.score)[0] || null,
     heavier: before && before < weightKg && levelAt(at(before).score) > level ? weightKg - before : 0 };
 }

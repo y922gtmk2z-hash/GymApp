@@ -1,8 +1,9 @@
-// How strong you are: one line on Home, and what's behind it. The rules are in ../level.js.
+// How strong you are: one line on Home and in Progress, and what's behind it. The rules are in ../level.js, and how much stronger is in ../trends.js.
 import { h, sheet, segmented, field, numInput, toast, icon } from '../ui.js';
 import * as store from '../store.js';
 import { LEVELS, LEAST, MOVEMENTS, strength } from '../level.js';
 import { BASELINE } from '../steps.js';
+import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
 import { isPair } from '../counting.js';
 import { today as todayFn, daysBetween, parseNum, uid } from '../util.js';
@@ -12,10 +13,12 @@ import { exById, exName, howBtn, library } from './common.js';
 const QUIET = 28;
 
 export const strengthNow = (st, today) => strength({ workouts: st.workouts, metrics: st.metrics, library: library(st), standards: st.settings.standards, today });
+/** The same number as the graph in Progress, so they never disagree. */
+const gainNow = (st, today) => overall(st.workouts, library(st), today).pct;
 
 /** Four parts, one for each level: full ones are behind you. */
 const levelBar = (score) => h('span.level-bar', { 'aria-hidden': 'true' }, LEVELS.map((_, i) => h('i', h('b', { style: { width: `${Math.round((score >= LEVELS.length - 1 ? 1 : Math.max(0, Math.min(1, score - i))) * 100)}%` } }))));
-const gainText = (s) => (s.gain >= 1 ? `${Math.round(s.gain)}% stronger than when you started` : null);
+const gainText = (pct) => (pct >= 1 ? `${Math.round(pct)}% stronger than when you started` : null);
 
 /** The line on Home, or null when it's been put off. `small`: a third of a line, only once there's a level to show. */
 export function strengthLine(st, today, { small = false } = {}) {
@@ -27,12 +30,22 @@ export function strengthLine(st, today, { small = false } = {}) {
     return small ? null : h('button.home-line', { type: 'button', onclick: open }, icon('dumbbell'),
       h('span.grow', s.need === 'setup' ? 'See how strong you are' : [h('span.block', h('span.muted', 'Strength: '), 'finding your level'), h('span.small.muted.block', leftText(s))]), icon('chev_r', '.go'));
   }
-  const gain = gainText(s);
+  const pct = small ? 0 : gainNow(st, today);
+  const gain = gainText(pct);
   const name = LEVELS[s.level - 1];
   const label = `Strength: ${name}, level ${s.level} of ${LEVELS.length}.${gain ? ` ${gain}.` : ''} What's behind it`;
   if (small) return h('button.home-line.two', { type: 'button', onclick: open, 'aria-label': label }, h('span.grow', h('span', name), h('span.small.muted', `Level ${s.level} strength`)));
   return h('button.home-line.strength-line', { type: 'button', onclick: open, 'aria-label': label }, icon('dumbbell'),
-    h('span.grow', h('span.level-top', h('span', h('span.muted', 'Strength: '), h('b', name)), h('span.small.muted.num', `Level ${s.level}`, gain ? h('span.gain-short', ` · up ${Math.round(s.gain)}%`) : null)), levelBar(s.score), gain ? h('span.small.muted.gain', gain) : null), icon('chev_r', '.go'));
+    h('span.grow', h('span.level-top', h('span', h('span.muted', 'Strength: '), h('b', name)), h('span.small.muted.num', `Level ${s.level}`, gain ? h('span.gain-short', ` · up ${Math.round(pct)}%`) : null)), levelBar(s.score), gain ? h('span.small.muted.gain', gain) : null), icon('chev_r', '.go'));
+}
+
+/** Under the graph in Progress: the level, or what it takes to have one. */
+export function levelRow(st, today) {
+  const s = strengthNow(st, today);
+  const name = s.need ? null : LEVELS[s.level - 1];
+  return h('button.goal-open.level-open', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': name ? `Level ${s.level} of ${LEVELS.length}, ${name}. What's behind it` : undefined },
+    name ? h('span.grow', h('span.level-top', h('b', name), h('span.small.num', `Level ${s.level}`)), levelBar(s.score))
+      : h('span.grow.small', s.need === 'setup' ? 'See how strong you are for your weight' : `Finding your level: ${leftText(s)}`), icon('chev_r', '.go'));
 }
 
 /** What's left before there's a level: '2 more sessions each of push and pull', '1 more push and 2 more pull sessions to go'. The nearest movements only. */
@@ -97,7 +110,7 @@ export function strengthSheet() {
   if (s.need === 'setup') { setupSheet(); return; }
   const known = s.moves.filter((m) => !m.finding);
   const b = s.behind;
-  const gain = s.need ? null : gainText(s);
+  const gain = s.need ? null : gainText(gainNow(st, todayFn()));
   const men = st.settings.standards === 'male';
   sheet('Your strength', h('div.stack',
     s.need ? h('div', h('h2', 'Finding your level'), h('p.muted', `It shows once ${LEAST} of these have ${BASELINE} sessions each.`))

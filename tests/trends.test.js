@@ -102,11 +102,80 @@ test('a trial waits out time away, then compares before and after', () => {
   assert.equal(T.activeTrial({ trials: [{ ...t, done: 'kept' }] }), null);
 });
 
-test('gains and stalls: improving lifts, and ones that have stopped', () => {
+test('stalls: lifts that have stopped improving', () => {
   const s = history((id, ago) => (id === stuck ? 60 : rising(id, ago)));
-  assert.ok(T.liftGains(s.workouts, today).length && T.liftGains(s.workouts, today, 8, 99).every((g) => g.exId !== stuck));
   assert.deepEqual(T.stalledLifts(s.workouts, today).map((x) => x.exId), [stuck]);
   assert.ok(T.stalledLifts(s.workouts, today)[0].weeks >= 3);
   assert.deepEqual(T.stalledLifts([], today), []);
 });
 const stuck = withSampleData(defaults(), today).routine.sessions[0].exercises[0].exId;
+
+// ---------- Overall strength ----------
+
+/** One workout every other day from `from`, each {exId: kg} for a single rep, so the estimated max is the weight. */
+const lifted = (days, { from = '2026-01-01', gap = 2, place = 'gym', o = {} } = {}) => days.map((d, i) => ({ id: `${from}-${i}`, date: addDays(from, gap * i), place,
+  exercises: Object.entries(d).map(([exId, kg]) => ({ exId, ...o, sets: [{ kg, reps: 1, done: true }] })) }));
+const over = (workouts, at = '2027-01-01') => T.overall(workouts, LIBRARY, at);
+const near = (a, b, text) => assert.ok(Math.abs(a - b) < 0.01, `${text || ''} ${a} is not ${b}`);
+
+test('overall strength: nothing until one exercise has three sessions', () => {
+  assert.deepEqual([over([]).need, over([]).points.length], [3, 0]);
+  assert.equal(over(lifted([{ bench_bb: 50 }, { bench_bb: 50 }])).need, 1);
+  const s = over(lifted([{ bench_bb: 50 }, { bench_bb: 50 }, { bench_bb: 55 }]));
+  assert.deepEqual([s.need, s.points.length], [0, 2]);
+  near(s.pct, 10);
+  near(s.lifts.bench_bb, 10);
+});
+
+test('overall strength: the average of every lift, big ones counting double', () => {
+  near(over(lifted([{ bench_bb: 100, curl_bb: 20 }, { bench_bb: 100, curl_bb: 20 }, { bench_bb: 110, curl_bb: 20 }])).pct, 20 / 3);
+  near(over(lifted([{ bench_bb: 100, curl_bb: 20 }, { bench_bb: 100, curl_bb: 20 }, { bench_bb: 100, curl_bb: 22 }])).pct, 10 / 3);
+});
+
+test('overall strength: starting an exercise or dropping one never moves it', () => {
+  const start = [{ bench_bb: 100 }, { bench_bb: 100 }, { bench_bb: 120 }, { bench_bb: 120 }];
+  near(over(lifted([...start, { squat_bb: 40, bench_bb: 120 }, { squat_bb: 40 }])).pct, 20, 'joined');
+  // Bench is dropped while squats go on, unchanged, for months.
+  near(over(lifted([...start, ...Array(30).fill({ squat_bb: 40 })])).pct, 20, 'dropped');
+  // Back after months away from it, weaker: it starts again from there instead of pulling everything down.
+  near(over(lifted([...start, ...Array(30).fill({ squat_bb: 40 }), { bench_bb: 80, squat_bb: 40 }, { bench_bb: 80, squat_bb: 40 }])).pct, 20, 'back');
+  // From then on it counts again: a third of the way each way, both big lifts.
+  near(over(lifted([...start, ...Array(30).fill({ squat_bb: 40 }), ...Array(2).fill({ bench_bb: 80, squat_bb: 40 }), { bench_bb: 88, squat_bb: 40 }])).pct, 26, 'and counts again');
+});
+
+test('overall strength: a break shows what it cost, one bad day doesn\'t', () => {
+  const a = lifted([{ bench_bb: 100, squat_bb: 100 }, { bench_bb: 100, squat_bb: 100 }, { bench_bb: 120, squat_bb: 120 }]);
+  const back = lifted([{ bench_bb: 90, squat_bb: 90 }, { bench_bb: 90, squat_bb: 90 }], { from: '2026-07-01' });
+  near(over(a.concat(back.slice(0, 1))).pct, 20, 'one day');
+  near(over(a.concat(back)).pct, -10, 'both back lower');
+});
+
+test('overall strength: lighter days, long sets, reps-only and assisted exercises are left out', () => {
+  const base = lifted([{ bench_bb: 100 }, { bench_bb: 100 }, { bench_bb: 100 }]);
+  const later = (d, o) => lifted([d, d], { from: '2026-02-01', o });
+  near(over([...base, ...later({ bench_bb: 60 }, { eased: true })]).pct, 0);
+  assert.equal(over(lifted(Array(4).fill({ pullup: 0, assisted_pullup: 40 }))).need, 3);
+  const long = lifted(Array(4).fill({ bench_bb: 40 }));
+  for (const x of long) x.exercises[0].sets[0].reps = 20;
+  assert.equal(over(long).need, 3);
+});
+
+test('overall strength: another gym\'s machine is compared with itself', () => {
+  const s = over([...lifted(Array(3).fill({ leg_press: 100 })), ...lifted(Array(3).fill({ leg_press: 60 }), { from: '2026-01-20', place: 'home' })]);
+  near(s.pct, 0);
+  near(s.lifts.leg_press, 0);
+});
+
+test('overall strength: the last four weeks, and never from the future', () => {
+  const w8 = lifted([100, 100, 105, 110, 115, 120].map((kg) => ({ bench_bb: kg })), { gap: 14 });
+  const end = w8[5].date;
+  near(over(w8, end).lately, (120 / 110 - 1) * 100);
+  assert.equal(over(w8.slice(0, 3), addDays(w8[2].date, 0)).lately, null, 'too soon');
+  near(over(w8, w8[2].date).pct, 5);
+});
+
+test('overall strength: the example data goes steadily up', () => {
+  const s = over(withSampleData(defaults(), today).workouts, today);
+  assert.ok(s.points.length > 20 && s.pct > 5);
+  for (let i = 1; i < s.points.length; i++) assert.ok(Math.abs(s.points[i].y - s.points[i - 1].y) < 5, `a jump on ${s.points[i].x}`);
+});

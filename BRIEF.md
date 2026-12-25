@@ -317,7 +317,7 @@ Training days vary each week, so workouts no longer have one.
 
 ## 7o. [R17] Next weights you can see (2026-12-24)
 - Weights already went up by themselves, but only showed mid-workout. Now the finish screen says what goes up next time, or which exercise is nearly there.
-- Each lift's page in Progress says its next weight and how many reps away it is. Tap it for its last sessions and what it takes. **[R28]** This was a list at the top of Progress > Lifts.
+- Each lift's page in Progress says its next weight and how many reps away it is. Tap it for its last sessions and what it takes. **[R28]** This was a list at the top of Progress > Lifts. **[R29]** Lifts is now Strength.
 - An exercise is "finding your level" for its first 3 sessions, and again after 8 weeks without it.
 - No question for each increase: the weight is filled in and can be changed. Nothing on Home.
 
@@ -404,6 +404,13 @@ Training days vary each week, so workouts no longer have one.
 - "Lifts with a record" in Progress opens this week's records. Tapping one opens that lift.
 - The finish screen uses the same words.
 - **Your bests**, at the top of Progress > Lifts: the best set on every exercise in one list, by area of the body, with its date. Tapping one opens its chart. The heaviest is there too when that was a different set.
+
+## 7za. [R29] Overall strength in Progress (2026-12-25)
+- Progress opens on **Strength**: one graph of how much stronger the owner is overall, in percent since they started, with the last 4 weeks beside it and their level underneath. It starts after three sessions of one exercise.
+- It covers everything with a weight, each exercise against its own start. Trying something new, dropping an exercise or using another gym's machine doesn't move it. The same number is on Home.
+- Underneath, one list of every exercise by area of the body: best set, how far it's come, and any with no gain for 3 weeks or more. Ones not done for 6 weeks are behind a tap. Each has its own page with its chart, records, next weight and goal.
+- This took the place of three ways to the same lift: Your bests, Getting stronger and choosing from a list.
+- Goals come second. Check in is only on Weight, with the change on last week. The consistency calendar is gone, because Week by week already shows how often the owner trains.
 
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:

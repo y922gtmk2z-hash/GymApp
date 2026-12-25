@@ -85,12 +85,6 @@ test('pull-ups count what you weigh', () => {
   assert.equal(of(run([...done('squat_bb', [80, 80, 80]), ...done('pullup', [10, 10, 10], { reps: 5 })]), 'pull').reps, null);
 });
 
-test('how much stronger: the best now against the first three sessions, on the same lift', () => {
-  const s = run([...done('bench_bb', [50, 48, 50, 55, 60]), ...done('squat_bb', [80, 80, 80, 80])]);
-  assert.equal(Math.round(s.gain), 10);
-  assert.equal(run([...done('bench_bb', [50, 55, 60]), ...done('squat_bb', [80, 80, 80])]).gain, 0, 'nothing to compare yet');
-});
-
 test('gaining weight is named when that\'s what lowered the level', () => {
   const w = [...done('bench_bb', [60, 60, 60]), ...done('squat_bb', [80, 80, 80])];
   const m = [{ date: ago(100), weightKg: 80 }, { date: ago(3), weightKg: 90 }];

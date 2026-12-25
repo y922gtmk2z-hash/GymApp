@@ -279,11 +279,3 @@ export function repsSeries(exId, workouts) {
   }
   return Object.entries(byDate).sort(([a], [b]) => (a < b ? -1 : 1)).map(([x, y]) => ({ x, y }));
 }
-
-/** Days trained in the last `weeks` weeks ending this week: {date: count}. */
-export function activityByDay(workouts, today, weeks = 16) {
-  const from = addDays(weekOf(today), -7 * (weeks - 1));
-  const out = {};
-  for (const w of workouts) if (w.date >= from && w.date <= today) out[w.date] = (out[w.date] || 0) + 1;
-  return { from, days: out };
-}

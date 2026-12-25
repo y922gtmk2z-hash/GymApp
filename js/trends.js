@@ -2,7 +2,8 @@
 import { isAway } from './away.js';
 import { isAssisted } from './data.js';
 import { exerciseHistory } from './engine.js';
-import { e1rmSeries, epley, E1RM_MAX_REPS } from './stats.js';
+import { epley, E1RM_MAX_REPS, isWorking } from './stats.js';
+import { loadKind } from './units.js';
 import { addDays, daysBetween } from './util.js';
 
 export const DEEP_DAYS = 56;
@@ -39,22 +40,79 @@ export function liftTrend(exId, workouts, today) {
 
 const liftsSince = (workouts, from, today) => [...new Set(workouts.filter((w) => w.date >= from && w.date <= today).flatMap((w) => (w.exercises || []).map((e) => e.exId)))];
 
-/** Lifts that improved most over the last `weeks` weeks: [{exId, from, to, pct, series}]. */
-export function liftGains(workouts, today, weeks = 8, max = 3) {
-  const from = addDays(today, -7 * weeks);
-  const recent = workouts.filter((w) => w.date >= from && w.date <= today);
-  return liftsSince(workouts, from, today).map((exId) => {
-    const s = e1rmSeries(exId, recent);
-    if (s.length < 3) return null;
-    const last = Math.max(s[s.length - 1].y, s[s.length - 2].y);
-    return { exId, from: s[0].y, to: last, pct: ((last - s[0].y) / s[0].y) * 100, series: s };
-  }).filter((g) => g && g.pct >= 1).sort((a, b) => b.pct - a.pct).slice(0, max);
-}
-
 /** Lifts still being trained that haven't improved for three weeks or more, longest first: [{exId, state, weeks, ...}]. */
 export function stalledLifts(workouts, today, max = 2) {
   return liftsSince(workouts, addDays(today, -RECENT), today).map((id) => liftTrend(id, workouts, today))
     .filter((t) => t && t.state !== 'up' && t.weeks >= 3).sort((a, b) => b.weeks - a.weeks).slice(0, max);
+}
+
+// ---------- Overall ----------
+
+/** Sessions of one exercise before it says anything about getting stronger: two to start from, then one to compare. */
+export const START = 3;
+/** Not done for this many days and training days: no longer part of the average. Both, so a break doesn't hide what it cost. */
+const GONE = { days: 42, sessions: 12 };
+const KINDS = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'];
+
+/**
+ * Getting stronger, over everything with a weight: {points: [{x, y}], pct, lately, need, lifts: {exId: pct}}.
+ * y: percent up on where someone started, for each day trained. lately: the change in the last four weeks, or null. need: sessions of one
+ * exercise still to go before there's a line, or 0.
+ *
+ * Each exercise is its best estimated max from the last two sessions, against its first two. The line is their average, big lifts counting
+ * double. One that's new, or comes back after a long time, joins where the line is, and one that's dropped leaves without moving it,
+ * so only getting stronger or weaker does. Machines and dumbbells differ between places, so each place counts apart.
+ */
+export function overall(workouts, library, today) {
+  const byId = new Map(library.map((e) => [e.id, e]));
+  const list = workouts.filter((w) => w.date <= today && w.exercises?.length).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.endedAt || 0) - (b.endedAt || 0)));
+  const placeOf = {}; // where each was last done: older workouts didn't say
+  for (const w of list) for (const e of w.exercises) if (w.place) placeOf[e.exId] = w.place;
+  const dates = new Map(); // date -> {key: best that day}
+  for (const w of list) for (const e of w.exercises) {
+    const ex = byId.get(e.exId);
+    const kind = loadKind(ex);
+    if (!ex || e.eased || !KINDS.includes(kind)) continue;
+    const y = Math.max(0, ...(e.sets || []).filter((s) => isWorking(s) && s.reps <= E1RM_MAX_REPS).map((s) => epley(s.kg || 0, s.reps)));
+    if (!y) continue;
+    const key = kind === 'barbell' ? e.exId : `${e.exId}|${w.place || placeOf[e.exId] || ''}`;
+    if (!dates.has(w.date)) dates.set(w.date, {});
+    const day = dates.get(w.date);
+    day[key] = Math.max(day[key] || 0, y);
+  }
+
+  const all = {}; // key -> {ys, at, n, count, first, scale}: scale is there while it's part of the line
+  const points = [];
+  const level = (x) => Math.max(...x.ys.slice(-2));
+  const weight = (key) => (byId.get(key.split('|')[0]).type === 'compound' ? 2 : 1);
+  const members = () => Object.keys(all).filter((k) => all[k].scale);
+  const mean = (keys) => keys.reduce((a, k) => a + weight(k) * all[k].scale * level(all[k]), 0) / keys.reduce((a, k) => a + weight(k), 0);
+  let fix = 1; // keeps the line where it is when an exercise leaves
+  let now = 1;
+  [...dates].forEach(([date, day], n) => {
+    const gone = (x) => daysBetween(x.at, date) >= GONE.days && n - x.n > GONE.sessions;
+    const stay = members().filter((k) => day[k] || !gone(all[k]));
+    if (stay.length && stay.length < members().length) {
+      for (const k of members()) if (!stay.includes(k)) delete all[k].scale;
+      fix = now / mean(stay);
+    }
+    for (const [k, y] of Object.entries(day)) {
+      const x = (all[k] ||= { ys: [], first: null, count: 0 });
+      if (x.at && !x.scale && gone(x)) x.ys = [];
+      x.ys.push(y);
+      Object.assign(x, { at: date, n, count: x.count + 1 });
+      if (x.ys.length === 2) x.first ??= level(x);
+    }
+    if (members().length) now = fix * mean(members());
+    for (const k of Object.keys(day)) if (!all[k].scale && all[k].ys.length >= 2) all[k].scale = now / (fix * level(all[k]));
+    if (members().length) points.push({ x: date, y: (now - 1) * 100 });
+  });
+
+  const lifts = {};
+  for (const [k, x] of Object.entries(all).sort(([, a], [, b]) => (a.at < b.at ? -1 : 1))) if (x.first && x.ys.length >= START) lifts[k.split('|')[0]] = (level(x) / x.first - 1) * 100;
+  const need = Math.max(0, START - Math.max(0, ...Object.values(all).map((x) => x.count)));
+  const before = points.filter((p) => p.x <= addDays(today, -28)).pop();
+  return { points: need ? [] : points, pct: need ? 0 : (now - 1) * 100, lately: need || !before ? null : (now / (1 + before.y / 100) - 1) * 100, need, lifts };
 }
 
 // ---------- Trials ----------

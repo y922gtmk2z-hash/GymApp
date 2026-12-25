@@ -9,7 +9,7 @@ A free, offline-first workout app for iPhone, installed from Safari as a web app
 
 1. **Set up my plan** (Home or Plan): pick a goal, how often and how long you train, then the muscles for each workout, such as chest & legs or just chest. Start from a ready-made plan if you like. Exercises are filled in to fit your time and equipment; tap a workout to swap, add or refresh them, or drag them into the order you want. Workouts take turns: train on any day, and Home shows whichever is next. Miss a day and you pick up where you left off. Once you've done them all, the app suggests a rest day.
 2. **Home** tab > **Start workout**. Weights and reps are pre-filled from your last session using double progression. Tap the **Done** button after each set: it logs that one set and starts the rest timer. Finish saves the workout and flags PRs. No plan, or fancy something different? **Quick workout** makes one from your time, muscles and equipment.
-3. **Progress** tab: your goals first, then lifts, training (with past workouts) and weight. Tap **Check in** to log your weight, and your waist if you like. There is no food or calorie tracking.
+3. **Progress** tab: how much stronger you are and every exercise, then goals, training (with past workouts) and weight. Under Weight, tap **Check in** to log your weight, and your waist if you like. There is no food or calorie tracking.
 
 More things you can do:
 
@@ -42,7 +42,7 @@ More things you can do:
 - **No equipment at home?** Home starts that way, and every muscle has something to do. If yours lists kit you don't have, turn it off in Settings > Equipment.
 - **Assisted pull-up machine:** enter the help it gives you. The number goes down as you get stronger, and your pull-up goal uses it to say how close you are.
 - **Your gear:** set the heaviest dumbbell and kettlebell for each equipment profile; progression then adds reps instead of weight you don't have. In the library, star favourites and mark exercises you never want to use.
-- **Progress:** your most improved lifts, any that have stalled, a consistency calendar, and bodyweight exercises tracked by reps. Export sets, cardio and check-ins as CSV for a spreadsheet.
+- **Progress:** one graph of how much stronger you are overall, then every exercise with your best set, how far you've come and whether it has stalled. Tap one for its chart, records, next weight and goal. Export sets, cardio and check-ins as CSV for a spreadsheet.
 - **Your own exercises:** Settings > Exercises > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.
 - **Text size:** follows the size set in iPhone Settings.
 
