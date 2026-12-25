@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Offline-first gym PWA for iPhone. Read `BRIEF.md` (what) and `PLAN.md` (how) before changing behaviour.
+Offline-first gym PWA for iPhone. Read `BRIEF.md` (purpose, principles and what's out of scope) before changing behaviour. This file is how it's built. `archive/` is history: never build from it.
 
 ## Hard constraints (never break)
 - **No build step, no dependencies.** Plain HTML, CSS, ES modules. `package.json` exists only to name scripts; never add `dependencies`.
@@ -81,13 +81,21 @@ Every place that asks one of these uses the same function. Don't work one out ag
 - Sound: iPhones only switch it on as a finger lifts, and off again when the app is left, so `unlockAudio()` runs on every tap in a workout. Never go back to once, or to `pointerdown`.
 - Plan setup and editing is `js/views/setup.js`. No gym jargon in names or labels (no "Upper A", "Push", "Pull").
 - One streak and no other game (`streak.js`), derived from history, never stored. Weekly goals are dated so changing one never rewrites past weeks. `state.game` holds those goals; the name is from when there was more.
-- Removed on purpose, don't bring back unasked: XP, badges, the weight-loss phase, year and month reviews, several people, metrics beyond weight and waist (`BRIEF.md` 7f); weekdays, start times, moving and skipping days, catching up and the calendar export (7k). Old values stay in the data and the CSV exports, so never strip them.
+- Removed on purpose, don't bring back unasked: XP, badges, the weight-loss phase, year and month reviews, several people, metrics beyond weight and waist, weekdays, start times, moving and skipping days, catching up and the calendar export (`BRIEF.md` 5, with what was turned down). Old values stay in the data and the CSV exports, so never strip them.
 - Suggestions are always dismissible, never forced.
 - In-progress workouts commit with `{ flush: true }`, which also journals them synchronously to localStorage, so nothing is lost if iOS kills the app.
 - A finished workout stays in that journal until the database confirms it (`commit(fn, { flush: true, finished: id })`). If the database fails, `db.js` saves to localStorage and reads it back first next time. If saved data can't be opened, `store.init()` throws `DataUnavailable` and the app says so: never start fresh over it. Upgrades keep the old document as `before:<userId>`. Covered by `tests/store.test.js`.
 - Each document is `state:<userId>` and `meta` says which is current (`js/db.js`). One person per device now, but keep the format. `store.replace()` keeps the current id.
 - Session time estimates include `CHANGEOVER_SEC` per exercise; sessions are capped by `maxExercises()` and never keep one-set exercises.
 - `js/sample.js` builds deterministic demo data (Settings > Load sample data); keep it valid (`tests/schema.test.js`).
+
+## iPhone limits
+- The installed app has its own storage, which iOS clears if the app is deleted. Backups are the only protection.
+- Nothing runs while the phone is locked, so timers work from timestamps and say "Rest over" on return. There's no beep then, or in silent mode.
+- No vibration. Keeping the screen on needs iOS 18.4 once installed: check for it and fail quietly.
+- Save files through the share sheet (`js/share.js`): downloads are unreliable in an installed app.
+- Number fields need text of at least 16px, or the page zooms, and must accept a comma as well as a point.
+- The home screen icon is `apple-touch-icon`, not the manifest's.
 
 ## Service worker
 - When you add, remove or change any shell file, **bump `VERSION` in `sw.js`** and keep the `SHELL` list in sync. `tests/sw.test.js` fails if the list and disk differ.
@@ -101,4 +109,6 @@ Every place that asks one of these uses the same function. Don't work one out ag
 - Icons: `node tools/make-icons.mjs` (only when the artwork changes).
 
 ## Workflow
+- When what the app does changes, edit the line in `BRIEF.md` that describes it, and `README.md` if using it changes, in the same commit. Never add revision sections. Rules and numbers go here or in the code, not in the brief.
+- Something new on Home replaces something, or doesn't go in.
 - Keep the app runnable after every commit. Run the tests before committing.

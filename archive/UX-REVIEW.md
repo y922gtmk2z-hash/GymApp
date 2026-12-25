@@ -1,3 +1,5 @@
+> **Archived, for history only. Don't build from this.** This is an early review of the screens, most of which have changed since.
+
 # UX review
 
 The core journey works and is unchanged: **Home > Start workout > tap Done once per set > rest > Finish > reward**. The problem was hierarchy. Every screen gave everything the same weight, so the next action had to be hunted for.

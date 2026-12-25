@@ -1,3 +1,5 @@
+> **Archived, for history only. Don't build from this.** This is the original implementation plan. How the app is built now is in [`../CLAUDE.md`](../CLAUDE.md).
+
 # Gym PWA: Implementation Plan
 
 Companion to the project brief (`BRIEF.md`). It turns the brief into a file layout, module contracts, exact rules for the parts the brief leaves open, and a task list per phase. Each phase ends with a commit and leaves the app runnable.
