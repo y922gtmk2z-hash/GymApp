@@ -211,7 +211,10 @@ describe('deload', () => {
   });
   test('stalls on 3+ lifts trigger', () => {
     const bad = (id, d) => W(d, id, [[50, 3], [50, 3]]);
-    const w = ['bench_bb', 'row_bb', 'squat_bb'].flatMap((id) => [bad(id, '2026-11-10'), bad(id, '2026-11-14')]);
+    const ids = ['bench_bb', 'row_bb', 'squat_bb'];
+    assert.equal(E.deloadSuggestion(ids.flatMap((id) => [bad(id, '2026-11-10'), bad(id, '2026-11-14')]), '2026-11-16'), null, 'two bad days in the first weeks say nothing');
+    // Six weeks at the same weight, with a week off in the middle.
+    const w = ids.flatMap((id) => ['2026-10-05', '2026-10-08', '2026-10-12', '2026-10-15', '2026-10-26', '2026-10-30', '2026-11-06', '2026-11-14'].map((d) => bad(id, d)));
     const s = E.deloadSuggestion(w, '2026-11-16');
     assert.equal(s.reason, 'stalls');
     assert.equal(s.exIds.length, 3);

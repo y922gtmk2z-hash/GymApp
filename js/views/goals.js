@@ -33,7 +33,7 @@ export function readyText(st, r) {
   const u = st.settings.units;
   if (r.why === 'strength' && isAssisted(r.lift)) return `With the machine's help you're lifting about as much as you weigh, ${near(r.need, u)}.`;
   if (r.why === 'strength') return `Your ${exName(st, r.lift).toLowerCase()} points to about ${near(r.have, u)}, and a first one can come from about ${near(r.need, u)} at your weight.`;
-  if (r.why === 'gain') return `Lifts for the same muscles are up about ${Math.round(r.gain.pct)}% since you started.`;
+  if (r.why === 'gain') return 'Lifts for the same muscles have moved up since you started.';
   return 'You\'ve been building up to it for a while, so it\'s worth a go.';
 }
 /** Whole numbers: these are estimates. */

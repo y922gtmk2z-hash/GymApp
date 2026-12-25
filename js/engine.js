@@ -1,4 +1,5 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
+import { stalledLifts } from './trends.js';
 import { MUSCLES, findExercise, inSeconds, isTimed } from './data.js';
 import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
 import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
@@ -507,18 +508,6 @@ const KEPT_TEXT = {
 };
 export const reasonText = (sug) => (sug.kept && KEPT_TEXT[sug.reason]) || (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
-/** Exercises stalled with their latest session within the last 14 days. */
-export function stalledExercises(workouts, today) {
-  const ids = new Set();
-  for (const w of workouts) for (const e of w.exercises || []) ids.add(e.exId);
-  const out = [];
-  for (const id of ids) {
-    const h = exerciseHistory(id, workouts, { before: today });
-    if (h.length && daysBetween(h[0].date, today) <= 14 && isStalled(h, h[0].repMin ?? 0)) out.push(id);
-  }
-  return out;
-}
-
 /** Consecutive calendar weeks with >=1 workout, ending this week or last, after the last deload. */
 export function trainingWeekStreak(workouts, today, lastDeloadWeek = null) {
   const weeks = new Set(workouts.filter((w) => w.endedAt || w.durationSec).map((w) => weekOf(w.date)));
@@ -529,14 +518,14 @@ export function trainingWeekStreak(workouts, today, lastDeloadWeek = null) {
   return n;
 }
 
-/** Deload suggestion or null. */
+/** Deload suggestion or null. Stuck means what it does everywhere else (stalledLifts()): weeks without a gain, not two bad days. */
 export function deloadSuggestion(workouts, today, lastDeloadWeek = null) {
   const thisWeek = weekOf(today);
   if (!workouts.some((w) => w.date > addDays(today, -7) && w.date <= today)) return null; // a week off was the rest
   if (lastDeloadWeek && daysBetween(lastDeloadWeek, thisWeek) <= 7) return null;
   const streak = trainingWeekStreak(workouts, today, lastDeloadWeek);
   if (streak >= 6) return { reason: 'weeks', weeks: streak };
-  const stalled = stalledExercises(workouts, today);
-  if (stalled.length >= 3) return { reason: 'stalls', exIds: stalled };
+  const stalled = stalledLifts(workouts, today, Infinity);
+  if (stalled.length >= 3) return { reason: 'stalls', exIds: stalled.map((t) => t.exId) };
   return null;
 }

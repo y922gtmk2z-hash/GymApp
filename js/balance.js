@@ -569,6 +569,25 @@ export function topUp(args) {
   return { routine, days: changes(st.routine.sessions, sessions), before: plannedSets(st.routine, args), after: plannedSets(routine, args), short, left: under(routine) };
 }
 
+/**
+ * A plan that's just been made, as good as it gets in the time that was chosen: muscles spaced out, nothing the tweak card would want changed,
+ * and every muscle as close to its target as it can be. Plan says what's still short, and what that would take.
+ */
+export function madeWell(routine, args) {
+  let now = { ...routine, cards: spaced(routine, args) };
+  const at = () => ({ ...args, st: { ...args.st, routine: now, dismissed: {} }, longer: 0 });
+  // Filling a gap can open up a better fix, and the other way round.
+  for (let n = 0; n < 4; n++) {
+    const fixed = planCheck(at());
+    if (fixed) now = fixed.routine;
+    const full = topUp(at());
+    const more = !!full?.days.some((d) => d.lines.length);
+    if (more) now = full.routine;
+    if (!more || !planCheck(at())) break;
+  }
+  return { ...now, sessions: now.sessions.map((d) => ({ ...d, tuned: false })) };
+}
+
 /** What changes in each workout. An exercise that changes workouts is said where it leaves, and where it goes. */
 function changes(old, next) {
   const has = (d, id) => d.exercises.find((e) => e.exId === id);

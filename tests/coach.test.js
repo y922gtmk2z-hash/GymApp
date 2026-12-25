@@ -112,3 +112,16 @@ test('never during a workout, a lighter week or time away', () => {
   assert.equal(habits({ ...s, away: [{ from: wk, to: addDays(wk, 6) }] }), null);
   assert.equal(habits({ ...s, plans: { ...s.plans, [wk]: { ...s.plans[wk], deload: true } } }), null);
 });
+
+test('a no is to that kind of question', () => {
+  const kinds = (key) => [{ key, title: 't', evidence: 'e', options: [{ label: 'l', aim: 3 }] }];
+  const s = tidy();
+  const ask = (key) => C.suggest(args(s), [() => kinds(key)[0]])?.key || null;
+  assert.equal(ask('swap:bench_bb'), 'swap:bench_bb');
+  s.coach = C.answered({ log: [] }, 'swap:row_bb', 'no', addDays(today, -20));
+  assert.deepEqual([ask('swap:bench_bb'), ask('gap:calves')], [null, 'gap:calves']);
+  s.coach = C.answered({ log: [] }, 'swap:row_bb', 'yes', addDays(today, -20));
+  assert.deepEqual([ask('swap:bench_bb'), ask('swap:row_bb')], ['swap:bench_bb', null]);
+  s.coach = C.answered({ log: [] }, 'swap:row_bb', 'no', addDays(today, -60));
+  assert.equal(ask('swap:bench_bb'), 'swap:bench_bb');
+});

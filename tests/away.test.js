@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as Aw from '../js/away.js';
 import * as E from '../js/engine.js';
 import { streakState, weekLeft } from '../js/streak.js';
-import { backupState } from '../js/stats.js';
+import { askBackup, backupState } from '../js/stats.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults, validate } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
@@ -46,7 +46,6 @@ test('builds back in bigger steps, never past the old weight', () => {
 test('fewer reps after a cut in rest is not a stall at first', () => {
   const ws = [lift('2026-01-01', 100, [6, 6, 6], 'bench_bb', 90), lift('2026-01-04', 100, [6, 5, 4], 'bench_bb', 30), lift('2026-01-07', 100, [6, 5, 4], 'bench_bb', 30)];
   assert.equal(next(ws, '2026-01-10').reason, 'short_rest');
-  assert.deepEqual(E.stalledExercises(ws, '2026-01-10'), []);
   ws.push(lift('2026-01-10', 100, [6, 5, 4], 'bench_bb', 30), lift('2026-01-13', 100, [6, 5, 4], 'bench_bb', 30), lift('2026-01-16', 100, [6, 5, 4], 'bench_bb', 30));
   assert.equal(next(ws, '2026-01-19').reason, 'stall');
 });
@@ -107,7 +106,11 @@ test('backup reminder goes by workouts at risk', () => {
   assert.equal(backupState({ workouts: at(3) }, null, today).due, true);
   assert.deepEqual(backupState({ workouts: at(7), lastExportAt: 1000 }, '2026-03-01', today), { workouts: 7, days: 10, due: false });
   assert.equal(backupState({ workouts: at(8), lastExportAt: 1000 }, '2026-03-01', today).due, true);
-  assert.equal(backupState({ workouts: at(1), lastExportAt: 9000 }, '2026-02-01', today).due, true);
+  assert.equal(backupState({ workouts: at(1), lastExportAt: 1000 }, '2026-02-01', today).due, true);
+  assert.equal(backupState({ workouts: at(1), lastExportAt: 9000 }, '2026-02-01', today).due, false, 'nothing new to lose');
+  const ask = (asked, later = null) => askBackup({ due: true }, { asked, later }, today);
+  assert.deepEqual([ask(null), ask(today), ask(today, today), ask(addDays(today, -3)), ask(addDays(today, -7))], [true, true, false, false, true], 'one day a week at most');
+  assert.equal(askBackup({ due: false }, {}, today), false);
 });
 
 test('bad time away in a backup is refused', () => {

@@ -6,7 +6,7 @@ import * as R from '../routine.js';
 import { estimateSessionSec } from '../engine.js';
 import * as I from '../ideas.js';
 import { arrange, cardsNow, newPlan, upNext } from '../rotation.js';
-import { spaced } from '../balance.js';
+import { madeWell } from '../balance.js';
 import { cardsOf, mostDays, newCard } from '../schedule.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone } from '../util.js';
@@ -91,7 +91,7 @@ export function setupWizard({ first = false, from = null } = {}) {
       s.routine = newPlan(s, sessions, { date: todayFn(), at: Date.now() });
       s.builder.goal = d.goal;
       s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count(), count() > 1 ? 1 : 0)));
-      s.routine.cards = spaced(s.routine, { ...planCtx(s, d.goal), st: s, today: todayFn() });
+      s.routine = clone(madeWell(s.routine, { ...planCtx(s, d.goal), st: s, today: todayFn() }));
       if (d.name.trim()) s.user.name = d.name.trim();
       s.onboarded = true;
     });

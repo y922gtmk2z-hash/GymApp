@@ -5,7 +5,7 @@ import * as E from '../engine.js';
 import { addDays, clone, daysBetween, isoDate } from '../util.js';
 import { insights } from './insight.js';
 import { doExport } from './settings.js';
-import { backupState } from '../stats.js';
+import { askBackup, backupState } from '../stats.js';
 import * as C from '../coach.js';
 import { coachInsight, trialInsight } from './coach.js';
 import { goalInsight, headingInsight, firstGoalInsight } from './goals.js';
@@ -24,7 +24,7 @@ function lighterInsight(ctx, { today, wk }) {
   const s = E.deloadSuggestion(st.workouts, today, lastLighterWeek(st, wk));
   if (!s) return null;
   return { key: 'lighter', tone: 'warn', about: 'Recovery', title: 'Time for a lighter week?',
-    text: `${s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts have stalled recently.`} Fewer sets and 10% less weight helps you recover.`,
+    text: `${s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts haven't gone up in 3 weeks or more.`} Fewer sets and a bit less weight helps you recover.`,
     acts: [{ label: 'Make next week lighter', run: () => {
       const was = clone({ lastDeloadWeek: st.lastDeloadWeek, dismissed: st.dismissed });
       store.commit((x) => { x.lastDeloadWeek = next; });
@@ -33,14 +33,16 @@ function lighterInsight(ctx, { today, wk }) {
     no: { run: () => store.commit((x) => { x.dismissed.deload = wk; }), say: 'Hidden until next week' } };
 }
 
-/** Not about training, so it stays a small line of its own. */
+/** Not about training, so it stays a small line of its own, once a week at most, and nothing else asks. */
 export function backupLine(ctx, today) {
   const st = ctx.state;
   const b = backupState(st, st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null, today);
-  if (!b.due || (st.dismissed?.backupReminder && daysBetween(st.dismissed.backupReminder, today) < 7)) return null;
+  const { backupReminder: asked, backupLater: later } = st.dismissed || {};
+  if (!askBackup(b, { asked, later }, today)) return null;
+  if (asked !== today) store.commit((x) => { x.dismissed.backupReminder = today; }, { silent: true });
   return { title: b.workouts > 1 ? `${b.workouts} workouts aren't backed up` : 'Back up your data',
     text: `${b.days === null ? 'You haven\'t backed up yet.' : `Your last backup was ${b.days} days ago.`} They're only on this phone, and iOS can delete them if Safari data is cleared.`,
-    save: () => doExport(ctx), later: () => store.commit((x) => { x.dismissed.backupReminder = today; }) };
+    save: () => doExport(ctx), later: () => store.commit((x) => { x.dismissed.backupLater = today; }) };
 }
 
 const coach = (rules) => (ctx, at) => coachInsight(ctx, at, rules);

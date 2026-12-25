@@ -1,10 +1,10 @@
 // What someone can't do yet, and what goals change in the plan: on every setup, not one exercise at a time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planCheck, problems, spaced, topUp } from '../js/balance.js';
+import { madeWell, planCheck, problems, spaced, topUp } from '../js/balance.js';
 import { applyEdits } from '../js/coach.js';
 import { LIBRARY } from '../js/data.js';
-import { GOALS, painAlternatives, repRest, suggestAlternatives } from '../js/engine.js';
+import { GOALS, estimateSessionSec, painAlternatives, repRest, suggestAlternatives } from '../js/engine.js';
 import { endEdits, goalEdits, notYet } from '../js/goals.js';
 import { exerciseIdeas, quietIds, shuffleDay } from '../js/ideas.js';
 import { readyMade } from '../js/quick.js';
@@ -134,4 +134,18 @@ test('a goal that\'s over leaves its lift in the plan, in sets that suit the pla
   assert.deepEqual(endEdits({ ...small, active: true }, g, got), [], 'and stays in small sets while there are few');
   const many = { ...got, workouts: [done('pullup', 0, 1, '2027-02-01'), done('pullup', 0, 9, '2027-03-01')] };
   assert.ok(endEdits({ ...small, active: true }, g, many).every((e) => e.type === 'reps' && e.repMin === 6));
+});
+
+test('setup makes a plan that never needs fixing, as full as its time allows', () => {
+  let was = 0, now = 0;
+  for (const { st, ctx, name } of plans({ ns: [2, 3, 5], minutes: [30, 60] })) {
+    const r = madeWell(st.routine, ctx);
+    const after = { ...ctx, st: { ...st, routine: r } };
+    was += topUp(ctx)?.short.length || 0; now += topUp(after)?.short.length || 0;
+    assert.equal(planCheck(after), null, name);
+    assert.deepEqual(r.sessions.map((d) => [d.minutes, d.tuned]), st.routine.sessions.map((d) => [d.minutes, false]), `${name}: as many workouts as were asked for, and no longer`);
+    for (const d of r.sessions) assert.ok(estimateSessionSec(d) <= d.minutes * 66 && d.exercises.length, name);
+    assert.ok(!idsIn(r).some((id) => HARD.includes(id)), name);
+  }
+  assert.ok(now < was * 0.75, `${was} muscles short before, ${now} after`);
 });

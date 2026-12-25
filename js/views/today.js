@@ -12,6 +12,7 @@ import { awayCard, takeRest, trainAfterAll, weekNote } from './away.js';
 import { isAway } from '../away.js';
 import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
+import { doImport } from './settings.js';
 import { workoutFacts, workoutSheet } from './history.js';
 import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, restDays, restOn, whereIn } from '../rotation.js';
 import { runOf } from '../schedule.js';
@@ -86,8 +87,8 @@ export function render(root, ctx) {
   const lines = [
     ahead,
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    // An insight takes this line's room when there's a backup to do as well. The order is in Plan.
-    names.length && !done && !(insight && backup) ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
+    // A backup to do takes this line's room, so Home stays one screen. The order is in Plan.
+    names.length && !done && !backup ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !rest && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
     insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three), goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
@@ -354,5 +355,6 @@ function welcomeCard(ctx) {
         demo.settings.theme = settings.theme;
         store.replace(demo);
         toast('Showing example data. Erase it in Settings.', { ms: 6000 });
-      } }, 'See an example')));
+      } }, 'See an example')),
+    h('button.link-btn', { type: 'button', onclick: () => doImport() }, 'Restore a backup'));
 }

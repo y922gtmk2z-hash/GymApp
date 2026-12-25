@@ -23,7 +23,6 @@ import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, loadText, 
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library, goalLine } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
-import { doExport } from './settings.js';
 import { recordsCard } from './history.js';
 
 const root = () => document.getElementById('overlay');
@@ -131,7 +130,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
       if (!ex) continue;
       const warm = st.settings.autoWarmups && !warmed && !(quick && quick.minutes <= 20 && !quick.warm) && ex.type === 'compound' && ['barbell', 'dumbbell', 'machine'].includes(loadKind(ex));
       const entry = makeEntry(st, ex, { ...pe, goal: w.goal }, { deload, profile, warmups: warm });
-      if (warm && entry.sets.some((s) => s.warmup)) warmed = true;
+      if (warm) warmed = true; // the first big lift, or none: never a later one because this one is new
       w.exercises.push(entry);
     }
   }
@@ -487,7 +486,8 @@ function dockBody(st, w, next) {
       : h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), doneText));
 }
 
-const targetReps = (e, j) => e.suggestion?.reps?.[j - e.sets.findIndex((s) => !s.warmup)] ?? e.repMin;
+/** With nothing to go on yet, it's what was just done: the first set says more than the plan does. */
+const targetReps = (e, j) => e.suggestion?.reps?.[j - e.sets.findIndex((s) => !s.warmup)] ?? e.sets.slice(0, j).findLast((s) => s.done && !s.warmup && s.reps > 0)?.reps ?? e.repMin;
 /** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. A hold is started, and logs itself. */
 const doneLabel = (e, j, reps) => e.timed ? `Start · ${countText(reps ?? '–', true)}${sideOf({ id: e.exId }) ? ' per side' : ''}` : `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
 
@@ -958,7 +958,7 @@ function moreCard(st, w, e, i, ex) {
   const m = moreReps(ex, { ...st, library: library(st), today: todayFn() });
   if (!m || m.target <= (e.sets[0].reps ?? targetReps(e, 0))) return null;
   const kg = m.lighter >= 1 ? `, and you're ${fmtWeight(m.lighter, units())} lighter` : '';
-  return h('div.banner.good', h('span.small', h('b', `Try for ${m.target} in your first set. `), `Your best is ${m.now}, but lifts for the same muscles are up about ${Math.max(1, Math.round(m.gain.pct))}% since then${kg}.`),
+  return h('div.banner.good', h('span.small', h('b', `Try for ${m.target} in your first set. `), `Your best is ${m.now}, but lifts for the same muscles have moved up since then${kg}.`),
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].sets[0].reps = m.target; }, { rerender: true }) }, icon('target'), `Try for ${m.target}`)));
 }
 
@@ -1311,7 +1311,6 @@ function summary(id, less, redraw, close) {
   const { volume, sets } = workoutVolume(w);
   const mins = w.cardio.reduce((a, c) => a + c.minutes, 0);
   const u = units();
-  const since = st.lastExportAt ? st.workouts.filter((x) => (x.endedAt || 0) > new Date(st.lastExportAt).getTime()).length : st.workouts.length;
   const verdict = goalVerdict(st, w, todayFn());
   return h('div.stack',
     verdict ? h('div.row.nowrap.verdict', icon('target'), h('b.grow', verdict)) : null,
@@ -1324,8 +1323,6 @@ function summary(id, less, redraw, close) {
       volume ? h('div.tile', h('div.v', fmtVolume(volume, u)), h('div.l', 'Lifted')) : null,
       mins ? h('div.tile', h('div.v', `${mins} min`), h('div.l', 'Cardio')) : null),
     recordsCard(st, w),
-    since >= 3 ? h('div.row.between.nowrap', h('span.small.muted', `${since} workouts not backed up. They only live on this phone.`),
-      h('button.btn.small', { type: 'button', onclick: () => doExport({ state: store.get(), commit: store.commit, rerender: () => {} }) }, 'Back up')) : null,
     h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done')));
 }
 

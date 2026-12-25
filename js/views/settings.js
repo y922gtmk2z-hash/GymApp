@@ -184,7 +184,7 @@ function renderBackup(root, ctx) {
     h('div.card',
       h('h2', 'Import'),
       h('p.muted.small', 'Replaces all data on this device with the backup. The file is checked first.'),
-      h('button.btn.block', { type: 'button', onclick: () => doImport(ctx) }, 'Import backup…')),
+      h('button.btn.block', { type: 'button', onclick: () => doImport() }, 'Import backup…')),
     h('div.card.flat',
       h('div.small', `${sum.workouts} workouts · ${sum.metrics} check-ins · ${sum.plans} weekly plans`),
       h('div.small', 'Storage: ', backend(), ' · ', persisted)),
@@ -202,7 +202,8 @@ export async function doExport(ctx) {
   ctx.rerender();
 }
 
-async function doImport(ctx) {
+/** Also on the first screen: a new phone starts with the old one's data. */
+export async function doImport() {
   const text = await pickFile();
   if (!text) return;
   const r = parseBackup(text);

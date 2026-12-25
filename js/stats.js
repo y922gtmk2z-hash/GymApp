@@ -214,13 +214,14 @@ export function workoutVolume(w) {
   return { volume: v, sets };
 }
 
-/** What a lost phone would cost: {workouts, days, due}. last: date of the last backup, or null. */
-export function backupState({ workouts = [], metrics = [], lastExportAt = null }, last, today) {
+/** What a lost phone would cost: {workouts, days, due}. last: date of the last backup, or null. Due after the first few workouts, then every 8, or once a month. */
+export function backupState({ workouts = [], lastExportAt = null }, last, today) {
   const n = workouts.filter((w) => !lastExportAt || (w.endedAt || 0) > lastExportAt || (!w.endedAt && w.date > last)).length;
   const days = last ? daysBetween(last, today) : null;
-  const any = workouts.length > 0 || metrics.length > 0;
-  return { workouts: n, days, due: any && (days === null ? n >= 3 || metrics.length > 0 && !workouts.length : n >= 8 || days >= 30) };
+  return { workouts: n, days, due: days === null ? n >= 3 : n >= 8 || (n > 0 && days >= 30) };
 }
+/** Should it be asked about today? Once a week at most: `asked` is the day it last was, and it stays up that day unless it was put off (`later`). */
+export const askBackup = (b, { asked = null, later = null }, today) => b.due && later !== today && (!asked || asked === today || daysBetween(asked, today) >= 7);
 
 // ---------- Weekly aggregates ----------
 

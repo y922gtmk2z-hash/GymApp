@@ -291,7 +291,7 @@ function oneStuck(a) {
     const to = suggestAlternatives(x.exId, profiles.find((p) => p.id === days[0].profileId) || profiles[0], library, prefs).find((e) => !inPlan.has(e.id) && fits(e, days, profiles));
     if (!to) continue;
     return { key: `change:${x.exId}`, kind: 'swap', trial: 6, watch: [to.id], title: `Try something instead of ${lower(name(x.exId))}?`,
-      evidence: `It hasn't moved in ${x.weeks} weeks, while ${lower(name(up.exId))} is up ${Math.round(up.pct)}%. A similar exercise can get things going again.`,
+      evidence: `It hasn't moved in ${x.weeks} weeks, while ${lower(name(up.exId))} keeps going up. A similar exercise can get things going again.`,
       options: [{ label: 'Change my plan', edits: days.map((d) => ({ type: 'swap', dayId: d.id, exId: x.exId, to: to.id })) }] };
   }
   return null;
@@ -491,13 +491,16 @@ export function suggest(args, rules = RULES) {
   const weeks = normalWeeks(st, today);
   if (weeks.filter((w) => w.workouts.length).length < MIN_WEEKS - 1) return null;
   const quiet = new Set(log.filter((x) => daysBetween(x.date, today) < QUIET_DAYS).map((x) => x.key));
+  // A no is to that kind of question, not just to this exercise.
+  const kind = (key) => key.split(':')[0];
+  const no = new Set(log.filter((x) => x.answer === 'no' && daysBetween(x.date, today) < QUIET_DAYS).map((x) => kind(x.key)));
   // One experiment at a time, or there's no telling what worked.
   const trying = activeTrial(st.coach);
   const easy = takingItEasy(st, today);
   for (const rule of rules) {
     if ((trying && !HABITS.includes(rule)) || (easy && PROGRESS.includes(rule))) continue;
     const s = rule({ ...args, weeks, quiet });
-    if (!s || quiet.has(s.key)) continue;
+    if (!s || quiet.has(s.key) || no.has(kind(s.key))) continue;
     const options = s.options.map((o) => {
       if (!o.edits) return o;
       const after = applyEdits(st.routine, o.edits, args);
