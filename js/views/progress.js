@@ -14,7 +14,7 @@ import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepLine } from './steps.js';
 import { overall, stalledLifts, START } from '../trends.js';
-import { levelRow } from './strength.js';
+import { levelsFor } from './strength.js';
 
 export const METRICS = [
   { key: 'weightKg', label: 'Weight', unit: 'kg', weight: true, dp: 1 },
@@ -242,25 +242,24 @@ function renderStrength(stack, ctx) {
 function overallCard(ctx, all, today) {
   const st = ctx.state;
   const title = `${ui.area ? oneOf(ui.area) : 'Overall'} strength`;
-  // The level is for the whole body, so it only goes with everything.
-  const level = ui.area ? null : levelRow(st, today);
+  const level = levelsFor(st, today, ui.area, all.pct);
   if (all.need) {
     const why = all.need < START ? `Your graph starts once you've done the same exercise ${START} times: ${all.need} more to go.`
       : ui.area ? 'The graph is for exercises with a weight. How far you\'ve come on the others is below.' : 'Your graph starts once you\'ve lifted weights a few times.';
-    return h('section.card', { 'aria-label': title }, h('div', h('h2', title), h('p.small.muted.sub', why)), level);
+    return h('section.card', { 'aria-label': title }, h('div', h('h2', title), h('p.small.muted.sub', why)), level.row);
   }
   const pct = Math.round(all.pct);
   const lately = all.lately === null ? null : Math.round(all.lately);
   // Before the first point there's only empty space.
   const start = C.rangeStart(ui.range, today, all.points[0].x);
   const from = start < all.points[0].x ? all.points[0].x : start;
-  const chart = C.lineChart({ series: [{ points: C.filterRange(all.points, from, today), cls: 's0', area: true }], from, to: today, fmt: (v) => signed(round(v, 1)), title: `${title} chart` });
+  const chart = C.lineChart({ series: [{ points: C.filterRange(all.points, from, today), cls: 's0', area: true }], marks: level.marks, from, to: today, fmt: (v) => signed(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
     h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started')),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
     chartBox(chart),
     rangePicker(ctx),
-    level);
+    level.row);
 }
 
 const AREAS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Arms', ['biceps', 'triceps']], ['Legs', LEGS], ['Core', ['core']]];

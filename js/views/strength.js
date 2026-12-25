@@ -1,7 +1,7 @@
 // How strong you are: one line on Home and in Progress, and what's behind it. The rules are in ../level.js, and how much stronger is in ../trends.js.
 import { h, sheet, segmented, field, numInput, toast, icon } from '../ui.js';
 import * as store from '../store.js';
-import { LEVELS, LEAST, MOVEMENTS, strength } from '../level.js';
+import { AREA_MOVES, LEVELS, LEAST, MOVEMENTS, levelOf, strength } from '../level.js';
 import { BASELINE } from '../steps.js';
 import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
@@ -39,13 +39,35 @@ export function strengthLine(st, today, { small = false } = {}) {
     h('span.grow', h('span.level-top', h('span', h('span.muted', 'Strength: '), h('b', name)), h('span.small.muted.num', `Level ${s.level}`, gain ? h('span.gain-short', ` · up ${Math.round(pct)}%`) : null)), levelBar(s.score), gain ? h('span.small.muted.gain', gain) : null), icon('chev_r', '.go'));
 }
 
-/** Under the graph in Progress: the level, or what it takes to have one. */
-export function levelRow(st, today) {
+/**
+ * For the graph in Progress, all of it or one area of the body. row: the level, or what it takes to have one.
+ * marks: where each level starts on a graph that's `pct` up now. Shoulders, arms and core have no level, so nothing.
+ */
+export function levelsFor(st, today, area, pct) {
+  const ids = area ? AREA_MOVES[area] : undefined;
+  if (area && !ids) return { row: null, marks: [] };
   const s = strengthNow(st, today);
-  const name = s.need ? null : LEVELS[s.level - 1];
-  return h('button.goal-open.level-open', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': name ? `Level ${s.level} of ${LEVELS.length}, ${name}. What's behind it` : undefined },
-    name ? h('span.grow', h('span.level-top', h('b', name), h('span.small.num', `Level ${s.level}`)), levelBar(s.score))
-      : h('span.grow.small', s.need === 'setup' ? 'See how strong you are for your weight' : `Finding your level: ${leftText(s)}`), icon('chev_r', '.go'));
+  const l = s.need === 'setup' || (!area && s.need) ? null : levelOf(s.moves, ids);
+  const row = (label, ...body) => h('button.goal-open.level-open', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': label }, ...body, icon('chev_r', '.go'));
+  if (!l) return { marks: [], row: row(undefined, h('span.grow.small', s.need === 'setup' ? 'See how strong you are for your weight' : area ? areaLeft(st, s, ids) : `Finding your level: ${leftText(s)}`)) };
+  const name = LEVELS[l.level - 1];
+  const marks = l.times.map((x, i) => {
+    const y = ((1 + pct / 100) * x - 1) * 100;
+    const at = `${LEVELS[i + 1]} starts at ${y < 0 ? '−' : '+'}${Math.abs(Math.round(y))}%`;
+    return { y, label: i + 1 < l.level ? LEVELS[i + 1] : at, far: at };
+  });
+  return {
+    marks,
+    row: row(`${area ? `${area}: ` : ''}${name}, level ${l.level} of ${LEVELS.length}.${marks[l.level - 1] ? ` ${marks[l.level - 1].far}.` : ''} What's behind it`,
+      h('span.grow', h('span.level-top', h('b', name), h('span.small.num', `Level ${l.level}`)), levelBar(l.score))),
+  };
+}
+
+/** The same for one area: the lift nearest to having enough sessions. */
+function areaLeft(st, s, ids) {
+  const m = s.moves.filter((x) => ids.includes(x.id)).sort((a, b) => b.sessions - a.sessions)[0];
+  const left = BASELINE - m.sessions;
+  return m.exId ? `Finding your level: ${left} more session${left > 1 ? 's' : ''} of ${exName(st, m.exId).toLowerCase()}` : `Your level needs ${BASELINE} sessions of ${labelOf(m).name}`;
 }
 
 /** What's left before there's a level: '2 more sessions each of push and pull', '1 more push and 2 more pull sessions to go'. The nearest movements only. */
@@ -122,5 +144,6 @@ export function strengthSheet() {
     h('div', s.moves.map((m) => moveRow(st, m))),
     h('div.stack.tight', h('h3', 'How it works'),
       h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks. You never need to test it. Your level is the average, set for ${men ? 'men' : 'women'} at ${near(st, s.weightKg)}.`),
+      h('p.small.muted', 'The levels on your graphs in Progress are where they start at your weight now. Chest, back and legs have their own. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
       h('p.small.muted', `It's a guide: published standards differ.${known.some((m) => m.rough) ? ' Some of your lifts are converted from a similar exercise, so they\'re rougher.' : ''}`))));
 }

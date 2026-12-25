@@ -364,6 +364,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .chart .pt { fill: var(--accent); opacity: .42; }
 .chart .pt.solid { opacity: 1; }
 .chart .end { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.chart .mark { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.chart .mark-label { font-weight: 650; paint-order: stroke; stroke: var(--card); stroke-width: 4; stroke-linejoin: round; }
 .chart .target { stroke: var(--good); stroke-width: 1.75; stroke-dasharray: 6 4; fill: none; }
 /* Over solid bars the target needs its own contrast. */
 .chart .colbar ~ .target { stroke: var(--text); }
@@ -909,6 +911,7 @@ body.has-resume #toast { bottom: calc(var(--tabbar-h) + var(--sab) + 84px); }
 .big-text .act { font-size: .76rem; }
 .big-text .body-fig.hero-fig { width: 84px; }
 .big-text .segmented button { font-size: .9rem; }
+@media (max-width: 360px) { .big-text .segmented:not(.small) { flex-wrap: wrap; } .big-text .segmented:not(.small) button { flex: 1 0 auto; padding: 0 8px; } }
 .big-text .segmented.small button { font-size: .76rem; }
 .big-text .tiles.three .tile { padding: 10px 8px; }
 .big-text .tiles.three .tile .v { font-size: .95rem; }

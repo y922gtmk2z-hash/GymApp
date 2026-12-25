@@ -42,7 +42,7 @@ More things you can do:
 - **No equipment at home?** Home starts that way, and every muscle has something to do. If yours lists kit you don't have, turn it off in Settings > Equipment.
 - **Assisted pull-up machine:** enter the help it gives you. The number goes down as you get stronger, and your pull-up goal uses it to say how close you are.
 - **Your gear:** set the heaviest dumbbell and kettlebell for each equipment profile; progression then adds reps instead of weight you don't have. In the library, star favourites and mark exercises you never want to use.
-- **Progress:** one graph of how much stronger you are overall, then every exercise with your best set, how far you've come and whether it has stalled. Tap Chest, Back, Shoulders, Arms, Legs or Core to see just that. Tap an exercise for its chart, records, next weight and goal. Export sets, cardio and check-ins as CSV for a spreadsheet.
+- **Progress:** one graph of how much stronger you are overall, then every exercise with your best set, how far you've come and whether it has stalled. Tap Chest, Back, Shoulders, Arms, Legs or Core to see just that. The graph shows where your next strength level starts (overall, chest, back and legs). Tap an exercise for its chart, records, next weight and goal. Export sets, cardio and check-ins as CSV for a spreadsheet.
 - **Your own exercises:** Settings > Exercises > **Add own**. Give it a name, main muscle and equipment; the rest is worked out.
 - **Text size:** follows the size set in iPhone Settings.
 

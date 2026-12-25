@@ -118,3 +118,23 @@ export function strength({ workouts, metrics, library, standards, today }) {
     behind: known.filter((m) => m.level < LEVELS.length).sort((a, b) => a.score - b.score)[0] || null,
     heavier: before && before < weightKg && levelAt(at(before).score) > level ? weightKg - before : 0 };
 }
+
+/** Areas of the body with a level of their own, and the movements it's from. There are no sound standards here for shoulders, arms or core. */
+export const AREA_MOVES = { Chest: ['push'], Back: ['pull'], Legs: ['squat', 'hinge'] };
+
+/**
+ * The level for some of the movements, and how far off each one is: {score, level, times} or null when none are known.
+ * times: what every lift would have to be, against now, for Capable, Strong and Powerful to start. 1.1 is 10% more, under 1 is behind you.
+ */
+export function levelOf(moves, ids = MOVEMENTS.map((m) => m.id)) {
+  const known = moves.filter((m) => ids.includes(m.id) && !m.finding);
+  if (!known.length) return null;
+  const at = (x) => known.reduce((a, m) => a + scoreOf(m.kg * x, m.targets), 0) / known.length;
+  const times = LEVELS.slice(1).map((_, i) => {
+    let [lo, hi] = [0, 1];
+    while (at(hi) < i + 1) hi *= 2;
+    for (let n = 0; n < 40; n++) { const mid = (lo + hi) / 2; if (at(mid) < i + 1) lo = mid; else hi = mid; }
+    return hi;
+  });
+  return { score: at(1), level: levelAt(at(1)), times };
+}

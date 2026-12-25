@@ -85,6 +85,21 @@ test('pull-ups count what you weigh', () => {
   assert.equal(of(run([...done('squat_bb', [80, 80, 80]), ...done('pullup', [10, 10, 10], { reps: 5 })]), 'pull').reps, null);
 });
 
+test('how far off each level is: all lifts going up by that much gets there, and no less', () => {
+  const lifts = (x = 1) => [...done('bench_bb', [50, 50, 50].map((k) => k * x)), ...done('squat_bb', [90, 90, 90].map((k) => k * x)), ...done('lat_pulldown', [40, 40, 40].map((k) => k * x))];
+  const now = run(lifts());
+  const l = L.levelOf(now.moves);
+  assert.deepEqual([l.score, l.level], [now.score, now.level], 'the same level as everywhere else');
+  l.times.forEach((x, i) => {
+    assert.equal(run(lifts(x * 1.0001)).level, i + 2);
+    assert.equal(run(lifts(x * 0.999)).level, i + 1);
+  });
+  const chest = L.levelOf(now.moves, L.AREA_MOVES.Chest);
+  assert.ok(Math.abs(chest.times[0] - 60 / 50) < 1e-6 && Math.abs(chest.times[2] - 2) < 1e-6, 'one movement: straight from its own numbers');
+  assert.equal(L.levelOf(run(lifts().filter((w) => w.exercises[0].exId !== 'bench_bb')).moves, L.AREA_MOVES.Chest), null);
+  for (const ids of Object.values(L.AREA_MOVES)) for (const id of ids) assert.ok(L.MOVEMENTS.some((m) => m.id === id), id);
+});
+
 test('gaining weight is named when that\'s what lowered the level', () => {
   const w = [...done('bench_bb', [60, 60, 60]), ...done('squat_bb', [80, 80, 80])];
   const m = [{ date: ago(100), weightKg: 80 }, { date: ago(3), weightKg: 90 }];

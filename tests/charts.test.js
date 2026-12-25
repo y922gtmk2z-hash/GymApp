@@ -64,3 +64,12 @@ test('week over week change', () => {
   const m = [{ date: '2026-11-10', weightKg: 82 }, { date: '2026-11-11', weightKg: 82 }, { date: '2026-11-16', weightKg: 81 }, { date: '2026-11-18', weightKg: 81 }];
   assert.deepEqual(S.weekOverWeek(m, 'weightKg', '2026-11-18'), { cur: 81, prev: 82, delta: -1 });
 });
+
+test('levels on a line chart: the next one is drawn when it fits, and said when it would squash the line', () => {
+  const at = (ys, marks) => C.lineChart({ series: [{ points: ys.map((y, i) => ({ x: `2026-11-0${i + 1}`, y })) }], marks: marks.map((y) => ({ y, label: `L${y}`, far: `far ${y}` })), from: '2026-11-01', to: '2026-11-05' }).svg;
+  const has = (svg, ...xs) => xs.map((x) => svg.includes(`>${x}<`));
+  assert.deepEqual(has(at([0, 10, 20], [12, 30, 70]), 'L12', 'L30', 'L70', 'far 70'), [true, true, false, false], 'passed and next, not the one after');
+  assert.deepEqual(has(at([0, 2, 4], [54, 90]), 'L54', 'far 54', 'far 90'), [false, true, false]);
+  assert.ok(!at([50, 55, 60], [10]).includes('class="mark"'), 'out of view below');
+  assert.ok(!at([0, 1], []).includes('mark'));
+});
