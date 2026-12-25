@@ -408,6 +408,7 @@ Training days vary each week, so workouts no longer have one.
 ## 7za. [R29] Overall strength in Progress (2026-12-25)
 - Progress opens on **Strength**: one graph of how much stronger the owner is overall, in percent since they started, with the last 4 weeks beside it and their level underneath. It starts after three sessions of one exercise.
 - It covers everything with a weight, each exercise against its own start. Trying something new, dropping an exercise or using another gym's machine doesn't move it. The same number is on Home.
+- Buttons above it show one area of the body instead: the same graph for just chest, back, shoulders, arms, legs or core, with only its exercises underneath. An exercise counts for its main muscle.
 - Underneath, one list of every exercise by area of the body: best set, how far it's come, and any with no gain for 3 weeks or more. Ones not done for 6 weeks are behind a tap. Each has its own page with its chart, records, next weight and goal.
 - This took the place of three ways to the same lift: Your bests, Getting stronger and choosing from a list.
 - Goals come second. Check in is only on Weight, with the change on last week. The consistency calendar is gone, because Week by week already shows how often the owner trains.

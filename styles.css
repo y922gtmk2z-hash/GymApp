@@ -291,8 +291,11 @@ button.grow.plain { min-height: 44px; }
 .day-chips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .day-chips .chip { padding: 0; min-height: 48px; border-radius: var(--r-md); font-size: .86rem; }
 .chip-scroll, .muscle-filter { display: flex; gap: 8px; overflow-x: auto; margin: 0 -18px; padding: 2px 18px; scrollbar-width: none; }
-.card .chip-scroll, main .muscle-filter { margin: 0 -16px; padding: 2px 16px; }
+.card .chip-scroll, .area-chips.chip-scroll, main .muscle-filter { margin: 0 -16px; padding: 2px 16px; }
 .chip-scroll .chip { flex: none; }
+/* Tight enough that the next one always shows it's cut off. */
+.area-chips.chip-scroll { gap: 6px; }
+.area-chips .chip { padding: 0 11px; }
 .chip-scroll::-webkit-scrollbar, .muscle-filter::-webkit-scrollbar { display: none; }
 
 .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; background: var(--fill); font-size: .78rem; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }

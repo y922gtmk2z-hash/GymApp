@@ -1,5 +1,5 @@
 // Progress tab: strength overall and each lift, goals, training and past workouts, and weight.
-import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar } from '../ui.js';
+import { h, segmented, sheet, toast, confirmSheet, field, numInput, empty, bar, chipScroll } from '../ui.js';
 import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
@@ -25,7 +25,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'strength', metric: 'weightKg', range: '3m', back: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allLifts: false };
+const ui = { tab: 'strength', metric: 'weightKg', range: '3m', area: null, back: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allLifts: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -228,32 +228,45 @@ function renderStrength(stack, ctx) {
     stack.append(h('div.card', empty('No lifts yet', 'Finish a workout and how strong you\'re getting shows up here.')));
     return;
   }
+  const areas = AREAS.map(([name]) => name).filter((name) => bests.some((b) => areaOf(exById(st, b.exId)) === name));
+  if (!areas.includes(ui.area)) ui.area = null;
+  if (areas.length > 1) {
+    stack.append(chipScroll({ class: 'area-chips', role: 'group', 'aria-label': 'Show' }, [null, ...areas].map((name) => h('button.chip', { type: 'button', 'aria-pressed': String(ui.area === name), onclick: () => { ui.area = name; ctx.rerender(); } }, name || 'All'))));
+  }
   const all = overall(st.workouts, library(st), today);
-  stack.append(overallCard(ctx, all, today), liftsCard(ctx, bests, all, today));
+  const shown = ui.area ? overall(st.workouts, library(st).filter((ex) => areaOf(ex) === ui.area), today) : all;
+  stack.append(overallCard(ctx, shown, today), liftsCard(ctx, ui.area ? bests.filter((b) => areaOf(exById(st, b.exId)) === ui.area) : bests, all, today));
 }
 
-/** One line for everything with a weight: how much stronger than at the start. */
+/** One line for everything with a weight, or one area of the body: how much stronger than at the start. */
 function overallCard(ctx, all, today) {
   const st = ctx.state;
+  const title = `${ui.area ? oneOf(ui.area) : 'Overall'} strength`;
+  // The level is for the whole body, so it only goes with everything.
+  const level = ui.area ? null : levelRow(st, today);
   if (all.need) {
-    return h('section.card', { 'aria-label': 'Overall strength' }, h('div', h('h2', 'Overall strength'),
-      h('p.small.muted.sub', all.need === START ? 'Your graph starts once you\'ve lifted weights a few times.' : `Your graph starts once you've done the same exercise ${START} times: ${all.need} more to go.`)), levelRow(st, today));
+    const why = all.need < START ? `Your graph starts once you've done the same exercise ${START} times: ${all.need} more to go.`
+      : ui.area ? 'The graph is for exercises with a weight. How far you\'ve come on the others is below.' : 'Your graph starts once you\'ve lifted weights a few times.';
+    return h('section.card', { 'aria-label': title }, h('div', h('h2', title), h('p.small.muted.sub', why)), level);
   }
   const pct = Math.round(all.pct);
   const lately = all.lately === null ? null : Math.round(all.lately);
   // Before the first point there's only empty space.
   const start = C.rangeStart(ui.range, today, all.points[0].x);
   const from = start < all.points[0].x ? all.points[0].x : start;
-  const chart = C.lineChart({ series: [{ points: C.filterRange(all.points, from, today), cls: 's0', area: true }], from, to: today, fmt: (v) => signed(round(v, 1)), title: 'Overall strength chart' });
-  return h('section.card', { 'aria-label': 'Overall strength' }, h('h2', 'Overall strength'),
+  const chart = C.lineChart({ series: [{ points: C.filterRange(all.points, from, today), cls: 's0', area: true }], from, to: today, fmt: (v) => signed(round(v, 1)), title: `${title} chart` });
+  return h('section.card', { 'aria-label': title }, h('h2', title),
     h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started')),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
     chartBox(chart),
     rangePicker(ctx),
-    levelRow(st, today));
+    level);
 }
 
 const AREAS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Arms', ['biceps', 'triceps']], ['Legs', LEGS], ['Core', ['core']]];
+/** 'Legs' as in 'Leg strength'. */
+const oneOf = (area) => area.replace(/s$/, '');
+const areaOf = (ex) => AREAS.find(([, muscles]) => muscles.includes(ex?.primary))?.[0] || 'Other';
 /** Exercises not done for this long wait behind a tap. */
 const LATELY = 42;
 
@@ -280,7 +293,6 @@ function liftsCard(ctx, bests, all, today) {
   const list = ui.allLifts || !recent.length ? bests : recent;
   const older = recent.length ? bests.length - recent.length : 0;
   const stuck = new Map(stalledLifts(st.workouts, today, Infinity).map((t) => [t.exId, t.weeks]));
-  const areaOf = (b) => AREAS.find(([, muscles]) => muscles.includes(exById(st, b.exId)?.primary))?.[0] || 'Other';
   const size = (b) => (isAssisted(b.exId) ? 0 : S.epley(b.kg, b.reps));
   const row = (b) => {
     const up = comeOn(st, b.exId, all);
@@ -289,11 +301,12 @@ function liftsCard(ctx, bests, all, today) {
         h('span', `${setText(b, units, isTimed(b.exId))}${isAssisted(b.exId) ? ' help' : ''}`), stuck.has(b.exId) ? h('span.warn', `No gain in ${stuck.get(b.exId)} weeks`) : null, goalTag(st, b.exId))),
       up ? h('strong.num', { class: up.n > 0 ? 'good' : 'muted' }, up.text) : null, icon('chev_r', '.go'));
   };
-  return h('section.card', { 'aria-label': 'Your exercises' },
-    h('div', h('h2', 'Your exercises'), h('p.small.muted.sub', 'Your best set, and how far you\'ve come since you started it.')),
+  const title = ui.area ? `${oneOf(ui.area)} exercises` : 'Your exercises';
+  return h('section.card', { 'aria-label': title },
+    h('div', h('h2', title), h('p.small.muted.sub', 'Your best set, and how far you\'ve come since you started it.')),
     [...AREAS.map(([name]) => name), 'Other'].map((name) => {
-      const xs = list.filter((b) => areaOf(b) === name).sort((a, b) => size(b) - size(a) || b.reps - a.reps);
-      return xs.length ? h('div', h('h3.group', name), xs.map(row)) : null;
+      const xs = list.filter((b) => areaOf(exById(st, b.exId)) === name).sort((a, b) => size(b) - size(a) || b.reps - a.reps);
+      return xs.length ? h('div', ui.area ? null : h('h3.group', name), xs.map(row)) : null;
     }),
     older ? moreButton(ctx, 'allLifts', `Show ${older} not done lately`) : null);
 }
