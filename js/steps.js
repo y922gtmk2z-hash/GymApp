@@ -12,7 +12,8 @@ export const BASELINE = 3;
 /** After this long without an exercise, it's back to finding a level. */
 const AGES = 56;
 const RECENT = 42;
-const NEAR = 3;
+/** This many reps short, or fewer, is close. */
+export const NEAR = 3;
 
 /** The heaviest weight there is at a place, when it's known. */
 export function maxKgAt(profile, ex) {
@@ -49,9 +50,6 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
   return { exId: ex.id, kg, to: state === 'hold' ? Math.min(max || Infinity, more) : next.kg, state, toGo, sessions, finding: sessions < BASELINE, next, repMax: top, last: hist.slice(0, 3) };
 }
 
-const RANK = { up: 0, hold: 1, range: 2, down: 3, max: 4 };
-const byNearest = (a, b) => (a.state !== 'up' && a.finding) - (b.state !== 'up' && b.finding) || RANK[a.state] - RANK[b.state] || a.toGo - b.toGo;
-
 /** Where one exercise stands, as it comes up next in the plan. Without a plan, as it was last done. Null when it isn't coming up or is being rested. */
 export function stepFor(st, library, today, exId) {
   const ex = library.find((x) => x.id === exId);
@@ -62,19 +60,20 @@ export function stepFor(st, library, today, exId) {
   return item ? stepOf(st, ex, item[0], { today, profile: st.profiles.find((p) => p.id === item[1]) || null }) : null;
 }
 
-/** After a workout: what goes up next time, or else the one that's nearly there. */
+/** The sets and reps an exercise has in the plan, or else had in the workout. */
+export const planOf = (st, e) => (st.routine?.active ? st.routine.sessions.flatMap((d) => d.exercises).find((x) => x.exId === e.exId) : null) || { ...e, sets: e.sets.length };
+
+/** After a workout: what goes up next time. */
 export function earned(st, w, library, today) {
   const profile = st.profiles.find((p) => p.id === w.place) || null;
   const all = [];
   for (const e of w.exercises) {
     const ex = library.find((x) => x.id === e.exId);
     if (!ex || e.test || e.eased || !e.sets.some((s) => s.done && !s.warmup)) continue;
-    const planned = st.routine?.active ? st.routine.sessions.flatMap((d) => d.exercises).find((x) => x.exId === e.exId) : null;
-    const s = stepOf(st, ex, planned || { ...e, sets: e.sets.length }, { today, profile });
+    const s = stepOf(st, ex, planOf(st, e), { today, profile });
     if (s && !all.some((x) => x.exId === s.exId)) all.push(s);
   }
-  const up = all.filter((s) => s.state === 'up');
-  return { up, near: up.length ? null : all.filter((s) => s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && !s.finding).sort(byNearest)[0] || null };
+  return all.filter((s) => s.state === 'up');
 }
 
 /** For pushing: the next weight up on exercises that are only a few reps from it. {exId: kg}. */

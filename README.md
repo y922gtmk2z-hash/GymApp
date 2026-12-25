@@ -23,6 +23,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Light, Normal or Push:** choose before the first set. Light has less weight and a set fewer, and doesn't count towards your strength. Push adds a set to your two main lifts and tries the next weight where you've nearly earned it.
 - **Weights:** reach the top of the reps on every set and the weight goes up next time. Where the next weight is a big jump, a few extra reps come first. Tap **Why?** to see how a weight was worked out.
 - **What to enter:** barbells are the total with the bar. Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
+- **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
 - **Rest:** 30 seconds to start with. Tap the countdown to change it for that exercise or all of them.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a countdown.

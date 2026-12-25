@@ -9,10 +9,11 @@ import { cardsAfter, openSessions, restOn, upNext } from '../rotation.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
-import { attempts, activeGoals, firstOne, fromNone } from '../goals.js';
+import { attempts, activeGoals, fromNone } from '../goals.js';
 import { moreReps, nearLifts } from '../ready.js';
-import { maxKgAt, nextFor, soon, wentLight } from '../steps.js';
-import { earnedCard } from './steps.js';
+import { lighterSoon, maxKgAt, nextFor, soon, wentLight } from '../steps.js';
+import { earnedCard, winResult } from './steps.js';
+import { firstTry, winOf, winSet, winState } from '../win.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume } from '../stats.js';
@@ -447,6 +448,38 @@ function whySheet(i) {
     h('button.btn.block', { type: 'button', onclick: () => { close(); swapSheet(i); } }, icon('swap'), 'Do something else')));
 }
 
+// ---------- Today's win ----------
+
+const placeOf = (st, w) => (w.profileId ? profileOf(st, w.profileId) : null);
+
+/** The one thing most worth getting in this workout, or null. */
+const todaysWin = (st, w) => (w.editingId ? null : winOf(st, w.exercises, library(st), { today: todayFn(), profile: placeOf(st, w), w, kit: profileForSwap(st, w) }));
+
+/** Over the set that decides it, and only that one. */
+function winBanner(st, w, at) {
+  const win = todaysWin(st, w);
+  const r = win && winSet(st, w, win, at, library(st), { today: todayFn(), profile: placeOf(st, w) });
+  if (!r) return null;
+  const to = loadText(r.to, exById(st, win.exId), units());
+  const text = win.kind === 'near' ? `${r.need} clean reps, then ${to}.` : win.kind === 'new' ? `Your first time at ${to}. Clean reps.` : win.test.kind === 'reps' ? `${countText(r.to, w.exercises[at[0]].timed)} is your goal.` : `${to} is your goal.`;
+  return h('p.win-line', h('b.accent', 'This is the one. '), text);
+}
+
+/** What the set just logged got, or null: said in place of 'logged', the moment it happens. */
+function winText(st, w) {
+  const e = lastLogged && w?.exercises[lastLogged[0]];
+  const win = e && todaysWin(st, w);
+  if (!win || win.exId !== e.exId || e.sets[lastLogged[1]].warmup) return null;
+  const r = winState(st, w, win, library(st), { today: todayFn(), profile: placeOf(st, w) });
+  if (r.state !== 'got') return null;
+  // It's this set that did it, not one before.
+  const before = clone(w);
+  before.exercises[lastLogged[0]].sets[lastLogged[1]].done = false;
+  if (winState(st, before, win, library(st), { today: todayFn(), profile: placeOf(st, w) }).state === 'got') return null;
+  const to = r.to && loadText(r.to, exById(st, e.exId), units());
+  return win.kind === 'near' ? `Got it! ${lighterSoon(st, todayFn()) === 'next' ? `Up to ${to}` : `${to} next time`}` : win.kind === 'new' ? `Got it! Your first ${to}` : 'Got it! That\'s your goal';
+}
+
 // ---------- The Done button ----------
 
 const setLabel = (e, j) => (e.sets[j].warmup ? `Warm-up ${e.sets.slice(0, j + 1).filter((s) => s.warmup).length} of ${e.sets.filter((s) => s.warmup).length}`
@@ -485,6 +518,7 @@ function dockBody(st, w, next) {
   const reps = s.reps ?? targetReps(e, j);
   const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
   return h('div.dock-main',
+    fix ? null : winBanner(st, w, next),
     h('div.dock-head',
       howBtn(st, e.exId),
       h('button.grow.plain', { type: 'button', 'aria-label': `${ex?.name || e.exId}. How to do it`, onclick: () => exerciseInfo(st, e.exId) }, h('div.ex-name.clip', ex?.name || e.exId),
@@ -1000,13 +1034,9 @@ function changeRest(i, sec, all, message = null) {
 /** Close to a first full pull-up, going by everything else: have a go before the first set for those muscles. */
 function tryCard(st, w, e, i) {
   if (w.editingId || easyNow(st, w)) return null;
-  const lib = library(st);
-  const muscle = (x) => lib.find((y) => y.id === x.exId)?.primary;
-  const kit = profileForSwap(st, w);
-  const g = activeGoals(st.liftGoals).find((x) => { const ex = exById(st, x.exId); return ex && ex.primary === muscle(e) && fromNone(x, st.workouts) && E.isAvailable(ex, kit); });
-  if (!g || w.exercises.some((x) => x.exId === g.exId || (muscle(x) === muscle(e) && x.sets.some((s) => s.done)))) return null;
-  const r = firstOne(g, { ...st, library: lib, today: todayFn() });
-  if (!r?.ready) return null;
+  const muscle = (x) => exById(st, x.exId)?.primary;
+  const { g, ready: r } = firstTry(st, w.exercises, library(st), { today: todayFn(), profile: profileForSwap(st, w) }) || {};
+  if (!g || muscle(g) !== muscle(e) || w.exercises.some((x) => muscle(x) === muscle(e) && x.sets.some((s) => s.done))) return null;
   const name = exName(st, g.exId).toLowerCase();
   return h('div.banner.good', h('span.small', h('b', `Try a full ${name} first. `), readyText(st, r)),
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => {
@@ -1220,7 +1250,8 @@ function tick() {
     restEl.className = `rest ${state}`;
     const clearTimer = () => { store.commit((s) => { s.timer = null; }, { silent: true, flush: true }); tick(); };
     const logged = lastLogged && w?.exercises[lastLogged[0]]?.sets[lastLogged[1]];
-    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), `${setText(logged, units(), w.exercises[lastLogged[0]]?.timed)} logged`, h('b', 'Undo')) : null;
+    const got = logged?.done ? winText(store.get(), w) : null;
+    const undo = logged?.done ? h('button.undo', { type: 'button', onclick: undoLast }, icon('check'), got ? h('strong.got', { role: 'status' }, got) : `${setText(logged, units(), w.exercises[lastLogged[0]]?.timed)} logged`, h('b', 'Undo')) : null;
     if (state === 'idle') restEl.replaceChildren(...(undo ? [undo] : []));
     else if (state === 'run') {
       restEl.replaceChildren(
@@ -1334,11 +1365,12 @@ async function finish() {
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
     sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}) };
+  const win = todaysWin(st, w);
   const less = w.deload ? [] : wentLight(st, w.exercises, library(st), saved.place);
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));
   store.commit((s) => { s.workouts.push(saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true, finished: saved.id });
   closeOverlay();
-  summarySheet(saved, less);
+  summarySheet(saved, less, win);
 }
 
 /** The week so far and what's next, after a workout. */
@@ -1370,16 +1402,16 @@ function lessCard(st, w, less, redraw) {
 }
 
 /** less: exercise ids that went lighter than usual, to ask about. */
-function summarySheet(saved, less = []) {
+function summarySheet(saved, less = [], win = null) {
   const box = h('div');
   sheet('Workout saved', (close) => {
-    const draw = (ask) => box.replaceChildren(summary(saved.id, ask, () => draw([]), close));
+    const draw = (ask) => box.replaceChildren(summary(saved.id, ask, win, () => draw([]), close));
     draw(less);
     return box;
   });
 }
 
-function summary(id, less, redraw, close) {
+function summary(id, less, win, redraw, close) {
   const st = store.get();
   const w = st.workouts.find((x) => x.id === id);
   const { volume, sets } = workoutVolume(w);
@@ -1388,9 +1420,10 @@ function summary(id, less, redraw, close) {
   const verdict = goalVerdict(st, w, todayFn());
   return h('div.stack',
     verdict ? h('div.row.nowrap.verdict', icon('target'), h('b.grow', verdict)) : null,
+    less.length ? null : winResult(st, w, win, todayFn()),
     h('p.muted', weekLine(st)),
     less.length ? lessCard(st, w, less, redraw) : null,
-    less.length ? null : earnedCard(st, w, todayFn()), // what goes up depends on the answer
+    less.length ? null : earnedCard(st, w, todayFn(), win), // what goes up depends on the answer
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,

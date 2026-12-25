@@ -62,7 +62,7 @@ test('assisted pull-up: the next step, the finish screen and a rough day all agr
   const st = { ...defaults(), workouts: [on(6, 'assisted_pullup', x3(40, 10)), go(40, 12)] };
   const s = stepOf(st, help, plan, { today });
   assert.deepEqual([s.state, s.kg, s.to], ['up', 40, 35]);
-  assert.equal(earned(st, st.workouts[1], LIBRARY, today).up[0].to, 35);
+  assert.equal(earned(st, st.workouts[1], LIBRARY, today)[0].to, 35);
   assert.deepEqual(liftsUp({ ...st, workouts: [st.workouts[0], go(35, 8)] }, go(35, 8), LIBRARY), { up: 1, of: 1 });
   assert.equal(liftsUp({ ...st, workouts: [st.workouts[0], go(45, 12)] }, go(45, 12), LIBRARY).up, 0);
   const entry = { exId: 'assisted_pullup', repMin: 8, repMax: 12, suggestion: { kg: 40, reps: [8, 8, 8], help: true }, sets: x3(40, 8).map((x) => ({ ...x, done: false })) };

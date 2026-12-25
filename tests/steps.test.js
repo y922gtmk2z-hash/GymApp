@@ -70,16 +70,15 @@ test('one lift: as it comes up in the plan, or as it was last done', () => {
   assert.deepEqual(of('squat_bb'), ['hold', 80], 'no plan: as it was last done');
 });
 
-test('what a workout earned, or what is nearly there', () => {
+test('what a workout earned', () => {
   const s = state([12, 12, 12]);
   const done = () => earned(s, s.workouts[2], LIBRARY, today);
-  assert.deepEqual([done().up.map((x) => [x.exId, x.to]), done().near], [[['bench_bb', 62.5]], null]);
+  assert.deepEqual(done().map((x) => [x.exId, x.to]), [['bench_bb', 62.5]]);
   s.workouts[2].exercises[0].sets[2].reps = 10;
-  assert.deepEqual([done().up, done().near.toGo], [[], 2]);
-  s.workouts[2].exercises[0].sets[0].reps = 8;
-  assert.equal(done().near, null, 'too far off to mention');
+  assert.deepEqual(done(), []);
+  s.workouts[2].exercises[0].sets[2].reps = 12;
   s.workouts[2].exercises[0].eased = true;
-  assert.deepEqual(done(), { up: [], near: null }, 'a lighter session earns nothing');
+  assert.deepEqual(done(), [], 'a lighter session earns nothing');
 });
 
 test('a lighter week comes first', () => {

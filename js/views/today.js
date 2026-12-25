@@ -20,7 +20,8 @@ import { goalLine as homeGoal } from './goals.js';
 import { strengthLine } from './strength.js';
 import * as store from '../store.js';
 import { liftsUp } from '../steps.js';
-import { rangeText } from '../units.js';
+import { winOf, winState } from '../win.js';
+import { loadText, rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
@@ -303,6 +304,19 @@ function trainedLine(st, s, today, last) {
   return `${t.muscles ? `${muscleText(t.muscles)} trained` : 'Last trained'} ${agoText(t.date, today)}`;
 }
 
+/** Today's win, in place of when it was last trained. Null when there isn't one, or it's been decided. */
+function winLine(st, s, today) {
+  const w = st.activeWorkout?.sessionId === s.id && !st.activeWorkout.editingId ? st.activeWorkout : null;
+  const o = { today, profile: profileOf(st, s.profileId), w };
+  const win = winOf(st, w ? w.exercises : s.exercises, library(st), o);
+  if (!win || (w && winState(st, w, win, library(st), o).state !== 'open')) return null;
+  const name = exName(st, win.exId).toLowerCase();
+  const text = win.kind === 'test' ? `show what you've got on ${name}` : win.kind === 'first' ? `your first full ${name}`
+    : win.kind === 'new' ? `${loadText(win.to, exById(st, win.exId), st.settings.units)} on ${name} for the first time`
+      : win.more ? `${win.need} reps on every set of ${name}` : `${win.toGo} more rep${win.toGo > 1 ? 's' : ''} on ${name}`;
+  return h('div.small.win-line', h('b.accent', 'Today\'s win: '), text);
+}
+
 /** Edit, Shorten, and somewhere else. In a sheet: `before` closes it, `moved` and `edited` show the change. */
 function sessionActs(ctx, s, { resume = false, before = () => {}, moved = () => {}, edited = null } = {}) {
   const st = store.get();
@@ -329,7 +343,7 @@ function sessionCard(ctx, s, { last, today }) {
       h('div.grow', h('div.eyebrow', `${resume ? 'In progress' : turn} · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
         named ? null : h('div.small.muted', muscleText(muscles)),
         h('div.facts.num', facts),
-        h('div.small.muted', trainedLine(st, s, today, last))),
+        winLine(st, s, today) || h('div.small.muted', trainedLine(st, s, today, last))),
       bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     heroList(st, s),
     h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : 'Start workout'),

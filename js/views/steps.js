@@ -1,8 +1,9 @@
 // When the weight goes up: a line on each lift in Progress, and what a workout has earned on the finish screen. Rules are in js/steps.js.
 import { h, sheet } from '../ui.js';
-import { earned, lighterSoon, stepFor, BASELINE } from '../steps.js';
+import { earned, lighterSoon, stepFor, BASELINE, NEAR } from '../steps.js';
+import { winState } from '../win.js';
 import { whyWeight } from '../day.js';
-import { countText, fmtWeight, setsText } from '../units.js';
+import { countText, fmtWeight, loadText, setsText } from '../units.js';
 import { isAssisted } from '../data.js';
 import { fmtDate } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
@@ -41,14 +42,32 @@ function stepSheet(st, today, s) {
     h('div', h('h3', 'Last times'), s.last.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u)))))));
 }
 
-/** Finish screen: the weights this workout has earned. Nothing to say means nothing shown. */
-export function earnedCard(st, w, today) {
+/** Finish screen: the other weights this workout has earned. Nothing to say means nothing shown. win: today's, which has its own line. */
+export function earnedCard(st, w, today, win = null) {
   if (w.date !== today) return null;
-  const { up, near } = earned(st, w, library(st), today);
+  const won = win?.kind === 'near' && resultOf(st, w, win, today).state === 'got';
+  const up = earned(st, w, library(st), today).filter((s) => !(won && s.exId === win.exId));
+  return up.length ? upCard(st, up, today, won) : null;
+}
+
+const resultOf = (st, w, win, today) => winState(st, w, win, library(st), { today, profile: st.profiles.find((p) => p.id === w.place) || null });
+
+/** Finish screen, first: how today's win went, in words. win: what it was, from before the workout was saved. A test's result is the goal's own line. */
+export function winResult(st, w, win, today) {
+  if (!win || w.date !== today || win.kind === 'test' || w.exercises.find((e) => e.exId === win.exId)?.eased) return null;
+  const r = resultOf(st, w, win, today);
+  if (r.state === 'open') return null;
+  const name = exName(st, win.exId);
+  const to = r.to && loadText(r.to, exById(st, win.exId), st.settings.units);
+  if (r.state === 'got') return h('p.win-line.good', h('b', win.kind === 'near' ? `You got it. ${name} goes ${isAssisted(win.exId) ? 'down' : 'up'} to ${to}.` : `You got it. ${to} on ${name.toLowerCase()}.`), win.kind === 'near' && lighterSoon(st, today) === 'next' ? h('span.small.muted', ` ${LIGHTER.next}`) : null);
+  if (win.kind === 'new' || !r.toGo) return null;
+  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo)} short on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
+}
+
+function upCard(st, up, today, also) {
   const u = st.settings.units;
-  if (!up.length) return near ? h('p.muted', `Nearly there: ${exName(st, near.exId).toLowerCase()} is ${countText(near.toGo)} from ${wt(near, near.to, u)}.`) : null;
   const lighter = lighterSoon(st, today) === 'next';
-  return h('div.card.flat', h('div.row', icon('arrow_u', '.good'), h('h3', up.every((s) => isAssisted(s.exId)) ? 'Less help next time' : 'Going up next time')),
+  return h('div.card.flat', h('div.row', icon('arrow_u', '.good'), h('h3', up.every((s) => isAssisted(s.exId)) ? 'Less help next time' : also ? 'Also going up next time' : 'Going up next time')),
     up.slice(0, FEW).map((s) => h('div.ex-line', exIcon(exById(st, s.exId), '.sm'), h('span.grow', h('span.ex-name.block', exName(st, s.exId)), h('span.small.muted.num.block', path(s, u))))),
     up.length > FEW ? h('p.small.muted', `And ${up.length - FEW} more.`) : null,
     lighter ? h('p.small.muted', LIGHTER.next) : null);
