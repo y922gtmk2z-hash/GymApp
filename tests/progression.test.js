@@ -7,8 +7,8 @@ import { LIBRARY, findExercise } from '../js/data.js';
 import { REASON_TEXT, exerciseHistory, reasonText, repRest, suggestNext } from '../js/engine.js';
 import { list } from '../js/routine.js';
 import { detectPRs, repsSeries } from '../js/stats.js';
-import { rangeText, setsText } from '../js/units.js';
-import { whyWeight } from '../js/day.js';
+import { addIncrement, easeWeight, gridOf, increment, isHarder, lighten, loadKind, nextRung, rangeText, repsToEarn, setsText, usesWeight } from '../js/units.js';
+import { ease, whyWeight } from '../js/day.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults, migrate, validate } from '../js/schema.js';
 import { addDays, clone } from '../js/util.js';
@@ -32,7 +32,7 @@ test('sets that fell short aim for one more rep', () => {
 
 test('four sessions stuck on one weight drops it, but progress doesn\'t', () => {
   const same = [16, 12, 8, 4].map((d) => on(d, 'bench_bb', [[60, 10], [60, 9], [60, 7]]));
-  assert.deepEqual([next(same, 'bench_bb').kg, next(same, 'bench_bb').reason], [52.5, 'stuck']);
+  assert.deepEqual([next(same, 'bench_bb').kg, next(same, 'bench_bb').reason], [55, 'stuck']);
   assert.equal(next(same.slice(1), 'bench_bb').reason, 'repeat');
   const gaining = [16, 12, 8, 4].map((d, i) => on(d, 'bench_bb', [[60, 9 + i], [60, 8], [60, 7]]));
   assert.equal(next(gaining, 'bench_bb').reason, 'repeat');
@@ -54,7 +54,7 @@ test('one lift left alone for a month starts lighter, even if training carried o
   const others = Array.from({ length: 30 }, (_, i) => on(i * 3 + 1, 'squat_bb', [[80, 8]]));
   const s = (d) => next([on(d, 'bench_bb', x3(60, 10)), ...others], 'bench_bb');
   assert.equal(s(20).reason, 'reps');
-  assert.deepEqual([s(30).kg, s(30).reason], [52.5, 'rusty']);
+  assert.deepEqual([s(30).kg, s(30).reason], [55, 'rusty']);
   assert.equal(s(85).kg, 47.5);
 });
 
@@ -163,4 +163,73 @@ test('planks go up in seconds, and old reps are never taken for seconds', () => 
   assert.equal(rangeText({ exId: 'plank', repMin: 10, repMax: 15 }), '10–15', 'an old one, in reps');
   const xs = [{ exId: 'plank', sets: 3, repMin: 30, repMax: 60, restSec: 30 }];
   assert.deepEqual((({ repMin, repMax }) => [repMin, repMax])(list.patch(xs, 0, { repMax: 65 })[0]), [30, 65], 'past 50');
+});
+
+// ---------- Only weights there are ----------
+
+const LOADED = LIBRARY.filter((e) => usesWeight(e) && !['assisted'].includes(loadKind(e)));
+/** Every weight from the lightest to about 120 kg. */
+const rack = (kind, units = 'kg') => { const g = gridOf(kind, units); const out = [g.low]; while (out.at(-1) < (kind === 'dumbbell' ? 40 : 120)) out.push(out.at(-1) + g.step); return units === 'lb' ? out.map((v) => v * 0.45359237) : out; };
+
+test('a light day, a lighter week and time off take off what they say, on every exercise and weight', () => {
+  for (const e of LOADED) for (const kg of rack(loadKind(e))) {
+    const s = ease([{ exId: e.id, repMin: 10, repMax: 15, suggestion: { kg, reps: [12, 12, 12], reason: 'reps' }, sets: x3(kg, 12).map(([k, reps]) => ({ kg: k, reps, done: false, warmup: false })) }], ex, 'kg')[0].suggestion;
+    const by = (n) => (1 - n / kg) * 100;
+    if (s.kept) assert.deepEqual([s.kg, s.reps[0]], [kg, 10], `${e.id} at ${kg}: fewer reps instead`);
+    else assert.ok(by(s.kg) > 4 && by(s.kg) <= 20.01, `${e.id} at ${kg}: ${by(s.kg)}%`);
+    if (loadKind(e) === 'barbell') assert.ok(s.kg >= 20, 'never lighter than the bar');
+    for (const [o, most] of [[{ deload: true }, 15], [{ today: addDays(today, 20) }, 15], [{ today: addDays(today, 40) }, 25], [{ today: addDays(today, 80) }, 35]]) {
+      const n = next([on(3, e.id, x3(kg, 10))], e.id, o);
+      if (n.kept) assert.deepEqual([n.kg, n.reps[0]], [kg, 8]);
+      else assert.ok(n.kg < kg && by(n.kg) <= most + 0.01, `${e.id} at ${kg}, ${n.reason}: ${by(n.kg)}%`);
+    }
+  }
+});
+
+test('a heavier weight is only offered once it can be done for the planned reps', () => {
+  for (const [min, max] of [[3, 6], [6, 10], [8, 12], [10, 15]]) for (const units of ['kg', 'lb']) for (const kind of ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell']) for (const kg of rack(kind, units)) {
+    const to = addIncrement(kg, kind, units);
+    const need = repsToEarn(kg, to, { repMin: min, repMax: max }, kind);
+    assert.ok(need >= max && need <= max + 5);
+    if (need < max + 5) assert.ok(to * (1 + min / 30) <= kg * (1 + need / 30) * 1.021, `${kind} ${kg} to ${to} for ${min} to ${max}`);
+  }
+  const curl = (r) => next([on(3, 'curl_db', x3(8, r), { min: 10, max: 15 })], 'curl_db', { min: 10, max: 15 });
+  assert.deepEqual([curl(15).kg, curl(15).reps[0], curl(15).reason], [8, 16, 'earn']);
+  assert.deepEqual([curl(20).kg, curl(20).reps[0], curl(20).reason], [10, 10, 'increase']);
+  assert.equal(next([on(3, 'bench_bb', x3(60, 12))], 'bench_bb').kg, 62.5, 'big lifts go up as they always have');
+});
+
+test('weights nobody has are left behind', () => {
+  const db = (...kgs) => next(kgs.map((kg, i) => on(kgs.length * 3 - i * 3, 'bench_db', x3(kg, 20))), 'bench_db').kg;
+  assert.deepEqual([db(7.5), db(7.5, 10), db(8, 10), db(12), db(20), db(22.5), db(7, 8, 9)], [10, 12.5, 12, 14, 22, 25, 10], 'racks go up in 2 or 2.5, and light ones sometimes in 1');
+  assert.equal(next([on(3, 'lat_pulldown', x3(32, 12))], 'lat_pulldown').kg, 35);
+  assert.equal(next([on(3, 'lat_pulldown', x3(32, 10))], 'lat_pulldown').kg, 32, 'and stay as they are until then');
+  for (const kind of ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell']) for (let kg = 20.3; kg < 100; kg += 1.7) {
+    const g = gridOf(kind, 'kg', [kg]);
+    for (const to of [addIncrement(kg, kind, 'kg'), easeWeight(kg, 0.1, kind, 'kg')]) assert.ok(Math.abs(to / increment(kind, 'kg') - Math.round(to / increment(kind, 'kg'))) < 1e-6 || to / g.step % 1 < 1e-6, `${kind} ${kg} to ${to}`);
+  }
+});
+
+test('falling short always comes with a real step back, and reps to match a big one', () => {
+  const s = next([on(7, 'curl_db', x3(10, 7), { min: 10, max: 15 }), on(3, 'curl_db', x3(10, 7), { min: 10, max: 15 })], 'curl_db', { min: 10, max: 15 });
+  assert.deepEqual([s.kg, s.reason], [8, 'stall']);
+  assert.ok(s.reps[0] > 10 && s.reps[0] <= 15, 'not 10 reps with a fifth less');
+  assert.deepEqual(next([on(7, 'bench_bb', x3(60, 6)), on(3, 'bench_bb', x3(60, 6))], 'bench_bb').reps, [8, 8, 8]);
+  const bar = next([on(7, 'ohp_bb', x3(20, 6)), on(3, 'ohp_bb', x3(20, 6))], 'ohp_bb');
+  assert.deepEqual([bar.kg, bar.reason, bar.reps[0]], [20, 'repeat', 7], 'the bar is as light as it gets');
+  assert.equal(next([on(7, 'curl_bb', x3(15, 6)), on(3, 'curl_bb', x3(15, 6))], 'curl_bb').kg, 12.5, 'unless it was a short bar');
+});
+
+test('a big jump gets time to settle', () => {
+  const at = (...sessions) => next(sessions.map(([kg, r], i) => on((sessions.length - i) * 3, 'incline_curl', x3(kg, r), { min: 10, max: 15 })), 'incline_curl', { min: 10, max: 15 });
+  assert.deepEqual([at([6, 20], [8, 7], [8, 8]).kg, at([6, 20], [8, 7], [8, 8]).reason], [8, 'repeat'], 'gaining');
+  assert.equal(at([6, 20], [8, 8], [8, 7]).kg, 6, 'losing reps');
+  assert.equal(at([30, 15], [32, 8], [32, 9]).kg, 28, 'a small step has no such excuse');
+});
+
+test('a step on the buttons is the next weight either way', () => {
+  const g = gridOf('dumbbell', 'kg', [7.5]);
+  assert.deepEqual([nextRung(7.5, 1, 'kg', g, 0), nextRung(7.5, -1, 'kg', g, 0), nextRung(32, 1, 'kg', gridOf('machine', 'kg'), 0)], [10, 5, 32.5]);
+  assert.equal(nextRung(0, 1, 'kg', gridOf('barbell', 'kg'), 0), 20, 'a barbell starts at the bar');
+  assert.ok(isHarder(35, 40, 'assisted') && lighten(40, 0.15, 'assisted', 'kg').kg === 45);
 });

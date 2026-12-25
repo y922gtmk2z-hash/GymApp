@@ -19,7 +19,7 @@ import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume } from '../stats.
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
-import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, loadText, increment, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
+import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, loadText, gridOf, increment, nextRung, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library, goalLine } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
@@ -464,7 +464,9 @@ function dockBody(st, w, next) {
   const u = units();
   const holding = holdNow(w);
   if (holding) return holdBody(st, w, holding);
-  const step = increment(ex ? loadKind(ex) : 'bodyweight', u) || (u === 'lb' ? 5 : 1);
+  const kind = ex ? loadKind(ex) : 'bodyweight';
+  // The buttons go to the next weight there is. Added weight on a bodyweight exercise goes up in ones.
+  const grid = !increment(kind, u) ? { step: u === 'lb' ? 5 : 1, low: 0 } : e.suggestion?.grid || gridOf(kind, u, e.sets.map((x) => x.kg || 0), st.settings.barKg);
   const reps = s.reps ?? targetReps(e, j);
   const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
   return h('div.dock-main',
@@ -477,7 +479,7 @@ function dockBody(st, w, next) {
     h('div.dock-steps', { class: weighted(st, w, e, ex) ? '' : 'one' },
       !weighted(st, w, e, ex) ? null : stepField({ label: `Weight in ${weightUnit(ex, u)}`, unit: weightUnit(ex, u), value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
         onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
-        onStep: (d) => setKg(i, j, toKg(Math.max(0, Math.round((fromKg(aw().exercises[i].sets[j].kg ?? 0, u) + d * step) * 100) / 100), u)) }),
+        onStep: (d) => setKg(i, j, nextRung(aw().exercises[i].sets[j].kg ?? 0, d, u, grid, 0)) }),
       stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: repsUnit(ex, e.timed), value: reps, key: `${i}:${j}:reps`,
         onInput: (v) => setReps(i, j, parseNum(v)),
         onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d * (e.timed ? 5 : 1))) })),

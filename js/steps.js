@@ -4,7 +4,7 @@ import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from '
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
 import { isWorking, worth } from './stats.js';
-import { addIncrement, isHarder, loadKind } from './units.js';
+import { addIncrement, isHarder, loadKind, repsToEarn } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
 
 /** Sessions before the weight says much about someone. */
@@ -22,13 +22,13 @@ export function maxKgAt(profile, ex) {
 
 /** What to do next time. planned: {sets, repMin, repMax}. */
 export function nextFor(st, ex, planned, { today, profile = null, deload = false }) {
-  return suggestNext(ex, exerciseHistory(ex.id, st.workouts), planned, st.settings.units, { deload, maxKg: maxKgAt(profile, ex), place: profile?.id || null, today,
+  return suggestNext(ex, exerciseHistory(ex.id, st.workouts), planned, st.settings.units, { deload, maxKg: maxKgAt(profile, ex), place: profile?.id || null, today, barKg: st.settings.barKg,
     // Just back from resting this exercise: go by its own gap, even if everything else carried on.
     dates: st.resting.some((r) => r.exId === ex.id) ? [] : liftDates(st.workouts) });
 }
 
 /**
- * Where an exercise with a weight stands, or null without one: {exId, kg, to, state, toGo, sessions, finding, next, repMax, last}
+ * Where an exercise with a weight stands, or null without one: {exId, kg, to, state, toGo, sessions, finding, next, repMax, last}. repMax: reps on every set to earn it, more than planned when it's a big jump
  * state: up (earned) · hold (toGo reps short of `to`) · down (easing back) · range (new reps) · max (nothing heavier).
  */
 export function stepOf(st, ex, planned, { today, profile = null }) {
@@ -38,14 +38,15 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
   const units = st.settings.units;
   const kind = loadKind(ex);
   const kg = mainWeight(hist[0].sets, hist[0].repMin ?? planned.repMin, kind);
-  const more = addIncrement(kg, kind, units);
+  const more = addIncrement(kg, kind, units, next.grid);
   if (!(kg > 0) || more === kg) return null;
   const max = maxKgAt(profile, ex);
   const state = next.reason === 'range' ? 'range' : isHarder(next.kg, kg, kind) ? 'up' : isHarder(kg, next.kg, kind) ? 'down' : max && kg >= max - 1e-9 ? 'max' : 'hold';
-  const toGo = hist[0].sets.filter((s) => (s.kg || 0) === kg).reduce((a, s) => a + Math.max(0, planned.repMax - s.reps), 0);
+  const top = state === 'max' ? planned.repMax : repsToEarn(kg, more, planned, kind);
+  const toGo = hist[0].sets.filter((s) => (s.kg || 0) === kg).reduce((a, s) => a + Math.max(0, top - s.reps), 0);
   let sessions = 1;
   while (hist[sessions] && daysBetween(hist[sessions].date, hist[sessions - 1].date) < AGES) sessions++;
-  return { exId: ex.id, kg, to: state === 'hold' ? Math.min(max || Infinity, more) : next.kg, state, toGo, sessions, finding: sessions < BASELINE, next, repMax: planned.repMax, last: hist.slice(0, 3) };
+  return { exId: ex.id, kg, to: state === 'hold' ? Math.min(max || Infinity, more) : next.kg, state, toGo, sessions, finding: sessions < BASELINE, next, repMax: top, last: hist.slice(0, 3) };
 }
 
 const RANK = { up: 0, hold: 1, range: 2, down: 3, max: 4 };
@@ -81,7 +82,7 @@ export function soon(st, entries, library, { today, profile = null }) {
   return Object.fromEntries(entries.flatMap((e) => {
     const ex = library.find((x) => x.id === e.exId);
     const s = ex && !e.test && stepOf(st, ex, { sets: e.sets.filter((x) => !x.warmup).length, repMin: e.repMin, repMax: e.repMax }, { today, profile });
-    return s && s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && s.to !== s.kg ? [[e.exId, s.to]] : [];
+    return s && s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && s.to !== s.kg && s.repMax === e.repMax ? [[e.exId, s.to]] : []; // never a big jump early
   }));
 }
 

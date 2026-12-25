@@ -143,27 +143,29 @@ const W = (date, exId, sets, extra = {}) => ({
 
 describe('progression', () => {
   const planned = { sets: 3, repMin: 6, repMax: 10 };
+  const bare = ({ grid, ...s }) => s;
   test('no history gives null', () => {
     assert.equal(E.suggestNext(byId.bench_bb, [], planned), null);
   });
   test('ACCEPTANCE: top of range adds weight and resets reps', () => {
     const h = E.exerciseHistory('bench_bb', [W('2026-11-16', 'bench_bb', [[60, 10], [60, 10], [60, 10]])]);
-    assert.deepEqual(E.suggestNext(byId.bench_bb, h, planned), { kg: 62.5, reps: [6, 6, 6], reason: 'increase' });
+    assert.deepEqual(bare(E.suggestNext(byId.bench_bb, h, planned)), { kg: 62.5, reps: [6, 6, 6], reason: 'increase' });
   });
   test('increments per equipment and unit', () => {
     const top = (id) => E.exerciseHistory(id, [W('2026-11-16', id, [[20, 10], [20, 10]])]);
     assert.equal(E.suggestNext(byId.bench_db, top('bench_db'), planned).kg, 22);
     assert.equal(E.suggestNext(byId.lat_pulldown, top('lat_pulldown'), planned).kg, 22.5);
-    assert.equal(E.suggestNext(byId.kb_swing, top('kb_swing'), planned).kg, 24);
-    const lb = E.suggestNext(byId.bench_bb, top('bench_bb'), planned, 'lb');
-    assert.ok(Math.abs(lb.kg / LB - (20 / LB + 5)) < 0.01, 'lb mode adds 5 lb');
+    const swing = E.exerciseHistory('kb_swing', [W('2026-11-16', 'kb_swing', [[20, 13], [20, 13]])]);
+    assert.deepEqual([top('kb_swing'), swing].map((h) => E.suggestNext(byId.kb_swing, h, planned).kg), [20, 24], 'a jump this big takes more reps first');
+    const lb = E.suggestNext(byId.bench_bb, E.exerciseHistory('bench_bb', [W('2026-11-16', 'bench_bb', [[100 * LB, 10]])]), planned, 'lb');
+    assert.ok(Math.abs(lb.kg / LB - 105) < 0.01, 'lb mode adds 5 lb');
     const bw = E.suggestNext(byId.pushup, top('pushup'), planned);
     assert.equal(bw.reason, 'reps_only');
     assert.deepEqual(bw.reps, [11, 11, 11]);
   });
   test('all sets at least bottom: same weight, +1 rep capped at the top', () => {
     const h = E.exerciseHistory('bench_bb', [W('2026-11-16', 'bench_bb', [[60, 10], [60, 8], [60, 7]])]);
-    assert.deepEqual(E.suggestNext(byId.bench_bb, h, planned), { kg: 60, reps: [10, 9, 8], reason: 'reps' });
+    assert.deepEqual(bare(E.suggestNext(byId.bench_bb, h, planned)), { kg: 60, reps: [10, 9, 8], reason: 'reps' });
   });
   test('below range repeats', () => {
     const h = E.exerciseHistory('bench_bb', [W('2026-11-16', 'bench_bb', [[60, 8], [60, 6], [60, 5]])]);
@@ -186,7 +188,7 @@ describe('progression', () => {
     assert.equal(E.isStalled(two, 6), true);
     const s = E.suggestNext(byId.bench_bb, two, planned);
     assert.equal(s.reason, 'stall');
-    assert.equal(s.kg, 52.5); // 54 rounded down to 2.5
+    assert.equal(s.kg, 55); // 54, to the nearest there is
     const reset = E.exerciseHistory('bench_bb', [bad1, good, bad2]);
     assert.equal(E.isStalled(reset, 6), false);
   });
@@ -216,6 +218,6 @@ describe('deload', () => {
   });
   test('deload suggestion makes deload weights', () => {
     const h = E.exerciseHistory('bench_bb', [W('2026-11-16', 'bench_bb', [[60, 8]])]);
-    assert.equal(E.suggestNext(byId.bench_bb, h, { sets: 2, repMin: 6, repMax: 10 }, 'kg', { deload: true }).kg, 52.5);
+    assert.equal(E.suggestNext(byId.bench_bb, h, { sets: 2, repMin: 6, repMax: 10 }, 'kg', { deload: true }).kg, 55);
   });
 });

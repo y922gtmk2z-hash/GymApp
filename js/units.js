@@ -85,17 +85,72 @@ export function roundDownToIncrement(kg, kind, units) {
   return toKg(Math.max(0, r), units);
 }
 
-/** One step harder, in display units and converted back to kg: more weight, or less help. The last step of help stays. */
-export function addIncrement(kg, kind, units) {
+// ---------- The weights there are ----------
+// Every change of weight goes through these, so nobody's ever asked for one that isn't on the rack.
+
+const LB_BAR = 45;
+const onStep = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-3;
+/**
+ * The weights there are for an exercise: {step, low}, in display units. kgs: what's been lifted, latest first. Racks of dumbbells go up in 2 kg or
+ * in 2.5, so the latest weight that's only on one says which: 7.5 goes to 10, and 8 to 10 as well, but then to 12. Light ones can go up in 1.
+ * low: nothing's below it. A barbell is never lighter than the bar, unless what's lifted already is (a short bar).
+ */
+export function gridOf(kind, units, kgs = [], barKg = 20) {
+  let step = increment(kind, units);
+  if (kind === 'dumbbell' && units === 'kg') {
+    const only = kgs.flatMap((kg) => { const [two, half] = [onStep(kg, 2), onStep(kg, 2.5)]; return !kg || two === half ? (kg < 10 && kg && !two && onStep(kg, 1) ? [1] : []) : [two ? 2 : 2.5]; })[0];
+    step = only || step;
+  }
+  const bar = units === 'lb' ? LB_BAR : barKg || 20;
+  return { step, low: kind === 'barbell' && !(kgs[0] && fromKg(kgs[0], units) < bar * 0.95) ? bar : step };
+}
+
+/** The next weight there is, dir 1 for heavier and -1 for lighter. gap: at least this much of a step away, so 32 goes to 35 and not 32.5. */
+export function nextRung(kg, dir, units, { step, low }, gap = 0.5) {
+  const v = Math.round(fromKg(kg, units) * 100) / 100;
+  const s = step === 1 && (dir > 0 ? v >= 10 : v > 10) ? 2 : step;
+  const off = gap ? s * gap - 1e-6 : s * 1e-3;
+  return toKg(dir > 0 ? Math.max(low, Math.ceil((v + off) / s - 1e-6) * s) : Math.max(0, Math.floor((v - off) / s + 1e-6) * s), units);
+}
+
+/** One step harder: more weight, or less help. The last step of help stays. */
+export function addIncrement(kg, kind, units, grid = gridOf(kind, units, [kg])) {
   const inc = increment(kind, units);
   if (!inc) return kg;
   if (kind === 'assisted') { const v = fromKg(kg, units) - inc; return v > 1e-6 ? toKg(v, units) : kg; }
-  return toKg(fromKg(kg, units) + inc, units);
+  return nextRung(kg, 1, units, grid);
 }
 
-/** Easier by a share (0.1 is 10%): less weight, or a step or two more help. */
-export function easeWeight(kg, by, kind, units) {
-  return kind === 'assisted' ? toKg(fromKg(kg, units) + increment(kind, units) * (by >= 0.2 ? 2 : 1), units) : roundDownToIncrement(kg * (1 - by), kind, units);
+/** Easier by about a share (0.1 is 10%): the nearest weight there is, always at least a step down, or a step or two more help. The lightest there is stays. */
+export function easeWeight(kg, by, kind, units, grid = gridOf(kind, units, [kg])) {
+  if (kind === 'assisted') return toKg(fromKg(kg, units) + increment(kind, units) * (by >= 0.2 ? 2 : 1), units);
+  if (!increment(kind, units)) return kg;
+  const near = Math.round((fromKg(kg, units) * (1 - by)) / grid.step + 1e-9) * grid.step;
+  const to = Math.max(toKg(grid.low, units), Math.min(toKg(near, units), nextRung(kg, -1, units, grid)));
+  return to < kg - 1e-6 ? to : kg;
+}
+
+/** How far past what was meant a drop can go before it's too much. */
+const TOO_FAR = 0.05;
+/** The same for an easier day: {kg, kept}. kept: the next weight down is far too light, or there isn't one, so it stays and there should be fewer reps instead. */
+export function lighten(kg, by, kind, units, grid = gridOf(kind, units, [kg])) {
+  const to = easeWeight(kg, by, kind, units, grid);
+  return kind !== 'assisted' && (to === kg || 1 - to / kg > by + TOO_FAR + 1e-6) ? { kg, kept: true } : { kg: to, kept: false };
+}
+/** Reps in place of a lighter weight. */
+export const fewerReps = (r) => (r ? Math.max(1, Math.round(r * 0.8)) : r);
+
+/** At most this many more than the plan asks for. */
+const EXTRA = 5;
+/**
+ * Reps on every set before the next weight up. The top of the range, unless the jump is a big one, as from 10 kg to 12: then a few more first,
+ * so the heavier one can be done for repMin.
+ */
+export function repsToEarn(kg, next, { repMin, repMax }, kind) {
+  let r = repMax;
+  if (kind === 'assisted' || !(kg > 0)) return r;
+  while (r < Math.min(repMax + EXTRA, Math.max(20, repMax)) && kg * (1 + r / 30) * 1.02 < next * (1 + repMin / 30)) r++;
+  return r;
 }
 
 /** Is one weight harder than another? */

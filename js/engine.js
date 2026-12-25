@@ -1,6 +1,6 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { MUSCLES, findExercise, inSeconds, isTimed } from './data.js';
-import { loadKind, usesWeight, addIncrement, easeWeight, isHarder, roundDownToIncrement } from './units.js';
+import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
 import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
 
@@ -330,22 +330,25 @@ function breakBetween(dates, from, to) {
 }
 
 /** A weight for a new rep range from what was lifted in the old one, a couple of reps short of the limit. */
-function forNewRange(kg, sets, repMin, kind, units) {
+function forNewRange(kg, sets, repMin, units, grid) {
   const max = Math.max(...sets.map((s) => kg * (1 + s.reps / 30)));
   const to = Math.min(max / (1 + (repMin + 2) / 30), kg * 1.1);
-  return roundDownToIncrement(to, kind, units) || kg;
+  return Math.max(toKg(grid.low, units), toKg(Math.floor(fromKg(to, units) / grid.step + 1e-9) * grid.step, units));
 }
 
 /**
  * Suggest the next weight and reps for an exercise.
  * planned: {sets, repMin, repMax}. Returns null with no history, else {kg, reps[], reason}.
  * today and dates (liftDates) let it ease back in after time off. dates: [] looks at this exercise alone.
- * place is the profile it's done with, and maxKg the heaviest weight there: never suggest more than that.
+ * place is the profile it's done with, and maxKg the heaviest weight there: never suggest more than that. barKg is what the bar weighs.
+ * The result says which weights there are (`grid`, see gridOf()), and `kept` when it's easier by reps because the next weight down is too light.
  */
-export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null } = {}) {
+export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null, barKg = undefined } = {}) {
   if (!fullHistory?.length) return null;
   const history = historyAt(fullHistory, place, loadKind(ex));
-  const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates });
+  const grid = gridOf(loadKind(ex), units, history.flatMap((h) => h.sets.map((x) => x.kg || 0)), barKg);
+  const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates, grid });
+  if (s.kg) s.grid = grid;
   if (isTimed(ex.id)) s.timed = true;
   if (loadKind(ex) === 'assisted') s.help = true;
   if (!maxKg || s.kg <= maxKg + 1e-9) return s;
@@ -353,7 +356,7 @@ export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = f
   return { ...s, kg: maxKg, ...(lighter ? {} : { reps: s.reps.map(() => planned.repMax), reason: 'max_weight' }) };
 }
 
-function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates }) {
+function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates, grid }) {
   let history = fullHistory;
   let before = null; // the last session before a break we're still building back from
   let off = null;
@@ -375,25 +378,36 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
   const nSets = planned?.sets || last.sets.length;
   // The plan now asks for quite different reps, so last time's weight doesn't fit.
   const newRange = kg > 0 && last.repMin && last.repMax && (last.repMax < repMin || last.repMin > repMax);
-  if (newRange) kg = kind !== 'assisted' ? forNewRange(kg, top, repMin, kind, units) : last.repMax < repMin ? easeWeight(kg, 0.1, kind, units) : kg;
+  if (newRange) kg = kind !== 'assisted' ? forNewRange(kg, top, repMin, units, grid) : last.repMax < repMin ? easeWeight(kg, 0.1, kind, units) : kg;
   const lastReps = (i) => (newRange ? repMin : (top[i] ?? top[top.length - 1]).reps);
   const repsArr = (f) => Array.from({ length: nSets }, (_, i) => f(lastReps(i), i));
-  const less = (by) => easeWeight(kg, by, kind, units);
+  const soft = (by) => (kg ? lighten(kg, by, kind, units, grid) : { kg, kept: false });
+  // Back a step after falling short. When that's a big one, it starts further up the range.
+  const back = () => {
+    const to = kg ? easeWeight(kg, 0.1, kind, units, grid) : kg;
+    const can = to && to < kg * 0.85 ? Math.floor((kg / to) * (30 + top.reduce((a, s) => a + s.reps, 0) / top.length) - 30) - 2 : repMin;
+    return { kg: to, reps: repsArr(() => Math.max(repMin, Math.min(repMax, can))) };
+  };
 
-  if (off) return { kg: less(off.cut), days: off.days, reason: off.reason,
-    reps: repsArr((r) => (kg ? Math.max(repMin, Math.min(repMax, r)) : Math.max(step, Math.round((Math.min(repMax, r) * (1 - off.cut)) / step) * step))) };
-  if (deload) return { kg: less(0.1), reps: repsArr((r) => Math.min(r, repMax)), reason: 'deload' };
+  if (off) { const s = soft(off.cut); return { ...s, days: off.days, reason: off.reason,
+    reps: repsArr((r) => (s.kept ? fewerReps(Math.min(repMax, r)) : kg ? Math.max(repMin, Math.min(repMax, r)) : Math.max(step, Math.round((Math.min(repMax, r) * (1 - off.cut)) / step) * step))) }; }
+  if (deload) { const s = soft(0.1); return { ...s, reps: repsArr((r) => (s.kept ? fewerReps : (x) => x)(Math.min(r, repMax))), reason: 'deload' }; }
   if (newRange) return { kg, reps: repsArr(() => repMin), reason: 'range' };
-  if (kg && isStalled(history, repMin)) return { kg: less(0.1), reps: repsArr(() => repMin), reason: 'stall' };
-  if (isStuck(history, repMin, kind)) return { kg: less(0.1), reps: repsArr(() => repMin), reason: 'stuck' };
+  const lower = kind === 'assisted' || !kg || back().kg < kg; // with nothing lighter there's nowhere to step back to
+  // A big jump takes a while to grow into: short of the range at first, but not losing reps, isn't a stall.
+  const from = history.map(main).find((x) => x !== kg);
+  const count = (h) => h.sets.reduce((a, s) => a + s.reps, 0);
+  const settling = kind !== 'assisted' && from && from < kg * 0.87 && main(history[1]) === kg && count(history[0]) >= count(history[1]);
+  if (kg && lower && !settling && isStalled(history, repMin)) return { ...back(), reason: 'stall' };
+  if (lower && isStuck(history, repMin, kind)) return { ...back(), reason: 'stuck' };
   const allTop = top.every((s) => s.reps >= repMax);
   const allMin = top.every((s) => s.reps >= repMin);
   // Strength comes back faster than it was built: climb in bigger steps until the old weight.
   const old = before ? main(before) : 0;
   if (allMin && old && kind === 'assisted' && isHarder(old, kg, kind)) return { kg: addIncrement(kg, kind, units), reps: repsArr(() => repMin), reason: 'rebuild' };
   if (allMin && old > kg && kind !== 'assisted') {
-    const half = roundDownToIncrement(Math.min(kg + (old - kg) / 2, kg * REBUILD_STEP), kind, units);
-    return { kg: Math.min(old, Math.max(half, addIncrement(kg, kind, units))), reps: repsArr(() => repMin), reason: 'rebuild' };
+    const half = toKg(Math.floor(fromKg(Math.min(kg + (old - kg) / 2, kg * REBUILD_STEP), units) / grid.step + 1e-9) * grid.step, units);
+    return { kg: Math.min(old, Math.max(half, addIncrement(kg, kind, units, grid))), reps: repsArr(() => repMin), reason: 'rebuild' };
   }
   // Effort (reps in reserve), when logged: a set taken to failure holds the weight; every set
   // with 3+ in reserve earns a double step.
@@ -401,8 +415,11 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
   const logged = rirs.length === top.length && rirs.length > 0;
   if (allTop) {
     if (logged && Math.min(...rirs) <= 0) return { kg, reps: repsArr((r) => Math.min(r, repMax)), reason: 'top_hard' };
-    let next = addIncrement(kg, kind, units);
-    if (logged && Math.min(...rirs) >= 3) next = addIncrement(next, kind, units);
+    let next = addIncrement(kg, kind, units, grid);
+    // A big jump, as on small dumbbells, takes a few more reps first.
+    const need = maxKg && next > maxKg + 1e-9 ? repMax : repsToEarn(kg, next, planned, kind);
+    if (next !== kg && top.some((s) => s.reps + (logged ? s.rir : 0) < need)) return { kg, reps: repsArr((r) => Math.min(need, r + step)), reason: 'earn' };
+    if (logged && Math.min(...rirs) >= 3) next = addIncrement(next, kind, units, grid);
     if (maxKg && next > maxKg + 1e-9) {
       if (kg >= maxKg - 1e-9) return { kg, reps: repsArr((r) => r + step), reason: 'max_weight' };
       next = maxKg;
@@ -418,8 +435,9 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
 export const REASON_TEXT = {
   increase: 'Add weight: you hit the top of the range',
   reps: 'Same weight, one more rep',
+  earn: 'Same weight, a few more reps: the next one up is a big jump',
   repeat: 'Same weight: one more rep on the sets that fell short',
-  stall: 'Stalled twice: drop 10% and build back up',
+  stall: 'Stalled twice: a step lighter, then build back up',
   deload: 'Deload week: lighter weight',
   reps_only: 'Top of range: add reps, load or a harder variation',
   top_hard: 'Top of range but at your limit: repeat once more',
@@ -427,7 +445,7 @@ export const REASON_TEXT = {
   layoff: 'After a break: start lighter, then build back up',
   rusty: 'A while since this one: start lighter',
   range: 'New rep range: weight changed to suit',
-  stuck: 'Stuck here: drop 10% and build back up',
+  stuck: 'Stuck here: a step lighter, then build back up',
   rebuild: 'Building back up to where you were',
   short_rest: 'Shorter rests cost a few reps at first: repeat this weight',
   test: 'Test day: build up in singles, resting a few minutes. Use safety bars or a spotter',
@@ -475,7 +493,14 @@ const HOLD_TEXT = {
   rusty: 'A while since this one: shorter holds to start',
   short_rest: 'Shorter rests cost a few seconds at first: repeat these',
 };
-export const reasonText = (sug) => (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
+/** The same weight on an easier day, because the next one down is far too light. */
+const KEPT_TEXT = {
+  deload: 'Lighter week: same weight, fewer reps',
+  layoff: 'After a break: fewer reps, then build back up',
+  rusty: 'A while since this one: fewer reps to start',
+  light: 'Light workout: fewer reps and a set less',
+};
+export const reasonText = (sug) => (sug.kept && KEPT_TEXT[sug.reason]) || (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
 /** Exercises stalled with their latest session within the last 14 days. */
 export function stalledExercises(workouts, today) {
