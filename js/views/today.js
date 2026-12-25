@@ -87,12 +87,12 @@ export function render(root, ctx) {
   const lines = [
     ahead,
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    // A backup to do takes this line's room, so Home stays one screen. The order is in Plan.
+    // A backup to do takes this line's room, or the last one's, so Home stays one screen. Both are in the other tabs.
     names.length && !done && !backup ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !rest && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
     insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three), goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
-    insight ? null : strength].filter(Boolean);
+    insight || (backup && !names.length) ? null : strength].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
   if (!insight) stack.append(weekCard(ctx, g, today, plan ? restDays(st, Array.from({ length: 7 }, (_, i) => addDays(wk, i)), today).filter((d) => d !== today || rest || away) : []));
@@ -349,12 +349,12 @@ function welcomeCard(ctx) {
     h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard({ first: true }) }, 'Set up my plan'),
     h('div.row.nowrap.even',
       h('button.link-btn', { type: 'button', onclick: () => ctx.commit((s) => { s.onboarded = true; }) }, 'Not now'),
-      ctx.state.metrics.length ? null : h('button.link-btn', { type: 'button', onclick: () => {
+      ctx.state.metrics.length ? null : h('button.link-btn', { type: 'button', 'aria-label': 'See an example', onclick: () => {
         const { settings, user } = store.get();
         const demo = withSampleData({ ...defaults(), user: clone(user) }, todayFn());
         demo.settings.theme = settings.theme;
         store.replace(demo);
         toast('Showing example data. Erase it in Settings.', { ms: 6000 });
-      } }, 'See an example')),
-    h('button.link-btn', { type: 'button', onclick: () => doImport() }, 'Restore a backup'));
+      } }, 'Example'),
+      h('button.link-btn', { type: 'button', onclick: () => doImport() }, 'Restore backup')));
 }

@@ -13,11 +13,13 @@ import { lightWeeks } from '../goals.js';
 import { lastLighterWeek } from '../rotation.js';
 import { restingInsight, wasAwayInsight } from './away.js';
 
+/** After "Not now". */
+const LIGHTER_QUIET = 21;
 /** A lighter week every so often. Quiet if the coach has just asked about recovery. */
 function lighterInsight(ctx, { today, wk }) {
   const st = ctx.state;
   const next = addDays(wk, 7);
-  if (st.dismissed?.deload === wk || st.lastDeloadWeek > wk || st.plans[wk]?.deload) return null;
+  if ((st.dismissed?.deload && daysBetween(st.dismissed.deload, wk) < LIGHTER_QUIET) || st.lastDeloadWeek > wk || st.plans[wk]?.deload) return null;
   if ((st.coach?.log || []).some((x) => x.key === 'slip' && daysBetween(x.date, today) < 28)) return null;
   // A goal already has a lighter week coming.
   if (lightWeeks(st.liftGoals).some((w) => w >= wk && w <= addDays(wk, 14))) return null;
@@ -30,7 +32,7 @@ function lighterInsight(ctx, { today, wk }) {
       store.commit((x) => { x.lastDeloadWeek = next; });
       toast('Next week will be lighter', { action: 'Undo', ms: 7000, onAction: () => store.commit((x) => { Object.assign(x, was); }) });
     } }],
-    no: { run: () => store.commit((x) => { x.dismissed.deload = wk; }), say: 'Hidden until next week' } };
+    no: { run: () => store.commit((x) => { x.dismissed.deload = wk; }), say: `Hidden for ${LIGHTER_QUIET / 7} weeks` } };
 }
 
 /** Not about training, so it stays a small line of its own, once a week at most, and nothing else asks. */

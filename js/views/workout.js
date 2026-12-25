@@ -352,7 +352,7 @@ function feelCard(st, w) {
   const canPush = !D.takingItEasy(st, w.date) && !(w.before || w.exercises).some((e) => e.test || e.suggestion?.reason === 'layoff');
   const value = D.isLight(w.feel) ? 'light' : w.feel || 'normal';
   const row = canPush && value !== 'light' ? D.pushedInRow(st.workouts, todayFn()) : 0;
-  const text = value === 'light' ? 'About 15% lighter with a set less. It won\'t count towards your strength or your next weights.' : value === 'push' ? pushText(st, w) : null;
+  const text = value === 'light' ? 'Lighter weights and a set less. It won\'t count towards your strength or your next weights.' : value === 'push' ? pushText(st, w) : null;
   const pick = segmented({ small: true, label: 'How hard today', value, options: [{ value: 'light', label: 'Light' }, { value: 'normal', label: 'Normal' }, ...(canPush ? [{ value: 'push', label: 'Push' }] : [])],
     onChange: (v) => { commitAW((a, s) => setFeel(a, s, v === 'normal' ? null : v), { rerender: true }); root().querySelector('.feel [aria-checked="true"]')?.focus({ preventScroll: true }); } });
   return h('div.feel', h('div.feel-top', h('span.small.muted', 'How hard today?'), pick),

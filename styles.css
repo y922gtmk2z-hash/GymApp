@@ -612,6 +612,7 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .home-line.two .grow > span { display: block; }
 .home-lines .home-line:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .stack.home { --gap: 10px; }
+@media (max-height: 780px) { .stack.home { --gap: 8px; } .stack.home:has(.insight) { --gap: 7px; } .home-line { min-height: 44px; } }
 /* Strength: four parts, one for each level. */
 .level-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .level-bar i { height: 6px; border-radius: 99px; background: var(--track); overflow: hidden; }
