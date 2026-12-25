@@ -332,9 +332,9 @@ export function validate(s) {
 /** Parse, migrate and validate backup text. Returns {ok, state?, errors[]}. */
 export function parseBackup(text) {
   let obj;
-  try { obj = JSON.parse(text); } catch { return { ok: false, errors: ['File is not valid JSON'] }; }
-  if (!isObj(obj)) return { ok: false, errors: ['Not a JSON object'] };
-  if (obj.app !== undefined && obj.app !== 'gym-pwa') return { ok: false, errors: ['This is not a Gym backup file'] };
+  try { obj = JSON.parse(text); } catch { return { ok: false, errors: ['this isn\'t a Gym backup file'] }; }
+  if (!isObj(obj)) return { ok: false, errors: ['this isn\'t a Gym backup file'] };
+  if (obj.app !== undefined && obj.app !== 'gym-pwa') return { ok: false, errors: ['this isn\'t a Gym backup file'] };
   const data = obj.app === 'gym-pwa' ? obj.data : obj;
   let state;
   try { state = migrate(structuredCloneSafe(data)); } catch (e) { return { ok: false, errors: [e.message] }; }

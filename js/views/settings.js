@@ -122,7 +122,7 @@ function renderSettings(root, ctx) {
       field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) })),
       h('div.field', h('span.lab', 'Compare your strength with'),
         segmented({ label: 'Compare your strength with', value: s.standards, options: [{ value: 'male', label: 'Men' }, { value: 'female', label: 'Women' }],
-          onChange: (v) => quiet((st) => { st.settings.standards = v; }) }), h('small.hint', 'For your strength level on Home. It also uses your weight.'))),
+          onChange: (v) => quiet((st) => { st.settings.standards = v; }) }), h('small.hint', 'For your strength level on Home. It also uses the last weight you logged.'))),
     group('Display',
       h('div.field', h('span.lab', 'Theme'),
         segmented({ label: 'Theme', value: s.theme, options: [{ value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }],
@@ -170,21 +170,21 @@ function renderBackup(root, ctx) {
   const sum = summarize(st);
   root.append(h('div.stack',
     h('div.card',
-      h('h2', 'Export'),
-      h('p.muted.small', 'Saves everything (plans, workouts, check-ins, settings) as a JSON file. Keep a copy in Files or iCloud Drive.'),
-      h('p.small', last ? `Last export: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Never exported.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
+      h('h2', 'Back up'),
+      h('p.muted.small', 'One file with everything: your plan, workouts, goals, weight and settings. Save it to iCloud Drive and it\'s there on your next phone too.'),
+      h('p.small', last ? `Last backup: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Not backed up yet.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
       h('button.btn.primary.block', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup')),
     h('div.card',
       h('h2', 'Spreadsheet export'),
-      h('p.muted.small', 'CSV files open in Numbers or Excel. They are for looking at your data, not for restoring it.'),
+      h('p.muted.small', 'Not a backup. These are for looking at your data in Numbers or Excel.'),
       h('div.stack.tight',
         h('button.btn.block', { type: 'button', onclick: () => saveFile(setsCsv(ctx.state.workouts, { exercise: (id) => exName(ctx.state, id) }), `gym-sets-${isoDate()}.csv`, 'text/csv') }, 'Sets (one row per set)'),
         h('button.btn.block', { type: 'button', onclick: () => saveFile(cardioCsv(ctx.state.workouts, { activity: (id) => actName(ctx.state, id) }), `gym-cardio-${isoDate()}.csv`, 'text/csv') }, 'Cardio'),
         h('button.btn.block', { type: 'button', onclick: () => saveFile(checkinsCsv(ctx.state.metrics), `gym-checkins-${isoDate()}.csv`, 'text/csv') }, 'Check-ins'))),
     h('div.card',
-      h('h2', 'Import'),
-      h('p.muted.small', 'Replaces all data on this device with the backup. The file is checked first.'),
-      h('button.btn.block', { type: 'button', onclick: () => doImport() }, 'Import backup…')),
+      h('h2', 'Restore'),
+      h('p.muted.small', 'Puts everything back from your backup file, and replaces what\'s on this phone. On a new phone, tap Restore backup on the first screen.'),
+      h('button.btn.block', { type: 'button', onclick: () => doImport() }, 'Restore backup')),
     h('div.card.flat',
       h('div.small', `${sum.workouts} workouts · ${sum.metrics} check-ins · ${sum.plans} weekly plans`),
       h('div.small', 'Storage: ', backend(), ' · ', persisted)),
@@ -197,7 +197,7 @@ export async function doExport(ctx) {
   ctx.commit((s) => { s.lastExportAt = now.getTime(); }, { silent: true });
   const text = makeBackup(store.get(), now);
   const res = await saveFile(text, `gym-backup-${isoDate(now)}.json`, 'application/json');
-  if (res !== 'cancelled') toast('Backup exported');
+  if (res !== 'cancelled') toast('Backup saved');
   else ctx.commit((s) => { s.lastExportAt = before; }, { silent: true });
   ctx.rerender();
 }
@@ -208,7 +208,7 @@ export async function doImport() {
   if (!text) return;
   const r = parseBackup(text);
   if (!r.ok) {
-    toast('Import failed: ' + r.errors.slice(0, 2).join('; '), { ms: 6000 });
+    toast('Couldn\'t restore: ' + r.errors.slice(0, 2).join('; '), { ms: 6000 });
     console.warn(r.errors);
     return;
   }
@@ -218,7 +218,7 @@ export async function doImport() {
     { ok: 'Replace', danger: true });
   if (!ok) return;
   store.replace(r.state);
-  toast('Backup imported');
+  toast('Backup restored');
 }
 
 

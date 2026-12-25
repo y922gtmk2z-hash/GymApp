@@ -6,7 +6,8 @@ import { BASELINE } from '../steps.js';
 import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
 import { isPair } from '../counting.js';
-import { today as todayFn, daysBetween, parseNum, uid } from '../util.js';
+import { weighIn } from '../ready.js';
+import { today as todayFn, daysBetween, fmtDate, parseNum, uid } from '../util.js';
 import { exById, exName, howBtn, library } from './common.js';
 
 /** Asked for once. After "Not now", it stays away this long. */
@@ -138,6 +139,13 @@ function moveRow(st, m) {
     h('div.small', `${exName(st, m.exId)}: ${did}. `, h('span.muted', next)));
 }
 
+/** Whose levels they are: the weight is theirs, and says where it came from. */
+function weightText(st, kg) {
+  const { date } = weighIn(st.metrics, todayFn());
+  const on = date === todayFn() ? 'today' : `on ${fmtDate(date)}`;
+  return `The levels are set for you: a ${st.settings.standards === 'male' ? 'man' : 'woman'} weighing ${near(st, kg)}, which you logged ${on}. When you log a new weight, they change with it.`;
+}
+
 /** The four movements, what's holding the level back, and how it's worked out. */
 export function strengthSheet() {
   const st = store.get();
@@ -146,7 +154,6 @@ export function strengthSheet() {
   const known = s.moves.filter((m) => !m.finding);
   const b = s.behind;
   const gain = s.need ? null : gainText(gainNow(st, todayFn()));
-  const men = st.settings.standards === 'male';
   sheet('Your strength', h('div.stack',
     s.need ? h('div', h('h2', 'Finding your level'), h('p.muted', `It shows once ${LEAST} of these have ${BASELINE} sessions each.`))
       : h('div.level-now', h('div.level-top', h('h2', LEVELS[s.level - 1]), h('span.muted.num', `Level ${s.level}`)), levelBar(s.score),
@@ -156,7 +163,8 @@ export function strengthSheet() {
     !s.need && b && known.length > 1 ? h('div.level-next', howBtn(st, b.exId), h('span.grow', h('b', `${labelOf(b).label} has the most room`), h('span.small.muted.block', b.body ? `More reps on your ${exName(st, b.exId).toLowerCase()} take it towards ${LEVELS[b.level]}.` : `About ${near(st, Math.max(1, Math.ceil(b.targets[b.level - 1] - b.kg)))} more${each(st, b)} on your ${exName(st, b.exId).toLowerCase()} takes it to ${LEVELS[b.level]}.`))) : null,
     h('div', s.moves.map((m) => moveRow(st, m))),
     h('div.stack.tight', h('h3', 'How it works'),
-      h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks. You never need to test it. Your level is the average, set for ${men ? 'men' : 'women'} at ${near(st, s.weightKg)}.`),
-      h('p.small.muted', 'The levels on your graphs in Progress are where they start at your weight now. Chest, back and legs have their own. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
+      h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks. You never need to test it. Your level is their average.`),
+      h('p.small.muted', weightText(st, s.weightKg)),
+      h('p.small.muted', 'The levels on your graphs in Progress are where they start at that weight. Chest, back and legs have their own. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
       h('p.small.muted', `It's a guide: published standards differ.${known.some((m) => m.rough) ? ' Some of your lifts are converted from a similar exercise, so they\'re rougher.' : ''}`))));
 }

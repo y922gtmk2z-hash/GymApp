@@ -80,7 +80,7 @@ All paths are relative, so it works under the repository sub-path as is. The `.n
 ## Your data
 
 - Data is stored on the phone in the app's own storage. Deleting the home-screen app or clearing Safari website data deletes it.
-- **Back up regularly:** Settings > Backup > Export backup. Save the file to Files or iCloud Drive. Import restores it on any device. The app reminds you after your first 3 workouts, then after every 8 or once a month.
+- **Back up regularly:** Settings > Backup > **Export backup** makes one file with everything in it. Save it to iCloud Drive. On a new phone, open the app and tap **Restore backup** on the first screen. The app reminds you after your first 3 workouts, then after every 8 or once a month.
 
 ## Things to check on your iPhone
 

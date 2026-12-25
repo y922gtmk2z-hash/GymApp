@@ -21,7 +21,7 @@ test('backup round trip is deep-equal', () => {
 });
 
 test('rejects non-JSON and foreign files with readable errors', () => {
-  assert.deepEqual(parseBackup('nope').errors, ['File is not valid JSON']);
+  assert.deepEqual(parseBackup('nope').errors, ['this isn\'t a Gym backup file']);
   assert.equal(parseBackup(JSON.stringify({ app: 'other', data: {} })).ok, false);
   const bad = defaults();
   bad.workouts = [{ id: 'x', date: 'yesterday', exercises: [] }];

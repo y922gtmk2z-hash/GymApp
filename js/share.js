@@ -5,11 +5,13 @@ export async function saveFile(text, filename, mime) {
   try {
     const file = new File([blob], filename, { type: mime });
     if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: filename });
+      // Only the file: iPhones save a title or text as a second file beside it.
+      await navigator.share({ files: [file] });
       return 'shared';
     }
   } catch (e) {
-    if (e?.name === 'AbortError') return 'cancelled';
+    // Closed, or already open from an earlier tap: a download now would be a second copy.
+    if (e?.name === 'AbortError' || e?.name === 'InvalidStateError') return 'cancelled';
     // fall through to download
   }
   const url = URL.createObjectURL(blob);

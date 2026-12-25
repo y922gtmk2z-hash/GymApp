@@ -55,11 +55,13 @@ function says(ex, other) {
   return other.primary !== 'core' && ex.secondary.includes(other.primary) ? 0.5 : 0;
 }
 
-/** Your weight around a date, or null without one from the last six months. */
-export function weightAt(metrics, date) {
-  const m = (metrics || []).filter((x) => Number.isFinite(x.weightKg) && x.date <= date && x.date > addDays(date, -180)).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-  return m ? m.weightKg : null;
+/** The last check-in with a weight up to a date, or null without one from the last six months. */
+export function weighIn(metrics, date) {
+  return (metrics || []).filter((x) => Number.isFinite(x.weightKg) && x.date <= date && x.date > addDays(date, -180)).sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
 }
+
+/** Your weight around a date, or null. */
+export const weightAt = (metrics, date) => weighIn(metrics, date)?.weightKg ?? null;
 
 /** Lifts for the same muscles, then and now: {pct, lifts: [{exId, was, now, pct, body}]}, closest first. Null with too little to go on. */
 export function gains(ex, { workouts, library, since, today }) {

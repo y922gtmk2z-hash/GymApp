@@ -93,7 +93,7 @@ Every place that asks one of these uses the same function. Don't work one out ag
 - The installed app has its own storage, which iOS clears if the app is deleted. Backups are the only protection.
 - Nothing runs while the phone is locked, so timers work from timestamps and say "Rest over" on return. There's no beep then, or in silent mode.
 - No vibration. Keeping the screen on needs iOS 18.4 once installed: check for it and fail quietly.
-- Save files through the share sheet (`js/share.js`): downloads are unreliable in an installed app.
+- Save files through the share sheet (`js/share.js`): downloads are unreliable in an installed app. Share the file alone: a title or text is saved as a second file. A backup is always one file with everything in it.
 - Number fields need text of at least 16px, or the page zooms, and must accept a comma as well as a point.
 - The home screen icon is `apple-touch-icon`, not the manifest's.
 
