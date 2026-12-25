@@ -98,7 +98,9 @@ export function awayCard(today) {
 
 /** On the Plan page: any time off still to come, or a way to add some. */
 export function awayRow(today) {
-  const next = store.get().away.filter((a) => a.to >= today).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
+  // Trained today after all: today's no longer a day off.
+  const from = firstFree({ ...store.get(), away: [] }, today);
+  const next = store.get().away.filter((a) => a.to >= from).sort((a, b) => (a.from < b.from ? -1 : 1))[0];
   return h('button.btn.block', { type: 'button', onclick: () => awaySheet(next || null) }, icon('moon'), next ? `${Aw.isRest(next) ? 'Rest' : 'Away'} ${span(next)}` : 'Time off');
 }
 

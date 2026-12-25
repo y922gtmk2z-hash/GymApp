@@ -17,7 +17,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Needs a tweak:** when something's really wrong, Plan says so. **Fix it** puts it right, and **See every change** shows how. Under target for a muscle? **Reach my targets** shows what would get you there.
 - **Training style:** fitness, muscle or strength, extra work for some muscles, paired exercises for short sessions, or a 4 to 6 week block.
 - **At home today?** Tap **At home** on Home. Exercises change to ones you can do there, for that day only.
-- **Rest days and time off:** rest tomorrow from Home after a workout, or rest today from **Something else**. Longer breaks go in Plan > **Time off**: weeks with 3 or more days away don't break your streak, and weights start lighter after two weeks.
+- **Rest days and time off:** rest tomorrow from Home after a workout, or rest today from **Something else**. Fancy training on a rest day? **Train anyway** offers any workout in your plan, a quick one or cardio, and it stays a rest day until you start. Longer breaks go in Plan > **Time off**: weeks with 3 or more days away don't break your streak, and weights start lighter after two weeks.
 
 ### In the gym
 - **Light, Normal or Push:** choose before the first set. Light has less weight and a set fewer, and doesn't count towards your strength. Push adds a set to your two main lifts and tries the next weight where you've nearly earned it.

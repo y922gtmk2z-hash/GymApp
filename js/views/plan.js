@@ -163,9 +163,9 @@ const findOpen = (id) => store.get().plans[weekStart(todayFn())]?.sessions.find(
 
 /**
  * Change the next workout: tap muscles on or off, then adjust the exercises if you like. Saved as you go, for this time only,
- * with one tap to keep it for every time. startWith(exId) offers to start with an exercise.
+ * with one tap to keep it for every time. startWith(exId) offers to start with an exercise; after() runs when it closes without one.
  */
-export function editSession(id, { startWith = null } = {}) {
+export function editSession(id, { startWith = null, after = null } = {}) {
   const plan = ensurePlan();
   const s0 = clone(findOpen(id));
   const start = JSON.stringify(s0.exercises);
@@ -214,10 +214,12 @@ export function editSession(id, { startWith = null } = {}) {
     list.redraw();
   };
   const list = exerciseListEditor({ get: () => xs, set: save, profile, goal, onDraw: () => refresh(),
-    action: startWith ? (exId) => ({ label: 'Start with this exercise', run: () => { close(); startWith(exId); } }) : null });
+    action: startWith ? (exId) => ({ label: 'Start with this exercise', run: () => { after = null; close(); startWith(exId); } }) : null });
   body = h('div.stack', time, muscles, said, list, h('div.sheet-foot', done));
   refresh();
   close = sheet(s0.name, body, { onClose: () => {
+    // Once this sheet has gone.
+    setTimeout(() => after?.());
     const s = findOpen(id);
     if (!s || JSON.stringify(s.exercises) === start) return;
     const oneOff = s.usual || s.test || plan.deload || s.exercises.some((e) => e.was);

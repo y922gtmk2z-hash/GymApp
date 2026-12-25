@@ -56,14 +56,14 @@ export function render(root, ctx) {
   const tomorrow = addDays(today, 1);
   const restNow = plan ? restOn(st, today, today) : null;
   const restNext = plan ? restOn(st, tomorrow, today) : null;
-  const rest = !!restNow && !running && !away && !picked && !(restNow === 'due' && trainAnyway === today);
+  const rest = !!restNow && !running && !away && !picked;
   const main = running || (away || rest || done ? null : todo[0]);
   const insight = findInsight(ctx, { today, wk, away });
   if (insight) stack.append(insightCard(insight, today));
   if (!plan) {
     stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose how often you train and what to work on. It takes about a minute.'),
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
-  } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, last, today, restNow === 'chosen') : doneCard(ctx, did)));
+  } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, todo.filter((s) => last[s.dayId]?.date !== today), last, today, restNow === 'chosen') : doneCard(ctx, did)));
 
   const backup = away || st.activeWorkout ? null : backupLine(ctx, today);
   if (backup) stack.append(backupRow(backup));
@@ -89,7 +89,8 @@ export function render(root, ctx) {
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // A backup to do takes this line's room, or the last one's, so Home stays one screen. Both are in the other tabs.
     names.length && !done && !backup ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
-    done ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !rest && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
+    // On a rest day, Train anyway has all of these.
+    done || rest ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
     insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three), goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
     insight || (backup && !names.length) ? null : strength].filter(Boolean);
@@ -105,8 +106,6 @@ const line = (ic, text, { onclick, end = null, label = null, tone = '' }) => h('
 
 const weekText = (g) => (g.week.away ? 'Week paused' : g.week.hit ? `Weekly goal met: ${g.week.days} of ${g.week.goal} days` : `${g.week.days} of ${g.week.goal} days this week`);
 
-let trainAnyway = null; // the day someone chose to train on their rest day
-
 /** The names of what follows. Rest days in a row are said once. */
 function followOn(cards, todo) {
   const out = [];
@@ -118,13 +117,21 @@ function followOn(cards, todo) {
   return out;
 }
 
-/** The plan has a rest day today, or someone chose one. Never a block: one tap brings the next one up. */
-function restCard(ctx, last, today, chosen) {
+/** The plan has a rest day today, or someone chose one. Never a block, and it stays a rest day until something's started. */
+function restCard(ctx, todo, last, today, chosen) {
   const { sessions } = ctx.state.routine;
   return h('section.card.hero.rest-day', { 'aria-label': 'Rest day' },
     h('div.hero-top', h('div.grow', h('div.eyebrow', 'Rest day'), h('h2.hero-title', chosen ? 'Enjoy the day off' : 'Time to recover'), h('p.muted', chosen ? weekNote(today) || 'Your plan carries on where you left off.' : 'It\'s in your plan. Your next workout waits.')), h('span.hero-ic', icon('moon'))),
     h('div.hero-list', sessions.map((d) => h('div', h('span.clip', d.name), h('span.muted', last[d.id] ? agoText(last[d.id].date, today) : '')))),
-    h('button.btn.on-hero.block', { type: 'button', onclick: () => { if (chosen) trainAfterAll(today); else { trainAnyway = today; ctx.commit(() => {}); } } }, 'Train anyway'));
+    ctx.state.activeWorkout ? null : h('button.btn.on-hero.block', { type: 'button', onclick: () => trainSheet(ctx, todo, last, today) }, 'Train anyway'));
+}
+
+/** Training on a rest day: any workout in the plan, next one first, a quick one, or cardio. Only looking changes nothing. */
+function trainSheet(ctx, todo, last, today) {
+  sheet('Train anyway', (close) => h('div.stack',
+    h('p.small.muted', 'Take a look at any of them. It stays a rest day until you start one.'),
+    todo.length ? h('div.stack.tight', h('h3.group', 'From your plan'), todo.map((s, i) => sessionRow(ctx.state, s, last, today, { next: !i, onclick: () => { close(); lookSheet(ctx, s.id, i ? 'From your plan' : undefined); } }))) : null,
+    otherWays(ctx, close)));
 }
 
 /** Everything done today, whether or not it was in the plan. */
@@ -160,24 +167,30 @@ function tomorrowRow(next, rest, date, shown) {
     rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest tomorrow'));
 }
 
-/** What's in a workout, before deciding to do it. Only its button starts it. */
-function lookSheet(ctx, s) {
-  const st = ctx.state;
-  const labels = supersetLabels(s.exercises);
-  const close = sheet(s.name, h('div.stack',
-    h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'),
-      h('div', h('b', 'Next in your plan'), h('div.muted', `About ${sessionMinutes(s)} min`), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
+/** What's in a workout, before deciding to do it, and the same ways to change it as on Home. Only its button starts it. */
+function lookSheet(ctx, id, where = 'Next in your plan') {
+  const find = () => openSessions(ensurePlan(), store.get().workouts).find((x) => x.id === id);
+  const body = h('div.stack');
+  const close = sheet(find().name, body);
+  const draw = () => {
+    const s = find();
+    const st = store.get();
+    const labels = supersetLabels(s.exercises);
+    const acts = sessionActs(ctx, s, { before: close, moved: () => { draw(); body.querySelector('.act:last-child')?.focus(); }, edited: () => lookSheet(ctx, id, where) });
+    body.replaceChildren(h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'),
+      h('div', h('b', where), h('div.muted', `About ${sessionMinutes(s)} min`), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
+    h('div.acts.plain-acts', acts),
     h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
       h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId))))),
-    h('div.sheet-foot', h('div.row.nowrap',
-      h('button.btn.big', { type: 'button', onclick: () => { close(); editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }); } }, icon('edit'), 'Edit'),
-      h('button.btn.primary.big.grow', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id); } }, icon('play'), 'Start workout')))));
+    h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', onclick: () => { close(); ctx.startWorkout(id); } }, icon('play'), 'Start workout')));
+  };
+  draw();
 }
 
 /** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Both open first: neither starts on one tap. */
 function againRow(ctx, s, when) {
   return h('div.quick-row.again',
-    s ? h('button.quick-btn', { type: 'button', 'aria-label': `${when}: ${s.name}`, onclick: () => lookSheet(ctx, s) }, icon('plan'), h('span', h('small', when), h('b', s.name))) : null,
+    s ? h('button.quick-btn', { type: 'button', 'aria-label': `${when}: ${s.name}`, onclick: () => lookSheet(ctx, s.id) }, icon('plan'), h('span', h('small', when), h('b', s.name))) : null,
     h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('b', 'Quick workout')));
 }
 
@@ -257,25 +270,29 @@ function shortSheet(ctx, s) {
     h('div.chip-grid.two', [15, 20, 30, 45].filter((m) => m < full).map((m) => h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
 }
 
+/** A workout to choose: what it trains, how long it takes and when it was last done. */
+const sessionRow = (st, s, last, today, { next = false, onclick }) => h('button.swap-row', { type: 'button', onclick }, bodyFig(sessionLevels(st, s), '.small-fig'),
+  h('span.grow', h('b', s.name), h('span.small.muted', `${next ? 'Next · ' : ''}${sessionMinutes(s)} min · ${last[s.dayId] ? `done ${agoText(last[s.dayId].date, today)}` : 'not done yet'}`)));
+
+/** What isn't in the plan. */
+const otherWays = (ctx, close, ...more) => h('div.quick-row',
+  h('button.quick-btn.main', { type: 'button', onclick: () => { close(); quickSheet(); } }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))),
+  h('button.quick-btn', { type: 'button', onclick: () => { close(); ctx.quickCardio(); } }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity'))), more);
+
 /** Not this workout: another from the plan, one made on the spot, or cardio. */
 function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
   const st = ctx.state;
   sheet('Something else', (close) => {
-    const row = (s) => h('button.swap-row', { type: 'button', onclick: () => {
+    const row = (s) => sessionRow(st, s, last, today, { onclick: () => {
       close();
       const { routine } = clone(store.get());
       ctx.commit((x) => { x.routine = { ...x.routine, pick: { day: s.dayId, date: today, at: Date.now() } }; });
       window.scrollTo({ top: 0 });
       toast(`${s.name} is next`, { action: 'Undo', ms: 7000, onAction: () => ctx.commit((x) => { x.routine = routine; }) });
-    } }, bodyFig(sessionLevels(st, s), '.small-fig'),
-    h('span.grow', h('b', s.name), h('span.small.muted', `${sessionMinutes(s)} min · ${last[s.dayId] ? `done ${agoText(last[s.dayId].date, today)}` : 'not done yet'}`)));
-    const go = (run) => () => { close(); run(); };
+    } });
     return h('div.stack',
       others.length && !st.activeWorkout ? h('div.stack.tight', h('h3.group', 'From your plan'), h('p.small.muted', 'It goes first, and the others keep their turn.'), others.map(row)) : null,
-      h('div.quick-row',
-        h('button.quick-btn.main', { type: 'button', onclick: go(quickSheet) }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))),
-        h('button.quick-btn', { type: 'button', onclick: go(() => ctx.quickCardio()) }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity'))),
-        canRest ? h('button.quick-btn.rest-pick', { type: 'button', onclick: go(() => takeRest(today)) }, icon('moon'), h('span', h('b', 'Rest today'), h('small', 'Your plan waits'))) : null));
+      otherWays(ctx, close, canRest ? h('button.quick-btn.rest-pick', { type: 'button', onclick: () => { close(); takeRest(today); } }, icon('moon'), h('span', h('b', 'Rest today'), h('small', 'Your plan waits'))) : null));
   });
 }
 
@@ -286,23 +303,27 @@ function trainedLine(st, s, today, last) {
   return `${t.muscles ? `${muscleText(t.muscles)} trained` : 'Last trained'} ${agoText(t.date, today)}`;
 }
 
+/** Edit, Shorten, and somewhere else. In a sheet: `before` closes it, `moved` and `edited` show the change. */
+function sessionActs(ctx, s, { resume = false, before = () => {}, moved = () => {}, edited = null } = {}) {
+  const st = store.get();
+  const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
+  return [
+    act('edit', 'Edit', 'Edit muscles and exercises', () => { before(); if (resume) ctx.editMuscles(); else editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }), after: edited }); }),
+    !resume && sessionMinutes(s) > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => { before(); shortSheet(ctx, s); }) : null,
+    !resume && !s.test && st.profiles.length > 1 ? placeAct(st, s, act, moved) : null,
+  ].filter(Boolean);
+}
+
 function sessionCard(ctx, s, { last, today }) {
   const st = ctx.state;
   const resume = st.activeWorkout?.sessionId === s.id;
-  const mins = sessionMinutes(s);
   const muscles = [...new Set(s.exercises.slice().sort((a, b) => b.sets - a.sets).map((e) => e.muscle))];
   // Most names already say what's trained; only spell it out when they don't.
   const named = muscleGroups(muscles).every((m) => s.name.toLowerCase().includes(m.toLowerCase()));
-  const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
   // Where it is between two rest days, so the next one can be seen coming.
   const run = resume ? null : runOf(whereIn(st, today));
   const turn = run ? `Workout ${run.nth} of ${run.of}` : 'Next up';
-  const facts = [`${mins} min`, `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''}`, s.test ? 'Test day' : null].filter(Boolean).join(' · ');
-  const acts = [
-    act('edit', 'Edit', 'Edit muscles and exercises', () => (resume ? ctx.editMuscles() : editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }) }))),
-    !resume && mins > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => shortSheet(ctx, s)) : null,
-    !resume && !s.test && st.profiles.length > 1 ? placeAct(st, s, act) : null,
-  ].filter(Boolean);
+  const facts = [`${sessionMinutes(s)} min`, `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''}`, s.test ? 'Test day' : null].filter(Boolean).join(' · ');
   return h('section.card.hero', { 'aria-label': `Next up: ${s.name}` },
     h('div.hero-top',
       h('div.grow', h('div.eyebrow', `${resume ? 'In progress' : turn} · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
@@ -312,7 +333,7 @@ function sessionCard(ctx, s, { last, today }) {
       bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     heroList(st, s),
     h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : 'Start workout'),
-    h('div.acts.plain-acts', acts));
+    h('div.acts.plain-acts', sessionActs(ctx, s, { resume })));
 }
 
 /** What's in it. Shows as many lines as there's room for, so Home never needs scrolling for it. */
@@ -324,8 +345,8 @@ function heroList(st, s) {
 const atPlace = (name) => (/^home$/i.test(name) ? 'At home' : /^gym$/i.test(name) ? 'At the gym' : `At ${name}`);
 
 /** Not where it was planned today: same workout, with what's there. One tap when there's only one other place. */
-function placeAct(st, s, act) {
-  const go = (p) => changePlace(s.id, p.id);
+function placeAct(st, s, act, moved) {
+  const go = (p) => { changePlace(s.id, p.id); moved(); };
   const others = st.profiles.filter((p) => p.id !== s.profileId);
   const usual = s.usual && others.find((p) => p.id === s.usual.profileId);
   const one = others.length === 1 ? others[0] : null;

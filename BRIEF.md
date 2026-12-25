@@ -37,7 +37,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work.
 - **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it. When a muscle is short of its target, one button shows what would get it there.
 - **A plan the app makes needs no fixing.**
-- **Real life:** do today's workout at home, take a rest day, book time off, or swap out an exercise that hurts.
+- **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
 ### The workout
 - One tap logs one set and starts the rest timer. Rest is 30 seconds until changed.
