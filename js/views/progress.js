@@ -14,7 +14,7 @@ import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepLine } from './steps.js';
 import { overall, stalledLifts, START } from '../trends.js';
-import { levelsFor } from './strength.js';
+import { levelsFor, strengthGraph } from './strength.js';
 
 export const METRICS = [
   { key: 'weightKg', label: 'Weight', unit: 'kg', weight: true, dp: 1 },
@@ -238,11 +238,11 @@ function renderStrength(stack, ctx) {
   stack.append(overallCard(ctx, shown, today), liftsCard(ctx, ui.area ? bests.filter((b) => areaOf(exById(st, b.exId)) === ui.area) : bests, all, today));
 }
 
-/** One line for everything with a weight, or one area of the body: how much stronger than at the start. */
+/** How much stronger than at the start, over everything with a weight, and the main lifts in kg. All of it, or one area of the body. */
 function overallCard(ctx, all, today) {
   const st = ctx.state;
   const title = `${ui.area ? oneOf(ui.area) : 'Overall'} strength`;
-  const level = levelsFor(st, today, ui.area, all.pct);
+  const level = levelsFor(st, today, ui.area);
   if (all.need) {
     const why = all.need < START ? `Your graph starts once you've done the same exercise ${START} times: ${all.need} more to go.`
       : ui.area ? 'The graph is for exercises with a weight. How far you\'ve come on the others is below.' : 'Your graph starts once you\'ve lifted weights a few times.';
@@ -251,12 +251,15 @@ function overallCard(ctx, all, today) {
   const pct = Math.round(all.pct);
   const lately = all.lately === null ? null : Math.round(all.lately);
   // Before the first point there's only empty space.
-  const start = C.rangeStart(ui.range, today, all.points[0].x);
-  const from = start < all.points[0].x ? all.points[0].x : start;
-  const chart = C.lineChart({ series: [{ points: C.filterRange(all.points, from, today), cls: 's0', area: true }], marks: level.marks, from, to: today, fmt: (v) => signed(round(v, 1)), title: `${title} chart` });
+  const { points, what } = strengthGraph(st, today, ui.area, AREAS.find(([name]) => name === ui.area)?.[1]);
+  const first = points[0]?.x || today;
+  const start = C.rangeStart(ui.range, today, first);
+  const from = start < first ? first : start;
+  const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12, area: true }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
     h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started')),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
+    h('p.small.muted', what),
     chartBox(chart),
     rangePicker(ctx),
     level.row);

@@ -406,8 +406,9 @@ Training days vary each week, so workouts no longer have one.
 - **Your bests**, at the top of Progress > Lifts: the best set on every exercise in one list, by area of the body, with its date. Tapping one opens its chart. The heaviest is there too when that was a different set.
 
 ## 7za. [R29] Overall strength in Progress (2026-12-25)
-- Progress opens on **Strength**: one graph of how much stronger the owner is overall, in percent since they started, with the last 4 weeks beside it and their level underneath. It starts after three sessions of one exercise.
-- It covers everything with a weight, each exercise against its own start. Trying something new, dropping an exercise or using another gym's machine doesn't move it. The same number is on Home.
+- Progress opens on **Strength**: how much stronger the owner is overall, in percent since they started, with the last 4 weeks beside it, a graph and their level underneath. It starts after three sessions of one exercise.
+- The graph is in kg: what they could lift once on their main lifts. Overall is the average of push, pull, squat and deadlift, the same way the level is an average. A lift started later counts at its first weight, so it's never a jump.
+- The percentage covers everything with a weight, each exercise against its own start. Trying something new, dropping an exercise or using another gym's machine doesn't move it. The same number is on Home.
 - Buttons above it show one area of the body instead: the same graph for just chest, back, shoulders, arms, legs or core, with only its exercises underneath. An exercise counts for its main muscle.
 - The graph shows where the next strength level starts, as a line across it, or in words at the top while it's far off. Overall, chest (from bench press), back (rows, pulldowns and pull-ups) and legs (squat and deadlift) have a level. Shoulders, arms and core don't: there's no fair standard. The places are for the owner's weight now, so where an earlier level was passed is rough.
 - Underneath, one list of every exercise by area of the body: best set, how far it's come, and any with no gain for 3 weeks or more. Ones not done for 6 weeks are behind a tap. Each has its own page with its chart, records, next weight and goal.

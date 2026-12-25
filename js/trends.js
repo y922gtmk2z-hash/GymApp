@@ -52,7 +52,8 @@ export function stalledLifts(workouts, today, max = 2) {
 export const START = 3;
 /** Not done for this many days and training days: no longer part of the average. Both, so a break doesn't hide what it cost. */
 const GONE = { days: 42, sessions: 12 };
-const KINDS = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'];
+/** What holds a weight that can go up. */
+export const WEIGHTED = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'];
 
 /**
  * Getting stronger, over everything with a weight: {points: [{x, y}], pct, lately, need, lifts: {exId: pct}}.
@@ -72,7 +73,7 @@ export function overall(workouts, library, today) {
   for (const w of list) for (const e of w.exercises) {
     const ex = byId.get(e.exId);
     const kind = loadKind(ex);
-    if (!ex || e.eased || !KINDS.includes(kind)) continue;
+    if (!ex || e.eased || !WEIGHTED.includes(kind)) continue;
     const y = Math.max(0, ...(e.sets || []).filter((s) => isWorking(s) && s.reps <= E1RM_MAX_REPS).map((s) => epley(s.kg || 0, s.reps)));
     if (!y) continue;
     const key = kind === 'barbell' ? e.exId : `${e.exId}|${w.place || placeOf[e.exId] || ''}`;

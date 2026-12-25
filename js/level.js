@@ -6,6 +6,8 @@ import { BASELINE } from './steps.js';
 import { weightAt } from './ready.js';
 import { E1RM_MAX_REPS, epley, isWorking } from './stats.js';
 import { loadKind } from './units.js';
+import { WEIGHTED } from './trends.js';
+import { isPair } from './counting.js';
 import { addDays, daysBetween } from './util.js';
 
 export const LEVELS = ['Weak', 'Capable', 'Strong', 'Powerful'];
@@ -73,12 +75,11 @@ function days(ex, workouts, weightKg, today) {
 
 const top = (xs) => xs.reduce((a, x) => (x.kg > a.kg ? x : a), { kg: 0 });
 
-/** One movement: {id, exId, kg, reps, times, sessions, finding, score, level, targets}. kg is on the lift itself, and so are targets. For pull-ups (`body`) both are what it's worth on a pulldown. */
-function move(m, { workouts, library, standards, weightKg, today }) {
-  const t = targets(m.id, standards, weightKg);
+/** The lift a movement is judged by: `on` once it has enough sessions, `next` the one nearest to it. {exId, times, sessions, kg, reps} */
+function pick(m, { workouts, library, weightKg, today }) {
   const read = ([id, times]) => {
     const ex = library.find((e) => e.id === id);
-    const all = ex ? days(ex, workouts, weightKg, today) : [];
+    const all = ex && (weightKg || !BODY.includes(id)) ? days(ex, workouts, weightKg, today) : [];
     if (!all.length || daysBetween(all[0].date, today) >= WINDOW) return [];
     let sessions = 1;
     while (all[sessions] && daysBetween(all[sessions].date, all[sessions - 1].date) < WINDOW) sessions++;
@@ -88,11 +89,14 @@ function move(m, { workouts, library, standards, weightKg, today }) {
   const real = m.lifts.map((id) => [id, 1]).flatMap(read);
   const near = Object.entries(m.like).flatMap(read);
   const known = (xs) => xs.filter((x) => x.sessions >= BASELINE).sort((a, b) => b.kg * b.times - a.kg * a.times)[0];
-  const on = known(real) || known(near);
-  if (!on) {
-    const next = [...real, ...near].sort((a, b) => b.sessions - a.sessions)[0];
-    return { id: m.id, finding: true, exId: next?.exId || null, sessions: next?.sessions || 0 };
-  }
+  return { on: known(real) || known(near), next: [...real, ...near].sort((a, b) => b.sessions - a.sessions)[0] };
+}
+
+/** One movement: {id, exId, kg, reps, times, sessions, finding, score, level, targets}. kg is on the lift itself, and so are targets. For pull-ups (`body`) both are what it's worth on a pulldown. */
+function move(m, args) {
+  const t = targets(m.id, args.standards, args.weightKg);
+  const { on, next } = pick(m, args);
+  if (!on) return { id: m.id, finding: true, exId: next?.exId || null, sessions: next?.sessions || 0 };
   const score = scoreOf(on.kg * on.times, t);
   return { id: m.id, finding: false, ...on, rough: on.times !== 1, body: BODY.includes(on.exId), score, level: levelAt(score), targets: t.map((x) => x / on.times) };
 }
@@ -137,4 +141,40 @@ export function levelOf(moves, ids = MOVEMENTS.map((m) => m.id)) {
     return hi;
   });
   return { score: at(1), level: levelAt(at(1)), times };
+}
+
+/** Next to other lifts, both dumbbells count. On its own, a lift is in the weight it's logged in. */
+export const share = (ex, lifts) => (lifts > 1 && isPair(ex) ? 2 : 1);
+
+/**
+ * The graph in Progress: what could be lifted once on the main lifts, in kg, and their average when there's more than one, like the level.
+ * {lifts: [{exId, move, body}], points: [{x, y}]}. muscles: an area of the body, or null for everything.
+ *
+ * Main lifts are the ones the level goes by. Areas without a level use the weighted exercise done most for each muscle, and so does
+ * anything that has none of its main lifts yet. Each day is the best of the last two sessions. A lift counts at its first weight from
+ * the start of the graph, so starting one never makes a jump.
+ */
+export function mainLifts({ workouts, metrics, library, today, area = null, muscles = null }) {
+  const weightKg = weightAt(metrics, today);
+  // Lighter days would look like a drop.
+  const real = workouts.map((w) => ({ ...w, exercises: (w.exercises || []).filter((e) => !e.eased) }));
+  const done = new Set(real.flatMap((w) => w.exercises.map((e) => e.exId)));
+  const most = (ms) => {
+    const all = library.filter((ex) => done.has(ex.id) && (!ms || ms.includes(ex.primary)) && WEIGHTED.includes(loadKind(ex))).flatMap((ex) => {
+      const ds = days(ex, real, weightKg, today);
+      return ds.length ? [{ exId: ex.id, lately: ds.filter((d) => daysBetween(d.date, today) < WINDOW).length, all: ds.length, kg: ds[0].kg }] : [];
+    });
+    const enough = all.filter((x) => x.all >= BASELINE);
+    return (enough.length ? enough : all).sort((a, b) => b.lately - a.lately || b.all - a.all || b.kg - a.kg).slice(0, 1);
+  };
+  const ids = area ? AREA_MOVES[area] : MOVEMENTS.map((m) => m.id);
+  let lifts = (ids || []).flatMap((id) => { const { on } = pick(MOVEMENTS.find((m) => m.id === id), { workouts, library, weightKg, today }); return on ? [{ exId: on.exId, move: id }] : []; });
+  if (!lifts.length) lifts = (ids ? [muscles] : muscles.map((m) => [m])).flatMap(most).map(({ exId }) => ({ exId, move: null }));
+  const lines = lifts.map(({ exId }) => {
+    const ex = library.find((e) => e.id === exId);
+    return days(ex, real, weightKg, today).reverse().map((d) => ({ x: d.date, y: d.kg * share(ex, lifts.length) }));
+  }).filter((ds) => ds.length);
+  const at = (ds, x) => { const last = ds.filter((d) => d.x <= x).slice(-2); return last.length ? Math.max(...last.map((d) => d.y)) : ds[0].y; };
+  const dates = [...new Set(lines.flatMap((ds) => ds.map((d) => d.x)))].sort();
+  return { lifts: lifts.map((l) => ({ ...l, body: BODY.includes(l.exId) })), points: dates.map((x) => ({ x, y: lines.reduce((a, ds) => a + at(ds, x), 0) / lines.length })) };
 }

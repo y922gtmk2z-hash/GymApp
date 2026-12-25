@@ -54,10 +54,11 @@ const CROSS = (height) => `<line class="cross" x1="0" x2="0" y1="${PAD.t}" y2="$
  * Returns { svg, hits: [{px, label, si}] } where hits are tap targets.
  */
 /**
+ * unit: said after a value that's read off, not on the axis.
  * marks: [{y, label, far}] levels to draw across, lowest first. The next one up is only drawn when it doesn't squash the line:
  * otherwise `far` says where it is, at the top. Ones already passed show when they're in view.
  */
-export function lineChart({ series, target = null, goal = null, marks = [], from, to, width = 340, height = 190, fmt = (v) => String(Math.round(v * 10) / 10), title = 'Chart' }) {
+export function lineChart({ series, target = null, goal = null, marks = [], unit = '', from, to, width = 340, height = 190, fmt = (v) => String(Math.round(v * 10) / 10), title = 'Chart' }) {
   const all = series.flatMap((s) => s.points.map((p) => p.y));
   if (target !== null && target !== undefined) all.push(target);
   if (goal) {
@@ -115,7 +116,7 @@ export function lineChart({ series, target = null, goal = null, marks = [], from
       if (s.area) parts.push(`<circle class="end" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.5"/>`);
     }
     if (s.dots || pts.length === 1) for (const [px, py] of pts) parts.push(`<circle class="pt${s.line === false ? '' : ' solid'}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${s.line === false ? 2.5 : 3}"/>`);
-    s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${s.name ? ' (' + s.name + ')' : ''}`, si }));
+    s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${unit}${s.name ? ' (' + s.name + ')' : ''}`, si }));
   });
   const svg = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${parts.join('')}${over.join('')}${CROSS(height)}<circle class="sel" r="0" cx="0" cy="0"/></svg>`;
   return { svg, hits };

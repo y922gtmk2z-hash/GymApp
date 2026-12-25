@@ -1,7 +1,7 @@
 // How strong you are: one line on Home and in Progress, and what's behind it. The rules are in ../level.js, and how much stronger is in ../trends.js.
 import { h, sheet, segmented, field, numInput, toast, icon } from '../ui.js';
 import * as store from '../store.js';
-import { AREA_MOVES, LEVELS, LEAST, MOVEMENTS, levelOf, strength } from '../level.js';
+import { AREA_MOVES, LEVELS, LEAST, MOVEMENTS, levelOf, mainLifts, share, strength } from '../level.js';
 import { BASELINE } from '../steps.js';
 import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
@@ -41,9 +41,9 @@ export function strengthLine(st, today, { small = false } = {}) {
 
 /**
  * For the graph in Progress, all of it or one area of the body. row: the level, or what it takes to have one.
- * marks: where each level starts on a graph that's `pct` up now. Shoulders, arms and core have no level, so nothing.
+ * marks: where each level starts, in kg on the graph's lifts. Shoulders, arms and core have no level, so nothing.
  */
-export function levelsFor(st, today, area, pct) {
+export function levelsFor(st, today, area) {
   const ids = area ? AREA_MOVES[area] : undefined;
   if (area && !ids) return { row: null, marks: [] };
   const s = strengthNow(st, today);
@@ -51,9 +51,11 @@ export function levelsFor(st, today, area, pct) {
   const row = (label, ...body) => h('button.goal-open.level-open', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': label }, ...body, icon('chev_r', '.go'));
   if (!l) return { marks: [], row: row(undefined, h('span.grow.small', s.need === 'setup' ? 'See how strong you are for your weight' : area ? areaLeft(st, s, ids) : `Finding your level: ${leftText(s)}`)) };
   const name = LEVELS[l.level - 1];
+  const on = s.moves.filter((m) => !m.finding && (!ids || ids.includes(m.id)));
+  const kg = on.reduce((a, m) => a + m.kg * share(exById(st, m.exId), on.length), 0) / on.length;
   const marks = l.times.map((x, i) => {
-    const y = ((1 + pct / 100) * x - 1) * 100;
-    const at = `${LEVELS[i + 1]} starts at ${y < 0 ? '−' : '+'}${Math.abs(Math.round(y))}%`;
+    const y = fromKg(kg * x, st.settings.units);
+    const at = `${LEVELS[i + 1]} starts at ${Math.round(y)} ${st.settings.units}`;
     return { y, label: i + 1 < l.level ? LEVELS[i + 1] : at, far: at };
   });
   return {
@@ -61,6 +63,17 @@ export function levelsFor(st, today, area, pct) {
     row: row(`${area ? `${area}: ` : ''}${name}, level ${l.level} of ${LEVELS.length}.${marks[l.level - 1] ? ` ${marks[l.level - 1].far}.` : ''} What's behind it`,
       h('span.grow', h('span.level-top', h('b', name), h('span.small.num', `Level ${l.level}`)), levelBar(l.score))),
   };
+}
+
+/** What the graph shows: {points, what}, in kg for one rep on the main lifts. */
+export function strengthGraph(st, today, area, muscles) {
+  const { lifts, points } = mainLifts({ workouts: st.workouts, metrics: st.metrics, library: library(st), today, area, muscles });
+  const and = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+  const low = (x) => x.toLowerCase();
+  const names = lifts.map((l) => exName(st, l.exId) + (l.body ? ' (as a pulldown)' : ''));
+  const what = lifts.length === 1 ? `${names[0]}: what you could lift once${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}`
+    : area ? `The average of your ${and(names.map(low))}: what you could lift once` : `The average of your ${and(lifts.map((l) => low(labelOf({ id: l.move }).label)))}: what you could lift once`;
+  return { what, points: points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units) })) };
 }
 
 /** The same for one area: the lift nearest to having enough sessions. */

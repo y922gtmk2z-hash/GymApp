@@ -100,6 +100,33 @@ test('how far off each level is: all lifts going up by that much gets there, and
   for (const ids of Object.values(L.AREA_MOVES)) for (const id of ids) assert.ok(L.MOVEMENTS.some((m) => m.id === id), id);
 });
 
+const graph = (workouts, area = null, muscles = null, metrics = [{ date: ago(3), weightKg: 80 }]) => L.mainLifts({ workouts, metrics, library: LIBRARY, today: TODAY, area, muscles });
+const ys = (g) => g.points.map((p) => Math.round(p.y * 10) / 10);
+
+test('the graph: real weights on the main lift, the one the level goes by', () => {
+  const w = [...done('bench_bb', [50, 55, 52, 60]), ...done('cable_fly', [20, 20, 20, 20, 20])];
+  const g = graph(w, 'Chest', ['chest']);
+  assert.deepEqual([g.lifts.map((l) => l.exId), ys(g)], [['bench_bb'], [50, 55, 55, 60]], 'one lower day isn\'t a drop');
+  assert.equal(of(run([...w, ...done('squat_bb', [80, 80, 80])]), 'push').exId, 'bench_bb');
+  assert.deepEqual(graph(done('cable_fly', [20, 20, 22]), 'Chest', ['chest']).lifts, [{ exId: 'cable_fly', move: null, body: false }], 'none of the main ones: what\'s done most');
+  assert.deepEqual(ys(graph([...done('bench_bb', [60, 60, 60]), ...done('bench_bb', [30, 30], { eased: true, last: 1, gap: 1 })], 'Chest', ['chest'])), [60, 60, 60], 'lighter days are left out');
+});
+
+test('the graph: more than one lift is averaged, like the level, and starting one is never a jump', () => {
+  const g = graph([...done('bench_bb', [50, 50, 50, 50, 55]), ...done('squat_bb', [80, 80, 90])]);
+  assert.deepEqual([g.lifts.map((l) => l.move), ys(g)], [['push', 'squat'], [65, 65, 65, 65, 72.5]]);
+  const pair = graph([...done('bench_db', [20, 20, 20]), ...done('squat_bb', [80, 80, 80])]);
+  assert.deepEqual(ys(pair), [60, 60, 60], 'both dumbbells');
+  assert.deepEqual(ys(graph(done('bench_db', [20, 20, 20]), 'Chest', ['chest'])), [20, 20, 20], 'one, as it\'s logged');
+  assert.deepEqual(graph([...done('curl_bb', [30, 30, 30]), ...done('cgbp', [50, 50, 50])], 'Arms', ['biceps', 'triceps']).lifts.map((l) => l.exId), ['curl_bb', 'cgbp'], 'one for each muscle');
+});
+
+test('the graph works without a body weight, and after a long break', () => {
+  assert.equal(graph(done('lat_pulldown', [40, 40, 40]), 'Back', ['back'], []).points.length, 3);
+  assert.equal(graph(done('pullup', [0, 0, 0], { reps: 5 }), 'Back', ['back'], []).points.length, 0);
+  assert.equal(graph(done('bench_bb', [60, 60, 60], { last: 200 }), 'Chest', ['chest']).points.length, 3);
+});
+
 test('gaining weight is named when that\'s what lowered the level', () => {
   const w = [...done('bench_bb', [60, 60, 60]), ...done('squat_bb', [80, 80, 80])];
   const m = [{ date: ago(100), weightKg: 80 }, { date: ago(3), weightKg: 90 }];
