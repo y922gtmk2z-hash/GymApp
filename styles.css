@@ -622,6 +622,9 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 /* Only tall phones have room for the whole sentence. */
 .strength-line .gain { display: none; }
 @media (min-height: 900px) { .strength-line { padding: 9px 14px; } .strength-line .gain { display: block; } .strength-line .gain-short { display: none; } }
+.feel { display: grid; gap: 6px; }
+.feel-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.feel-top .segmented { flex: 1; max-width: 250px; min-width: 200px; }
 .level-open > .grow { display: grid; gap: 6px; }
 .level-open b { color: var(--text); }
 .lift-top { display: flex; align-items: center; gap: 12px; }

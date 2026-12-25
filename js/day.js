@@ -1,15 +1,18 @@
-// Adjusting to the day: a lighter session when you feel rough, a new weight when a set surprises, and why each number is what it is. Pure.
+// Adjusting to the day: a light workout or a harder one, a new weight when a set surprises, and why each number is what it is. Pure.
 import { addIncrement, easeWeight, isHarder, loadKind } from './units.js';
 import { isWorking } from './stats.js';
-import { clone } from './util.js';
+import { clone, daysBetween } from './util.js';
 
-/** A rough day: about 10% less weight and one set fewer. Sets already done, and test days, stay as they are. */
+/** Was it a light workout? 'rough' is what it was called at first. */
+export const isLight = (feel) => feel === 'light' || feel === 'rough';
+
+/** A light workout: about 15% less weight and one set fewer. Sets already done, and test days, stay as they are. */
 export function ease(entries, exOf, units) {
   return entries.map((entry) => {
     if (entry.test || !entry.suggestion || entry.eased) return entry;
     const e = clone(entry);
     const kind = loadKind(exOf(e.exId));
-    const less = (kg) => (kg ? easeWeight(kg, 0.1, kind, units) : kg);
+    const less = (kg) => (kg ? easeWeight(kg, 0.15, kind, units) : kg);
     const open = (s) => !s.done;
     if (e.sets.filter((s) => !s.warmup).length > 2) {
       const last = e.sets.map((s, i) => (open(s) && !s.warmup ? i : -1)).filter((i) => i >= 0).pop();
@@ -19,10 +22,38 @@ export function ease(entries, exOf, units) {
     // With no weight to take off, do fewer reps.
     e.sets = e.sets.map((s) => (!open(s) ? s : s.kg ? { ...s, kg: less(s.kg) } : { ...s, reps: easier(s.reps) }));
     const { kg, reps } = e.suggestion;
-    e.suggestion = { ...e.suggestion, kg: less(kg), reps: kg ? reps : reps.map(easier), reason: 'rough' };
+    e.suggestion = { ...e.suggestion, kg: less(kg), reps: kg ? reps : reps.map(easier), reason: 'light' };
     e.eased = true;
     return e;
   });
+}
+
+const MOST_SETS = 6;
+/**
+ * A harder workout: one more set on the `main` lifts (exercise ids), and the next weight up where it's nearly earned.
+ * soon: {exId: kg}. Only touches exercises going on as usual: not test days, or ones easing back.
+ */
+export function push(entries, { main = [], soon = {} } = {}) {
+  return entries.map((entry) => {
+    if (entry.test || entry.eased || !entry.suggestion) return entry;
+    const e = clone(entry);
+    const kg = e.suggestion.reason === 'reps' ? soon[e.exId] : null;
+    if (kg) {
+      e.sets = e.sets.map((s) => (s.warmup || s.done ? s : { ...s, kg, reps: e.repMin }));
+      e.suggestion = { ...e.suggestion, kg, reps: e.suggestion.reps.map(() => e.repMin), reason: 'push', usual: e.suggestion.kg };
+    }
+    const work = e.sets.filter((s) => !s.warmup);
+    if (main.includes(e.exId) && work.length && work.length < MOST_SETS) e.sets.push({ ...work[work.length - 1], done: false });
+    return e;
+  });
+}
+
+/** How many of the latest workouts with lifting in them were pushed, in a row. None after a week off. */
+export function pushedInRow(workouts, today) {
+  const list = workouts.filter((w) => w.exercises?.length && w.date <= today).sort((a, b) => (a.date === b.date ? (b.endedAt || 0) - (a.endedAt || 0) : a.date < b.date ? 1 : -1));
+  if (!list.length || daysBetween(list[0].date, today) > 7) return 0;
+  const n = list.findIndex((w) => w.feel !== 'push');
+  return n < 0 ? list.length : n;
 }
 
 /**
@@ -40,7 +71,9 @@ export function surprise(entry, j, ex, units, maxKg = null) {
     return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
   }
   if (s.reps <= entry.repMin - 2) {
-    const kg = easeWeight(s.kg, 0.1, kind, units);
+    // Pushed too far: back to the usual weight, not below it.
+    const { reason, usual } = entry.suggestion || {};
+    const kg = reason === 'push' && isHarder(s.kg, usual, kind) ? usual : easeWeight(s.kg, 0.1, kind, units);
     return kg > 0 && isHarder(s.kg, kg, kind) ? { dir: 'down', kg, reps: entry.repMin, diff: entry.repMin - s.reps } : null;
   }
   return null;
@@ -69,7 +102,8 @@ const WHY = {
   reps_only: 'You\'re at the top of your range and there\'s no weight to add here, so aim for an extra rep.',
   max_weight: 'This is the heaviest weight listed for where you are, so it adds reps instead.',
   rebuild: 'You\'re building back after a break. Strength returns faster than it was built, so the steps are bigger until you\'re back where you were.',
-  rough: 'You said today feels rough, so it\'s about 10% lighter with a set less. Next time carries on from your usual weight.',
+  light: 'You chose a light workout, so it\'s about 15% lighter with a set less. It doesn\'t count towards your strength, and next time carries on from your usual weight.',
+  push: 'You chose to push, and you were only a few reps from earning this weight, so you\'re trying it early. If it\'s too heavy, you\'ll be offered less for the sets left.',
   test: 'Test day. The singles build up from about 90% of your best, so the last one is your best shot. Stop if your form goes.',
   test_reps: 'Test day. One all-out set, then another try if you want it.',
 };
@@ -87,7 +121,8 @@ const WHY_HELP = {
   range: 'Your plan asks for different reps than last time, so the help is worked out again to suit.',
   short_rest: 'Your rests got shorter recently, which costs a few reps at first. Same help while you get used to it.',
   rebuild: 'You\'re building back after a break, so the help comes down a step each time until you\'re back where you were.',
-  rough: 'You said today feels rough, so you get a step more help with a set less. Next time carries on from your usual.',
+  light: 'You chose a light workout, so you get a step more help with a set less. Next time carries on from your usual.',
+  push: 'You chose to push, and you were only a few reps from earning less help, so you\'re trying it early.',
 };
 
 /** For exercises without a weight. */
@@ -98,6 +133,7 @@ const WHY_REPS = {
   top_hard: 'You reached the top of your range, but with nothing left. Repeat it once more before doing extra.',
   stuck: 'You\'ve been at the same reps for four sessions, so it drops back a little. Building up again usually gets things moving.',
   deload: 'This is a lighter week, so take it easy. Next week carries on from where you were.',
+  light: 'You chose a light workout, so do less than usual. Next time carries on from where you were.',
   short_rest: 'Your rests got shorter recently, which costs a few reps at first. Aim for the same while you get used to it.',
 };
 

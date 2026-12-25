@@ -421,7 +421,8 @@ export const REASON_TEXT = {
   short_rest: 'Shorter rests cost a few reps at first: repeat this weight',
   test: 'Test day: build up in singles, resting a few minutes. Use safety bars or a spotter',
   test_reps: 'Test day: one all-out set. Stop when your form goes',
-  rough: 'Lighter today, because you feel rough',
+  light: 'Light workout: less weight and a set fewer',
+  push: 'Pushing: the next weight up, a little early',
   max_weight: 'Heaviest weight you have: add reps instead',
 };
 /** The same, on a machine that helps: less help is harder. */
@@ -438,7 +439,8 @@ const HELP_TEXT = {
   rusty: 'A while since this one: more help to start',
   range: 'New rep range: help changed to suit',
   short_rest: 'Shorter rests cost a few reps at first: same help',
-  rough: 'More help today, because you feel rough',
+  light: 'Light workout: a step more help',
+  push: 'Pushing: less help, a little early',
 };
 /** The same, for exercises without a weight. */
 const REPS_TEXT = {
@@ -448,6 +450,7 @@ const REPS_TEXT = {
   top_hard: 'Top of range but at your limit: repeat once more',
   stuck: 'Stuck here: drop back a little and build up again',
   deload: 'Lighter week: take it easy',
+  light: 'Light workout: take it easy',
   layoff: 'After a break: fewer reps, then build back up',
   rusty: 'A while since this one: fewer reps to start',
   short_rest: 'Shorter rests cost a few reps at first: repeat these',

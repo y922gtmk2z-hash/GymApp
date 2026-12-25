@@ -11,11 +11,11 @@ const exOf = (id) => LIBRARY.find((e) => e.id === id);
 const set = (kg, reps, o = {}) => ({ kg, reps, done: false, warmup: false, ...o });
 const entry = (o = {}) => ({ exId: ex.id, repMin: 6, repMax: 10, restSec: 30, suggestion: { kg: 100, reps: [8, 8, 8, 8], reason: 'reps' }, sets: [set(50, 5, { warmup: true }), set(100, 8), set(100, 8), set(100, 8), set(100, 8)], ...o });
 
-test('a rough day takes 10% and one set off, once', () => {
+test('a light workout takes 15% and one set off, once', () => {
   const src = entry();
   const [e] = D.ease([src], exOf, 'kg');
-  assert.deepEqual(e.sets.map((s) => s.kg), [45, 90, 90, 90]);
-  assert.equal(e.suggestion.reason, 'rough');
+  assert.deepEqual(e.sets.map((s) => s.kg), [42.5, 85, 85, 85]);
+  assert.equal(e.suggestion.reason, 'light');
   assert.equal(src.sets.length, 5, 'the original is untouched');
   assert.deepEqual(D.ease([e], exOf, 'kg')[0], e);
   assert.equal(D.ease([entry({ sets: [set(100, 8), set(100, 8)] })], exOf, 'kg')[0].sets.length, 2, 'never below two sets');
@@ -23,6 +23,29 @@ test('a rough day takes 10% and one set off, once', () => {
   assert.deepEqual(body.sets.map((s) => s.reps), [8, 8]);
   const t = entry({ test: { target: 100 } });
   assert.equal(D.ease([t], exOf, 'kg')[0], t);
+});
+
+test('pushing: one more set on the main lifts, and the next weight where it is nearly earned', () => {
+  const src = entry();
+  const [a, b] = D.push([src, entry({ exId: 'row_bb' })], { main: [ex.id], soon: { [ex.id]: 102.5 } });
+  assert.deepEqual(a.sets.map((s) => [s.kg, s.reps, s.warmup]), [[50, 5, true], ...Array(5).fill([102.5, 6, false])]);
+  assert.deepEqual([a.suggestion.kg, a.suggestion.reason, src.sets.length], [102.5, 'push', 5]);
+  assert.deepEqual(b, entry({ exId: 'row_bb' }), 'the others stay as planned');
+  a.sets[1] = { ...a.sets[1], reps: 4, done: true };
+  assert.equal(D.surprise(a, 1, ex, 'kg').kg, 100, 'too heavy: back to the usual weight, not below it');
+  const at = (o) => D.push([entry(o)], { main: [], soon: { [ex.id]: 102.5 } })[0].suggestion.kg;
+  for (const reason of ['stall', 'stuck', 'rusty', 'repeat', 'increase', 'top_hard']) assert.equal(at({ suggestion: { kg: 100, reps: [8], reason } }), 100, reason);
+  for (const o of [{ test: {} }, { eased: true }, { suggestion: null }]) { const e = entry(o); assert.equal(D.push([e], { main: [ex.id], soon: { [ex.id]: 102.5 } })[0], e); }
+  assert.equal(D.push([entry({ sets: Array(6).fill(set(100, 8)) })], { main: [ex.id] })[0].sets.length, 6, 'enough already');
+});
+
+test('pushing workout after workout is noticed', () => {
+  const w = (date, feel) => ({ id: date, date, exercises: [{}], ...(feel ? { feel } : {}) });
+  const run = (...xs) => D.pushedInRow(xs, '2026-03-10');
+  assert.equal(run(w('2026-03-01'), w('2026-03-03', 'push'), w('2026-03-05', 'push'), w('2026-03-09', 'push')), 3);
+  assert.equal(run(w('2026-03-05', 'push'), w('2026-03-09')), 0);
+  assert.equal(run(w('2026-03-01', 'push')), 0, 'rested since');
+  assert.equal(run(), 0);
 });
 
 test('a rough or lighter session does not set the next one back', () => {
@@ -61,7 +84,7 @@ test('bodyweight exercises never ask for or mention a weight', () => {
   assert.equal(setsText([{ kg: 0, reps: 8 }, { kg: null, reps: 7 }], 'kg'), '8, 7 reps');
   assert.equal(setsText([{ kg: 20, reps: 5, warmup: true }, { kg: 60, reps: 8 }], 'kg'), 'W 20×5, 60×8');
   assert.equal(setText({ kg: 0, reps: 1 }, 'kg'), '1 rep');
-  for (const reason of ['reps', 'repeat', 'reps_only', 'top_hard', 'stuck', 'deload', 'layoff', 'rusty', 'short_rest']) {
+  for (const reason of ['reps', 'repeat', 'reps_only', 'top_hard', 'stuck', 'deload', 'layoff', 'rusty', 'short_rest', 'light']) {
     assert.doesNotMatch(reasonText({ kg: 0, reason }), /weight|10%/i, reason);
     if (reason !== 'reps_only') assert.doesNotMatch(D.whyWeight({ kg: 0, reason, days: 20 }), /same weight|10%/i, reason);
   }

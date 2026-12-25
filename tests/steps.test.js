@@ -1,7 +1,7 @@
 // The next weight for each exercise, and how close it is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { earned, lighterSoon, nextFor, stepFor, stepOf } from '../js/steps.js';
+import { earned, lighterSoon, nextFor, soon, stepFor, stepOf, wentLight } from '../js/steps.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
@@ -99,4 +99,26 @@ test('how many lifts went better than last time', async () => {
   assert.deepEqual(run([entry('bench_bb', 57.5, [12, 12, 12]), entry('row_bb', 50, [10, 10, 10, 10])]), { up: 0, of: 2 }, 'neither a lighter weight nor an extra set is doing better');
   assert.deepEqual(run([entry('deadlift', 100, [5])]), { up: 0, of: 0 }, 'the first time has nothing to compare with');
   assert.deepEqual(run([entry('bench_bb', 100, [8], { eased: true })]), { up: 0, of: 0 });
+});
+
+test('pushing goes up early only when it is a few reps away', () => {
+  const near = (reps, o) => soon(state(reps), [entry('bench_bb', 60, [9, 9, 9], o)], LIBRARY, { today });
+  assert.deepEqual(near([12, 11, 10]), { bench_bb: 62.5 });
+  assert.deepEqual(near([11, 10, 9]), {}, 'six reps is too many');
+  assert.deepEqual(near([12, 12, 12]), {}, 'earned already: the plan goes up by itself');
+  assert.deepEqual(near([12, 11, 10], { test: {} }), {});
+});
+
+test('lighter on purpose? Only when the usual weight was never touched', () => {
+  const s = state([10, 10, 10]);
+  const ask = (kg, reps, o = {}) => wentLight(s, [{ ...entry('bench_bb', kg, reps), suggestion: { kg: 60, reps: [11, 11, 11], reason: 'reps' }, ...o }], LIBRARY, 'gym').length;
+  assert.equal(ask(50, [10, 10, 10]), 1);
+  assert.equal(ask(57.5, [10, 10, 10]), 0, 'close enough');
+  assert.equal(ask(50, [20, 20, 20]), 0, 'lighter, but no easier');
+  const drop = entry('bench_bb', 60, [6, 9]);
+  drop.sets[1].kg = 50;
+  assert.equal(ask(0, [], { sets: drop.sets }), 0, 'started at the usual weight: a hard day');
+  assert.equal(ask(50, [10, 10, 10], { suggestion: { kg: 50, reps: [10], reason: 'layoff' } }), 0, 'what the app asked for');
+  for (const o of [{ eased: true }, { test: {} }, { suggestion: null }]) assert.equal(ask(50, [10, 10, 10], o), 0);
+  assert.equal(wentLight(s, [{ ...entry('pushup', 0, [5]), suggestion: { kg: 0, reps: [12], reason: 'reps' } }], LIBRARY, 'gym').length, 0);
 });

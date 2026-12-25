@@ -75,11 +75,11 @@ test('one stuck lift while its neighbours improve: try something similar, and sw
 
 test('lifts slipping together suggest rest, not more work', () => {
   const s = history((id, ago) => 60 + ago * 2);
-  s.workouts.slice(-4).forEach((x) => { x.feel = 'rough'; });
+  s.workouts.slice(-4).forEach((x) => { x.feel = 'light'; });
   const r = C.suggest(args(s));
   assert.equal(r.key, 'slip');
   assert.equal(r.options[0].light, addDays(wk, 7));
-  assert.match(r.evidence, /rough before 4/);
+  assert.match(r.evidence, /go light in 4/);
   assert.ok(r.options[1].minutes < 0);
   s.lastDeloadWeek = addDays(wk, -7);
   assert.notEqual(C.suggest(args(s))?.key, 'slip', 'just had a lighter week');

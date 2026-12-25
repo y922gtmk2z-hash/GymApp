@@ -3,6 +3,7 @@
 import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
+import { epley, isWorking } from './stats.js';
 import { addIncrement, isHarder, loadKind } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
 
@@ -73,6 +74,33 @@ export function earned(st, w, library, today) {
   }
   const up = all.filter((s) => s.state === 'up');
   return { up, near: up.length ? null : all.filter((s) => s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && !s.finding).sort(byNearest)[0] || null };
+}
+
+/** For pushing: the next weight up on exercises that are only a few reps from it. {exId: kg}. */
+export function soon(st, entries, library, { today, profile = null }) {
+  return Object.fromEntries(entries.flatMap((e) => {
+    const ex = library.find((x) => x.id === e.exId);
+    const s = ex && !e.test && stepOf(st, ex, { sets: e.sets.filter((x) => !x.warmup).length, repMin: e.repMin, repMax: e.repMax }, { today, profile });
+    return s && s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && s.to !== s.kg ? [[e.exId, s.to]] : [];
+  }));
+}
+
+/**
+ * Exercises done with clearly less than usual, and less than was suggested: maybe on purpose. Never having touched the usual weight
+ * is what counts: starting there and dropping it is just a hard day. entries: from the workout before it's saved, with suggestions.
+ */
+export function wentLight(st, entries, library, place) {
+  return entries.filter((e) => {
+    const ex = library.find((x) => x.id === e.exId);
+    const kind = loadKind(ex);
+    const sets = e.sets.filter((s) => s.done && isWorking(s) && s.kg > 0);
+    if (!ex || kind === 'assisted' || e.test || e.eased || !e.suggestion?.kg || !sets.length) return false;
+    const last = historyAt(exerciseHistory(e.exId, st.workouts), place, kind)[0];
+    if (!last) return false;
+    const heavy = Math.max(...sets.map((s) => s.kg));
+    const best = (xs) => Math.max(...xs.map((s) => epley(s.kg || 0, s.reps)));
+    return heavy < e.suggestion.kg - 1e-6 && heavy <= mainWeight(last.sets, last.repMin ?? e.repMin, kind) * 0.92 && best(sets) <= best(last.sets) * 0.95;
+  }).map((e) => e.exId);
 }
 
 /** How many lifts went better than the time before: more weight, or more reps with the same. {up, of}: `of` had a time before to compare with. */

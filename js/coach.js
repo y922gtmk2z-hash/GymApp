@@ -5,6 +5,7 @@ import { MUSCLE_LABEL, inSeconds, isTimed } from './data.js';
 import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
+import { isLight } from './day.js';
 import { dayCards, mostOf } from './schedule.js';
 import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
@@ -263,12 +264,12 @@ function slipping(a) {
   if (!deep(weeks) || (light && daysBetween(light, today) < 28)) return null;
   const down = Object.values(trends(a)).filter((t) => t.state === 'down').sort((x, y) => x.pct - y.pct);
   const recent = st.workouts.filter((w) => w.date > addDays(today, -21));
-  const rough = recent.filter((w) => w.feel === 'rough').length;
+  const easy = recent.filter((w) => isLight(w.feel)).length;
   const rir = (ws) => { const r = ws.flatMap((w) => w.exercises.flatMap((e) => e.sets.map((s) => s.rir).filter(Number.isFinite))); return r.length >= 10 ? r.reduce((x, y) => x + y, 0) / r.length : null; };
   const [now, was] = [rir(recent), rir(st.workouts.filter((w) => w.date <= addDays(today, -21) && w.date > addDays(today, -56)))];
   const harder = now !== null && was !== null && now <= was - 0.7;
-  if (down.length < (rough >= 3 || harder ? 2 : 3)) return null;
-  const extra = rough >= 3 ? `, and you've felt rough before ${rough} of your last ${recent.length} workouts` : harder ? ', and your sets are feeling harder' : '';
+  if (down.length < (easy >= 3 || harder ? 2 : 3)) return null;
+  const extra = easy >= 3 ? `, and you chose to go light in ${easy} of your last ${recent.length} workouts` : harder ? ', and your sets are feeling harder' : '';
   return { key: 'slip', kind: 'recover', title: 'Time to recover?', evidence: `${name(down[0].exId)} is down ${Math.round(-down[0].pct)}% in the last few weeks. ${list(down.slice(1, 3).map((t, i) => (i ? lower(name(t.exId)) : name(t.exId))))} ${down.length > 2 ? 'have' : 'has'} slipped too${extra}. Often that means you need rest, not more work.`,
     options: [{ label: 'Make next week lighter', light: addDays(weekStart(today), 7), lines: ['Next week: about 60% of the sets, and weights down 10%', 'After that your plan carries on as it is'] },
       { label: 'Fewer sets for good', edits: st.routine.sessions.flatMap((d) => [...d.exercises].filter((e) => e.sets > 3).slice(0, 2).map((e) => ({ type: 'sets', dayId: d.id, exId: e.exId, by: -1 }))) }] };

@@ -249,7 +249,7 @@ Replaces the split-based auto plan and the separate "My plan" of R3.
 - **Plan suggestions:** missed days, workouts running long, repeated swaps, stuck muscles, stuck lifts, slipping lifts and goals falling behind. Each shows its evidence and exactly what would change. At most one a week, quiet for 8 weeks after a no, and nothing changes without a yes.
 - **Trials:** try a change for 4 to 6 weeks, see whether it worked, then keep it or go back.
 - **Strength goals:** up to three, each with milestones, lighter weeks and a test day.
-- **On the day:** a rough day makes the session lighter without setting back the next one. A set far off the plan offers a new weight. "Why?" explains any weight.
+- **On the day:** a light workout doesn't set back the next one (7zb). A set far off the plan offers a new weight. "Why?" explains any weight.
 - **Your record:** monthly review, year in review, this time last year, lifetime totals. In Progress, with a dismissible nudge on Home.
 
 ## 7e. [R7] Move workouts between days (2026-12-23, replaced by 7k)
@@ -415,6 +415,13 @@ Training days vary each week, so workouts no longer have one.
 - This took the place of three ways to the same lift: Your bests, Getting stronger and choosing from a list.
 - Goals come second. Check in is only on Weight, with the change on last week. The consistency calendar is gone, because Week by week already shows how often the owner trains.
 
+## 7zb. [R30] Light, Normal or Push (2026-12-25)
+- Before the first set, a workout asks how hard to go. **Normal** is the plan as it is and already chosen, so there's nothing to answer. Sets and weights change as it's tapped.
+- **Light:** about 15% less weight and one set fewer on each exercise, for form or a rough day. It doesn't count towards the graph, the percentage or the next weights.
+- **Push:** one more set on the two main lifts (goals first), and the next weight up on anything within 3 reps of earning it. Too heavy, and it offers the usual weight for the sets left. It isn't offered on a goal's test day or after two weeks off. After three pushed workouts in a row it suggests a normal one.
+- None of it shows in a lighter week, which is light already.
+- **Lighter on purpose?** Lifting clearly less than usual on Normal is asked about on the finish screen, only then. Yes leaves those exercises out. No, or no answer, counts them.
+
 ## 7f. [R8] Less of everything (2026-12-23)
 Logging workouts, planning them and progress towards strength goals come first. These are gone:
 - **The weight-loss phase** (4.10): cardio and step targets, finishers, planned cardio, weekly reviews and weigh-in nudges. Weigh-ins, the weight chart and a target line stay. Cardio can still be logged.
@@ -422,7 +429,7 @@ Logging workouts, planning them and progress towards strength goals come first. 
 - **Your record:** monthly review, year in review, this time last year and lifetime totals. Stalled lifts moved next to Getting stronger.
 - **People:** one person per device.
 - **Metrics** other than weight and waist, plus height and birth year. Cardio is activity, minutes and intensity.
-- **"OK" and "Great"** before a workout. Only a rough day changes anything, so only that is offered.
+- **"OK" and "Great"** before a workout. Neither changed anything. How hard to go does (7zb).
 - **The generated split.** Every week comes from the user's own plan.
 
 Anything already logged stays in the saved data, in backups and in the CSV exports.
