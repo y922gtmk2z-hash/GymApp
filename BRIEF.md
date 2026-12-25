@@ -41,6 +41,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 
 ### The workout
 - One tap logs one set and starts the rest timer. Rest is 30 seconds until changed.
+- Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
 - **Weights and reps are filled in.** Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
 - It says what each number means: with the bar, for one dumbbell, for one side.

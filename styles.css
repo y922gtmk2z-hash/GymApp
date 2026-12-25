@@ -771,8 +771,17 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .set-row.warmup .idx { color: var(--warn); }
 .set-row.done input { background: none; }
 .set-row.done .idx { color: var(--good); }
-.set-row.next { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.set-row.next .idx { color: var(--accent); }
+/* During a workout a set is one line: the panel is where it's logged. */
+.set-list { display: flex; flex-direction: column; }
+.set-line { display: flex; align-items: center; gap: 10px; width: calc(100% + 20px); min-height: 44px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: 1rem; text-align: left; cursor: pointer; }
+.set-line .set-no { min-width: 4.6em; }
+.set-line .ic { width: 1.25rem; height: 1.25rem; color: var(--good); }
+.set-line.done, .set-line.next { color: var(--text); }
+.set-line.next { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 650; }
+.set-line.next .set-no { color: var(--accent); }
+.effort-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.effort-row .segmented { flex: 1; max-width: 270px; }
+.link-btn.no-timer { margin: -8px 0 -10px; }
 .tick { display: grid; place-items: center; width: 100%; height: var(--tap); border-radius: var(--r-md); border: 0; background: var(--fill); cursor: pointer; color: var(--muted); }
 .tick.on { background: var(--good); color: var(--good-ink); }
 .ex-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 8px 14px 8px 8px; border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); cursor: pointer; min-height: 64px; transition: transform .12s ease; }
@@ -819,7 +828,7 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .done-btn .ic { width: 1.625rem; height: 1.625rem; }
 /* While resting the clock leads; the button wakes up when it's time to lift. */
 .rest.run + .dock-main .done-btn { background: color-mix(in srgb, var(--good) 20%, transparent); color: color-mix(in srgb, var(--good) 82%, var(--text)); }
-.done-btn.start { background: var(--accent); color: var(--accent-ink); }
+.done-btn.start, .done-btn.save, .rest.run + .dock-main .done-btn.save { background: var(--accent); color: var(--accent-ink); }
 .rest.run + .dock-main .done-btn.start { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
 /* Holding: big enough to read from the floor. */
 .done-btn.stop { background: var(--fill); color: var(--text); }
