@@ -317,7 +317,7 @@ Training days vary each week, so workouts no longer have one.
 
 ## 7o. [R17] Next weights you can see (2026-12-24)
 - Weights already went up by themselves, but only showed mid-workout. Now the finish screen says what goes up next time, or which exercise is nearly there.
-- Progress > Lifts opens with every exercise's next weight: ready ones first, then how many reps the others are away. Tap one for its last sessions and what it takes.
+- Each lift's page in Progress says its next weight and how many reps away it is. Tap it for its last sessions and what it takes. **[R28]** This was a list at the top of Progress > Lifts.
 - An exercise is "finding your level" for its first 3 sessions, and again after 8 weeks without it.
 - No question for each increase: the weight is filled in and can be changed. Nothing on Home.
 

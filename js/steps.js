@@ -50,21 +50,14 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
 const RANK = { up: 0, hold: 1, range: 2, down: 3, max: 4 };
 const byNearest = (a, b) => (a.state !== 'up' && a.finding) - (b.state !== 'up' && b.finding) || RANK[a.state] - RANK[b.state] || a.toGo - b.toGo;
 
-/** Every exercise in the plan that has a weight, closest to going up first. Without a plan, those done lately. */
-export function steps(st, library, today) {
-  const on = st.routine?.active;
-  const items = on ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
+/** Where one exercise stands, as it comes up next in the plan. Without a plan, as it was last done. Null when it isn't coming up or is being rested. */
+export function stepFor(st, library, today, exId) {
+  const ex = library.find((x) => x.id === exId);
+  if (!ex || st.resting.some((r) => r.exId === exId)) return null;
+  const items = st.routine?.active ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
     : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.length }, w.place]));
-  const seen = new Set(st.resting.map((r) => r.exId));
-  const out = [];
-  for (const [e, place] of items) {
-    const ex = library.find((x) => x.id === e.exId);
-    if (!ex || seen.has(e.exId)) continue;
-    seen.add(e.exId);
-    const s = stepOf(st, ex, e, { today, profile: st.profiles.find((p) => p.id === place) || null });
-    if (s) out.push(s);
-  }
-  return out.sort(byNearest);
+  const item = items.find(([e]) => e.exId === exId);
+  return item ? stepOf(st, ex, item[0], { today, profile: st.profiles.find((p) => p.id === item[1]) || null }) : null;
 }
 
 /** After a workout: what goes up next time, or else the one that's nearly there. */

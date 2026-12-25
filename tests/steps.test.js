@@ -1,7 +1,7 @@
 // The next weight for each exercise, and how close it is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { earned, lighterSoon, nextFor, stepOf, steps } from '../js/steps.js';
+import { earned, lighterSoon, nextFor, stepFor, stepOf } from '../js/steps.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
@@ -58,15 +58,16 @@ test('a long break starts the count again', () => {
   assert.deepEqual([at(s).sessions, at(s).finding], [1, true]);
 });
 
-test('the list: ready first, then the closest, then those still finding a level', () => {
-  const s = state([12, 12, 12], { items: ['bench_bb', 'row_bb', 'squat_bb', 'ohp_bb', 'pushup'] });
+test('one lift: as it comes up in the plan, or as it was last done', () => {
+  const s = state([12, 12, 12], { items: ['bench_bb', 'row_bb', 'pushup'] });
   s.workouts.forEach((w) => w.exercises.push(entry('row_bb', 50, [9, 9, 9]), entry('squat_bb', 80, [12, 11, 11])));
-  s.workouts[2].exercises.push(entry('ohp_bb', 30, [12, 12, 11]));
-  assert.deepEqual(steps(s, LIBRARY, today).map((x) => x.exId), ['bench_bb', 'squat_bb', 'row_bb', 'ohp_bb']);
-  s.resting = [{ exId: 'squat_bb', since: today, until: addDays(today, 7), use: null }];
-  assert.ok(!steps(s, LIBRARY, today).some((x) => x.exId === 'squat_bb'), 'resting it');
+  const of = (id) => { const x = stepFor(s, LIBRARY, today, id); return x && [x.state, x.kg]; };
+  assert.deepEqual([of('bench_bb')[0], of('row_bb')], ['up', ['hold', 50]]);
+  assert.deepEqual([of('squat_bb'), of('pushup'), of('nothing')], [null, null, null], 'not in the plan, no weight, or gone');
+  s.resting = [{ exId: 'row_bb', since: today, until: addDays(today, 7), use: null }];
+  assert.equal(of('row_bb'), null, 'resting it');
   s.routine.active = false;
-  assert.deepEqual(steps(s, LIBRARY, today).map((x) => x.exId), ['bench_bb', 'row_bb', 'ohp_bb'], 'no plan: what was done lately');
+  assert.deepEqual(of('squat_bb'), ['hold', 80], 'no plan: as it was last done');
 });
 
 test('what a workout earned, or what is nearly there', () => {

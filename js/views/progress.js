@@ -12,7 +12,7 @@ import { goalSheet, goalTitle, renderGoals } from './goals.js';
 import { recentWorkouts, recordsSheet, renderHistory } from './history.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
-import { stepsCard } from './steps.js';
+import { stepLine } from './steps.js';
 import { liftGains, stalledLifts } from '../trends.js';
 
 export const METRICS = [
@@ -24,7 +24,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'goals', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allSteps: false };
+const ui = { tab: 'goals', metric: 'weightKg', range: '3m', lift: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -279,8 +279,6 @@ function renderLifts(stack, ctx) {
   if (!ui.lift || !ids.includes(ui.lift)) ui.lift = ids[0];
   stack.append(h('div.card.rows', h('button.nav-row', { type: 'button', onclick: () => bestsSheet(ctx) }, icon('trophy', '.gold'),
     h('span.grow', h('b', 'Your bests'), h('span.small.muted', ids.length > 1 ? `Your best set on all ${ids.length} exercises` : 'Your best set so far')), icon('chev_r', '.go'))));
-  const next = stepsCard(st, today, { all: ui.allSteps, more: (label) => moreButton(ctx, 'allSteps', label), show: (id) => showLift(ctx, id) });
-  if (next) stack.append(next);
   const gains = gainsCard(ctx, today);
   if (gains) stack.append(gains);
   if (S.isBodyweightOnly(ui.lift, st.workouts)) { renderRepsLift(stack, ctx, ids); return; }
@@ -295,6 +293,7 @@ function renderLifts(stack, ctx) {
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === ui.lift).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
   stack.append(h('section.card.lift-card', { 'aria-label': exName(st, ui.lift) },
     liftButton(ctx, ids),
+    stepLine(st, today, ui.lift),
     help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
       : h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'Est. max'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
     chartBox(chart),
