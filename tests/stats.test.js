@@ -164,3 +164,12 @@ test('the best set on every exercise', () => {
   undone.exercises[0].sets[0].done = false;
   assert.deepEqual(S.bestSets([undone]), []);
 });
+
+test('a workout put in later goes where its date says, and the records after it follow', () => {
+  const ws = S.recomputeAllPRs([W('1', '2026-11-01', 'x', [[60, 8]]), W('2', '2026-11-03', 'x', [[60, 8]]), W('4', '2026-11-08', 'x', [[62.5, 8]])]);
+  assert.equal(ws[2].prs.length > 0, true);
+  const more = S.putWorkout(ws, W('3', '2026-11-05', 'x', [[70, 8]]));
+  assert.deepEqual(more.map((w) => [w.id, w.prs.length > 0]), [['1', false], ['2', false], ['3', true], ['4', false]]);
+  const moved = S.putWorkout(more, { ...more[2], date: '2026-11-10' });
+  assert.deepEqual(moved.map((w) => [w.id, w.prs.length > 0]), [['1', false], ['2', false], ['4', true], ['3', true]]);
+});

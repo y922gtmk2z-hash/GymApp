@@ -27,6 +27,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **What to enter:** barbells are the total with the bar. Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
 - **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
+- **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
 - **Rest:** 30 seconds to start with. Tap the countdown to change it for that exercise or all of them.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a countdown.
 - **How to:** pictures, steps and what to avoid, for every built-in exercise.

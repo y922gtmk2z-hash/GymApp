@@ -21,27 +21,19 @@ const gainNow = (st, today) => overall(st.workouts, library(st), today).pct;
 const levelBar = (score) => h('span.level-bar', { 'aria-hidden': 'true' }, LEVELS.map((_, i) => h('i', h('b', { style: { width: `${Math.round((score >= LEVELS.length - 1 ? 1 : Math.max(0, Math.min(1, score - i))) * 100)}%` } }))));
 const gainText = (pct) => (pct >= 1 ? `${Math.round(pct)}% stronger than when you started` : null);
 
-/** The line on Home. Null only while setting it up has been put off: it never makes way for anything else. `small`: a half or a third of a line. */
-export function strengthLine(st, today, { small = false } = {}) {
+/** The bar at the top of Home, under the greeting, whatever else is there. Null only while setting it up has been put off. */
+export function strengthBar(st, today) {
   const s = strengthNow(st, today);
   const put = st.dismissed.strength;
   if (s.need === 'setup' && put && daysBetween(put, today) < QUIET) return null;
-  const open = () => (s.need === 'setup' ? setupSheet() : strengthSheet());
-  const say = s.need === 'setup' ? 'See how strong you are' : s.need ? `Strength: finding your level. ${leftText(s)}` : null;
-  if (s.need && small) {
-    return h('button.home-line.two', { type: 'button', onclick: open, 'aria-label': say }, h('span.grow', h('span', 'Strength'), h('span.small.muted', s.need === 'setup' ? 'See your level' : 'Finding your level')));
-  }
-  if (s.need) {
-    return h('button.home-line', { type: 'button', onclick: open, 'aria-label': say }, icon('dumbbell'),
-      h('span.grow', s.need === 'setup' ? 'See how strong you are' : [h('span.muted', 'Strength: '), 'finding your level']), icon('chev_r', '.go'));
-  }
-  const pct = small ? 0 : gainNow(st, today);
+  const pct = s.need ? 0 : gainNow(st, today);
+  const name = s.need ? null : LEVELS[s.level - 1];
   const gain = gainText(pct);
-  const name = LEVELS[s.level - 1];
-  const label = `Strength: ${name}, level ${s.level} of ${LEVELS.length}.${gain ? ` ${gain}.` : ''} What's behind it`;
-  if (small) return h('button.home-line.two', { type: 'button', onclick: open, 'aria-label': label }, h('span.grow', h('span', name), h('span.small.muted', `Level ${s.level} strength`)));
-  return h('button.home-line.strength-line', { type: 'button', onclick: open, 'aria-label': label }, icon('dumbbell'),
-    h('span.grow', h('span.level-top', h('span', h('span.muted', 'Strength: '), h('b', name)), h('span.small.muted.num', `Level ${s.level}`, gain ? h('span.gain-short', ` · up ${Math.round(pct)}%`) : null)), levelBar(s.score), gain ? h('span.small.muted.gain', gain) : null), icon('chev_r', '.go'));
+  const [what, side, say] = s.need === 'setup' ? ['See how strong you are', '', null]
+    : s.need ? [[h('span.muted', 'Strength: '), 'finding your level'], '', `Strength: finding your level. ${leftText(s)}`]
+      : [[h('span.muted', 'Strength: '), h('b', name)], `Level ${s.level}${gain ? ` · up ${Math.round(pct)}%` : ''}`, `Strength: ${name}, level ${s.level} of ${LEVELS.length}.${gain ? ` ${gain}.` : ''} What's behind it`];
+  return h('button.strength-top', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': say },
+    h('span.level-top', h('span', what), h('span.small.muted.num', side, icon('chev_r', '.go'))), levelBar(s.need ? 0 : s.score));
 }
 
 /**

@@ -5,7 +5,7 @@ import * as E from '../engine.js';
 import * as T from '../timer.js';
 import * as L from '../loading.js';
 import * as R from '../routine.js';
-import { cardsAfter, openSessions, restOn, upNext } from '../rotation.js';
+import { cardsAfter, openSessions, pastId, restOn, upNext } from '../rotation.js';
 import { DEFAULT_REST } from '../schema.js';
 import { hurtsSheet } from './away.js';
 import { keepAwake, allowSleep } from '../wakelock.js';
@@ -16,7 +16,7 @@ import { earnedCard, winResult } from './steps.js';
 import { firstTry, winOf, winSet, winState } from '../win.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
-import { detectPRs, e1rmSeries, recomputeAllPRs, workoutVolume } from '../stats.js';
+import { detectPRs, e1rmSeries, putWorkout, recomputeAllPRs, workoutVolume } from '../stats.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
@@ -62,14 +62,14 @@ function findSession(st, sessionId) {
 /** Estimated one-rep best over the last six weeks. */
 const bestNow = (st, exId) => Math.max(0, ...e1rmSeries(exId, st.workouts).filter((p) => p.x > addDays(todayFn(), -42)).map((p) => p.y));
 
-function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false } = {}) {
+function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false, today = todayFn() } = {}) {
   const goal = planned.goal || st.builder.goal;
   // A range in reps is no use for a hold.
   const fits = planned.repMin && (planned.test || !isTimed(ex.id) || planned.repMax >= 20);
   const rr = fits ? planned : E.repRest(goal, ex.type, ex.id, st.settings);
   const nSets = planned.sets || 3;
   const tries = planned.test ? attempts(planned.test, bestNow(st, ex.id), ex, st.settings.units) : null;
-  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : nextFor(st, ex, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, { deload, profile, today: todayFn() });
+  const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : nextFor(st, ex, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, { deload, profile, today });
   const sets = Array.from({ length: nSets }, (_, i) => ({ kg: tries ? tries[i].kg : sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
   if (warmups && sug) {
     sets.unshift(...L.warmupSets(sug.kg, loadKind(ex), st.settings.units, st.settings.barKg).map((w) => ({ ...w, done: false, warmup: true })));
@@ -119,7 +119,8 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   const cur = st.activeWorkout;
   if (cur) {
     if (!quick && (sessionId ? cur.sessionId === sessionId : !cur.sessionId)) { focusOn(first); openOverlay(); return; }
-    const ok = await confirmSheet('Workout in progress', `You have “${cur.name}” in progress. Discard it and start a new one?`, { ok: 'Discard and start', danger: true });
+    const ok = cur.editingId ? await confirmSheet('Unsaved changes', `You were changing “${cur.name}” from ${fmtDate(cur.date)} and didn't save. Discard the changes and start?`, { ok: 'Discard and start', danger: true })
+      : await confirmSheet('Workout in progress', `You have “${cur.name}” in progress. Discard it and start a new one?`, { ok: 'Discard and start', danger: true });
     if (!ok) { openOverlay(); return; }
   }
   const found = sessionId ? findSession(st, sessionId) : { plan: null, session: null };
@@ -154,18 +155,52 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
 
 const newCardio = () => ({ activityId: 'walk', minutes: 20, intensity: 'steady', finisher: false, done: false, timerStart: null, interval: null });
 
+/** Only one at a time: false, and says so, while another's running. */
+function canEdit() {
+  const cur = store.get().activeWorkout;
+  if (cur && !cur.editingId) toast('Finish or discard the current workout first');
+  return !cur || !!cur.editingId;
+}
+
 export function editWorkout(id) {
-  const st = store.get();
-  const w = st.workouts.find((x) => x.id === id);
-  if (!w) return;
-  if (st.activeWorkout && !st.activeWorkout.editingId) { toast('Finish or discard the current workout first'); return; }
+  const w = store.get().workouts.find((x) => x.id === id);
+  if (!w || !canEdit()) return;
   const copy = clone(w);
   copy.editingId = w.id;
-  focusEx = null; lastLogged = null; picked = null; openCards = new Set();
   copy.exercises = copy.exercises.map((e) => ({ ...e, suggestion: null }));
   copy.cardio = (copy.cardio || []).map((c) => ({ ...c, done: true }));
-  store.commit((s) => { s.activeWorkout = copy; s.timer = null; }, { silent: true });
+  openEdit(copy);
+}
+
+/** A workout that was done but not logged. dayId: which one in the plan, with what it would have asked for that day filled in, or null for an empty one. */
+export function logPast(date, dayId = null) {
+  if (!canEdit()) return;
+  const now = store.get();
+  const st = { ...now, workouts: now.workouts.filter((w) => w.date <= date) };
+  const d = dayId && st.routine.sessions.find((x) => x.id === dayId);
+  const id = uid();
+  const o = { profile: d ? profileOf(st, d.profileId) : null, deload: !!st.plans[weekStart(date)]?.deload, today: date };
+  const exercises = (d?.exercises || []).filter((e) => exById(st, e.exId)).map((e) => makeEntry(st, exById(st, e.exId), { ...e, goal: st.builder.goal }, o));
+  openEdit({ id, editingId: id, adding: true, date, sessionId: d ? pastId(now, d.id, date) : null, profileId: d?.profileId || null, place: d?.profileId || null, name: d?.name || 'Workout', note: '', cardio: [],
+    exercises: exercises.map((e) => ({ ...e, suggestion: null, sets: e.sets.map((s) => ({ ...s, done: true })) })) });
+}
+
+function openEdit(w) {
+  focusEx = null; lastLogged = null; picked = null; openCards = new Set();
+  asOpened = contents(w);
+  store.commit((s) => { s.activeWorkout = w; s.timer = null; }, { silent: true });
   openOverlay();
+}
+/** What was there when a past workout was opened, so leaving only asks when something's changed. */
+let asOpened = null;
+const contents = (w) => JSON.stringify([w.date, w.name, w.note || '', w.exercises, w.cardio]);
+
+/** A past workout is saved or left as it was: it's never left half changed behind the app. */
+async function leaveEdit() {
+  const w = aw();
+  if (contents(w) !== asOpened && !(await confirmSheet(w.adding ? 'Leave without adding it?' : 'Discard your changes?', w.adding ? 'This workout won\'t be saved.' : `${w.name} stays as it was.`, { ok: w.adding ? 'Leave' : 'Discard', danger: true }))) return;
+  store.commit((s) => { s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true });
+  closeOverlay();
 }
 
 // ---------- Overlay lifecycle ----------
@@ -266,12 +301,13 @@ function render() {
   const done = work.filter((s) => s.done).length + w.cardio.filter((c) => c.done).length;
   const head = h('div.ov-head',
     h('div.row.nowrap',
-      h('button.btn.icon.round', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, icon('chev_d')),
+      w.editingId ? h('button.btn.icon.round', { type: 'button', onclick: leaveEdit, 'aria-label': 'Close without saving' }, icon('close'))
+        : h('button.btn.icon.round', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, icon('chev_d')),
       h('button.ov-title', { type: 'button', onclick: renameSheet, 'aria-label': `Rename workout ${w.name}` },
         h('div.ex-name', w.name, w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Deload') : null),
-        w.editingId ? h('span.small.muted', `Editing ${fmtDate(w.date)}`) : h('span.small.muted', elapsedEl, total ? ` · ${done} of ${total} done` : '')),
+        w.editingId ? h('span.small.muted', `${w.adding ? 'Adding' : 'Editing'} ${fmtDate(w.date, { weekday: true })}`) : h('span.small.muted', elapsedEl, total ? ` · ${done} of ${total} done` : '')),
       w.editingId ? null : h('button.btn.icon.round', { type: 'button', 'aria-label': 'Change muscles', onclick: editMuscles }, icon('edit')),
-      h('button.btn.small' + (done && done === total ? '.primary' : ''), { type: 'button', onclick: finish }, w.editingId ? 'Save' : 'Finish')),
+      h('button.btn.small' + (w.editingId || (done && done === total) ? '.primary' : ''), { type: 'button', onclick: finish }, w.editingId ? 'Save' : 'Finish')),
     w.editingId ? null : h('div.ov-progress', { role: 'progressbar', 'aria-label': 'Sets done', 'aria-valuemin': '0', 'aria-valuemax': String(total), 'aria-valuenow': String(done) }, h('i', { style: { width: `${total ? (done / total) * 100 : 0}%` } })));
   const body = h('div.ov-body', { class: w.editingId ? 'editing' : '' });
   const next = w.editingId ? null : inPanel(w);
@@ -283,18 +319,19 @@ function render() {
     list.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
   });
   dragToReorder(list, reorder);
+  if (w.editingId) body.append(field('Date', h('input', { type: 'date', value: w.date, max: todayFn(), onchange: (ev) => { const d = ev.target.value; if (d && d <= todayFn()) commitAW((a) => { a.date = d; }); render(); } }), w.adding && w.exercises.length ? 'Filled in with what your plan asked for. Change anything that was different.' : null));
   const feel = feelCard(st, w);
   if (feel) body.append(feel);
   if (w.exercises.length) body.append(list);
   w.cardio.forEach((c, i) => body.append(cardioCard(st, c, i)));
-  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', 'What are you doing first?'), h('p.muted', 'Pick muscles and the exercises are filled in, or add your own.'),
+  if (!w.exercises.length && !w.cardio.length) body.append(h('div.empty', h('div.empty-icon', icon('dumbbell')), h('h2', w.editingId ? 'What did you do?' : 'What are you doing first?'), h('p.muted', w.editingId ? 'Add each exercise, or cardio, below.' : 'Pick muscles and the exercises are filled in, or add your own.'),
     w.editingId ? null : h('button.btn.primary', { type: 'button', onclick: editMuscles }, 'Pick muscles')));
   body.append(
     h('div.row',
       h('button.btn.grow', { type: 'button', onclick: addExerciseSheet }, icon('plus'), 'Exercise'),
       h('button.btn.grow', { type: 'button', onclick: () => commitAW((a) => { a.cardio.push(newCardio()); }, { rerender: true }) }, icon('plus'), 'Cardio')),
     field('Workout note', h('textarea', { rows: 2, oninput: (ev) => commitAW((a) => { a.note = ev.target.value; }) }, w.note || '')),
-    h('button.link-btn.bad', { type: 'button', onclick: discard }, w.editingId ? 'Cancel editing' : 'Discard workout'),
+    ...(w.editingId ? [] : [h('button.link-btn.bad', { type: 'button', onclick: discard }, 'Discard workout')]),
   );
   restEl = h('div.rest', { role: 'timer', 'aria-live': 'off' });
   dockEl = w.editingId ? null : h('div.dock', { role: 'region', 'aria-label': 'Log your set' }, restEl, dockBody(st, w, next));
@@ -1361,8 +1398,7 @@ function adjustRest(d) {
 // ---------- Finish / discard ----------
 
 async function discard() {
-  const w = aw();
-  const ok = w.editingId ? true : await confirmSheet('Discard workout?', 'Nothing from this workout will be saved.', { ok: 'Discard', danger: true });
+  const ok = await confirmSheet('Discard workout?', 'Nothing from this workout will be saved.', { ok: 'Discard', danger: true });
   if (!ok) return;
   store.commit((s) => { s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true });
   closeOverlay();
@@ -1417,14 +1453,12 @@ async function finish() {
   }
   const name = autoName(w, st);
   if (w.editingId) {
-    const orig = st.workouts.find((x) => x.id === w.editingId);
-    const saved = { ...orig, name, note: w.note || '', exercises, cardio };
-    store.commit((s) => {
-      s.workouts = recomputeAllPRs(s.workouts.map((x) => (x.id === saved.id ? saved : x)));
-      s.activeWorkout = null; s.timer = null;
-    }, { silent: true, flush: true, finished: saved.id });
+    // How long one added afterwards took isn't known.
+    const orig = st.workouts.find((x) => x.id === w.editingId) || { id: w.id, startedAt: null, endedAt: now, durationSec: null, sessionId: w.sessionId, place: w.place, prs: [] };
+    const saved = { ...orig, date: w.date, name, note: w.note || '', exercises, cardio };
+    store.commit((s) => { s.workouts = putWorkout(s.workouts, saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true, finished: saved.id });
     closeOverlay();
-    toast('Workout updated');
+    toast(w.adding ? 'Workout added' : 'Workout updated');
     return;
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
@@ -1499,9 +1533,9 @@ function summary(id, less, win, redraw, close) {
 
 // ---------- Quick cardio log ----------
 
-export function quickCardio() {
+export function quickCardio({ date = todayFn() } = {}) {
   const st = store.get();
-  const d = { date: todayFn(), activityId: 'walk', minutes: 30, intensity: 'steady' };
+  const d = { date, activityId: 'walk', minutes: 30, intensity: 'steady' };
   sheet('Log cardio', (close) => h('div.stack',
     h('p.small.muted', 'For cardio you tracked elsewhere, for example on your Apple Watch.'),
     field('Date', h('input', { type: 'date', value: d.date, max: todayFn(), onchange: (e) => { d.date = e.target.value; } })),

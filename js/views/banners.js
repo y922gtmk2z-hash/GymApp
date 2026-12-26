@@ -42,7 +42,7 @@ export function backupLine(ctx, today) {
   const { backupReminder: asked, backupLater: later } = st.dismissed || {};
   if (!askBackup(b, { asked, later }, today)) return null;
   if (asked !== today) store.commit((x) => { x.dismissed.backupReminder = today; }, { silent: true });
-  return { title: b.workouts > 1 ? `${b.workouts} workouts aren't backed up` : 'Back up your data',
+  return { count: b.workouts === 1 ? '1 workout' : `${b.workouts} workouts`, title: b.workouts > 1 ? `${b.workouts} workouts aren't backed up` : 'Back up your data',
     text: `${b.days === null ? 'You haven\'t backed up yet.' : `Your last backup was ${b.days} days ago.`} They're only on this phone, and iOS can delete them if Safari data is cleared.`,
     save: () => doExport(ctx), later: () => store.commit((x) => { x.dismissed.backupLater = today; }) };
 }

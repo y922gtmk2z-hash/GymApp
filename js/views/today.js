@@ -13,9 +13,9 @@ import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { doImport } from './settings.js';
 import { workoutFacts, workoutSheet } from './history.js';
-import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, daysAhead, restDays, restOn } from '../rotation.js';
+import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, daysAhead, restDays, restOn, whoseTurn } from '../rotation.js';
 import { goalLine as homeGoal } from './goals.js';
-import { strengthLine } from './strength.js';
+import { strengthBar } from './strength.js';
 import * as store from '../store.js';
 import { liftsUp } from '../steps.js';
 import { winOf, winState } from '../win.js';
@@ -57,6 +57,8 @@ export function render(root, ctx) {
   const restNext = plan ? restOn(st, tomorrow, today) : null;
   const rest = !!restNow && !running && !away && !picked;
   const main = running || (away || rest || done ? null : todo[0]);
+  const strength = strengthBar(st, today);
+  if (strength) stack.append(strength);
   const insight = findInsight(ctx, { today, wk, away });
   if (insight) stack.append(insightCard(insight, today));
   if (!plan) {
@@ -65,7 +67,6 @@ export function render(root, ctx) {
   } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, todo.filter((s) => last[s.dayId]?.date !== today), last, today, restNow === 'chosen') : doneCard(ctx, did)));
 
   const backup = away || st.activeWorkout ? null : backupLine(ctx, today);
-  if (backup) stack.append(backupRow(backup));
 
   const goal = homeGoal(st, today);
   // What's been done today isn't offered again until tomorrow.
@@ -73,21 +74,17 @@ export function render(root, ctx) {
   const free = done && !st.activeWorkout;
   // What follows, with the rest day in its place, so it's never a surprise. Without an insight the strip of days has it.
   const names = plan && insight ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
-  // Side by side with the goal when something else needs a line, so Home stays one screen and neither goes missing.
-  const strength = strengthLine(st, today, { small: !!insight || (!!goal && (done || !!backup)) });
-  const pair = !insight && !!goal && !!strength && (done || !!backup);
-  const three = !!(insight && goal && strength);
   const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    // A backup to do takes this line's room, so Home stays one screen. It's in Plan too.
-    names.length && (done || !backup) ? line('plan', [h('span.muted', away || rest || done ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
+    // A backup to do takes this line's room, or sits beside the goal, so Home stays one screen.
+    backup && (insight || !goal) ? backupRow(backup) : null,
+    names.length && !backup ? line('plan', h('span.clip', h('span.muted', away || rest || done ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')), { onclick: () => ctx.navigate('plan') }) : null,
     // On a rest day, Train anyway has all of these.
     free ? h('div.home-split', todo[0] ? tomorrowBtn(isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow) : null, line('bolt', 'Quick workout', { onclick: () => quickSheet() })) : done || rest ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
-    insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three, () => dayCells(ctx, today, plan, main?.dayId || null)), goalHalf, strength)
-      : pair ? h('div.home-split', goalHalf, strength)
-      : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
-    insight || pair ? null : strength].filter(Boolean);
+    insight ? h('div.home-split', weekLine(ctx, g, today, () => dayCells(ctx, today, plan, main?.dayId || null)), goalHalf)
+      : goal && backup ? h('div.home-split', goalHalf, backupRow(backup, true))
+      : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
   if (!insight) stack.append(weekCard(ctx, g, today, plan, main?.dayId || null, rest || (done && !backup)));
@@ -191,7 +188,7 @@ function dayCells(ctx, today, plan, main) {
   const todo = plan ? openSessions(plan, st.workouts) : [];
   const seen = new Set(); // a workout that comes round twice can only be changed for the first time
   const next = plan ? daysAhead(st, today, AHEAD, main) : Array.from({ length: AHEAD }, (_, i) => ({ date: addDays(today, i), done: !i && on(today).length > 0 }));
-  return [...past.map((date) => (on(date).length ? did(date) : { date, kind: isAway(st.away, date) ? 'away' : rests.includes(date) ? 'rest' : '' })),
+  return [...past.map((date) => (on(date).length ? did(date) : blank(ctx, date, isAway(st.away, date) ? 'away' : rests.includes(date) ? 'rest' : ''))),
     ...next.map(({ date, done, day, rest, away }) => {
       if (done) return did(date);
       if (!day) return { date, kind: rest ? 'rest' : away ? 'away' : '' };
@@ -199,14 +196,32 @@ function dayCells(ctx, today, plan, main) {
       const x = s || st.routine.sessions.find((d) => d.id === day);
       const again = seen.has(day);
       seen.add(day);
-      return { date, kind: 'plan', name: x.name, detail: () => dayDetail(st, x, x.name, [when(date), `${sessionMinutes(x)} min`]),
+      return { date, kind: 'plan', name: x.name, detail: (brief) => dayDetail(st, x, x.name, [when(date), `${sessionMinutes(x)} min`], brief),
         open: s && !st.activeWorkout ? () => (date === today ? lookSheet(ctx, s.id) : lookSheet(ctx, s.id, { where: `${when(date)}, if you keep to your plan`, ahead: true, edit: !again })) : null };
     })];
 }
 
+/** A past day with nothing logged: tap it to add what was done. */
+const blank = (ctx, date, kind) => ({ date, kind, open: ctx.state.activeWorkout ? null : () => pastSheet(ctx, date),
+  detail: () => h('span.grow', h('b', { away: 'Time off', rest: 'Rest day' }[kind] || 'Nothing logged'), h('span.small.muted', fmtDate(date, { weekday: true })), ctx.state.activeWorkout ? null : h('span.small.day-exs', 'Trained? Add the workout')) });
+
+/** What was done on a day that has nothing: from the plan, whoever's turn it was first, or anything else. */
+function pastSheet(ctx, date) {
+  const st = ctx.state;
+  sheet(`${fmtDate(date, { weekday: true })}: what did you do?`, (close) => {
+    const go = (fn) => () => { close(); fn(); };
+    return h('div.stack',
+      st.routine?.active ? h('div.stack.tight', whoseTurn(st, date).map((d) => h('button.swap-row', { type: 'button', onclick: go(() => ctx.logPast(date, d.id)) }, bodyFig(sessionLevels(st, d), '.small-fig'),
+        h('span.grow', h('b', d.name), h('span.small.muted', d.exercises.map((e) => exName(st, e.exId)).join(', '))), icon('chev_r')))) : null,
+      h('div.quick-row',
+        h('button.quick-btn.main', { type: 'button', onclick: go(() => ctx.logPast(date)) }, icon('dumbbell'), h('span', h('b', 'Other workout'), h('small', 'Add the exercises'))),
+        h('button.quick-btn', { type: 'button', onclick: go(() => ctx.quickCardio({ date })) }, icon('run'), h('span', h('b', 'Cardio'), h('small', 'Any activity')))));
+  });
+}
+
 /** What a day holds, in a few lines. */
-const dayDetail = (st, s, name, facts) => [s.exercises.length ? bodyFig(sessionLevels(st, s), '.small-fig') : null,
-  h('span.grow', h('b', name), h('span.small.muted.num', facts.join(' · ')), s.exercises.length ? h('span.small.day-exs', [...new Set(s.exercises.map((e) => exName(st, e.exId)))].join(', ')) : null)];
+const dayDetail = (st, s, name, facts, brief = false) => [s.exercises.length ? bodyFig(sessionLevels(st, s), '.small-fig') : null,
+  h('span.grow', h('b', name), h('span.small.muted.num', facts.join(' · ')), s.exercises.length && !brief ? h('span.small.day-exs', [...new Set(s.exercises.map((e) => exName(st, e.exId)))].join(', ')) : null)];
 
 /** The days, under how many this week against the goal. Tap the top to change the goal, or a day for what's in it. next: show the next workout from the start, when the card above isn't about one. */
 function weekCard(ctx, g, today, plan, main, next) {
@@ -216,11 +231,11 @@ function weekCard(ctx, g, today, plan, main, next) {
     dayStrip(days, today, next ? days.find((d) => d.kind === 'plan') : null));
 }
 
-/** The week as half a line, or a third, while there's an insight. Its sheet has the days. */
-function weekLine(ctx, g, today, three, days) {
+/** The week as half a line, while there's an insight. Its sheet has the days. */
+function weekLine(ctx, g, today, days) {
   const text = g.week.away ? 'Week paused' : `${g.week.days} of ${g.week.goal} days`;
-  return line('flame', three ? [h('span', text), h('span.small.muted', g.streak ? `${g.streak} week streak` : 'This week')] : text,
-    { onclick: () => weekGoalSheet(ctx, g, today, days()), label: `${weekText(g)}. Your days and weekly goal`, tone: `half-week${g.streak ? ' streaky' : ''}${three ? ' two' : ''}` });
+  return line('flame', text,
+    { onclick: () => weekGoalSheet(ctx, g, today, days()), label: `${weekText(g)}. Your days and weekly goal`, tone: `half-week${g.streak ? ' streaky' : ''}` });
 }
 
 /** The first thing worth saying. Nothing while away or mid-workout, and nothing new once one's been answered today. */
@@ -235,11 +250,12 @@ function findInsight(ctx, { today, wk, away }) {
   return null;
 }
 
-function backupRow(b) {
-  return h('button.home-line.notice', { type: 'button', onclick: () => {
+/** half: beside the goal. */
+function backupRow(b, half = false) {
+  return line('cloud', half ? [h('span', 'Back up'), h('span.small.muted.clip', b.count)] : b.title, { tone: half ? 'look two' : 'look', label: b.title, onclick: () => {
     const close = sheet(b.title, h('div.stack', h('p.small', b.text), h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); b.save(); } }, 'Export backup'),
       h('button.btn.block', { type: 'button', onclick: () => { close(); b.later(); } }, 'Later')));
-  } }, icon('bolt'), h('span.grow', b.title), icon('chev_r', '.go'));
+  } });
 }
 
 /** Ring of training days this week. */

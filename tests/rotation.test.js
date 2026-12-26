@@ -521,3 +521,29 @@ test('the days ahead start from what was done or picked today, and leave out tim
   assert.ok(now()[4].startsWith('day'));
   assert.deepEqual(Rot.daysAhead({ ...st, routine: null }, MON, 5), []);
 });
+
+test('a workout added afterwards counts as if it had been logged on the day', () => {
+  for (const missed of [0, 2, 4]) {
+    const [a, b] = [fresh(), fresh()];
+    const days = [0, 2, 4, 7];
+    for (const n of days) { const d = addDays(MON, n); train(a, d); if (n !== missed) { open(b, d); } }
+    // The same workouts, but one was left out until later.
+    b.workouts = clone(a.workouts.filter((w) => w.date !== addDays(MON, missed)));
+    const date = addDays(MON, missed);
+    const [first] = Rot.whoseTurn(b, date);
+    const was = a.workouts.find((w) => w.date === date);
+    const id = Rot.pastId(b, first.id, date);
+    b.workouts.push({ ...clone(was), endedAt: 1e6, sessionId: id });
+    assert.ok(was.sessionId.includes(first.id), 'whose turn it was that day comes first');
+    const now = addDays(MON, 8);
+    assert.deepEqual(cardsAt(b, now), cardsAt(a, now), `day ${missed}`);
+    assert.equal(new Set(b.workouts.map((w) => w.sessionId)).size, b.workouts.length);
+  }
+});
+
+test('adding one never takes up the version changed for next time', () => {
+  const st = fresh();
+  const [s] = open(st, addDays(MON, 2));
+  st.plans[MON].sessions.find((x) => x.id === s.id).edited = true;
+  assert.notEqual(Rot.pastId(st, s.dayId, MON), s.id);
+});

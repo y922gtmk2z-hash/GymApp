@@ -40,6 +40,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
 ### The workout
+- Forgot to log one? Tap the empty day on Home. The date and sets of any workout can be changed.
 - One tap logs one set and starts the rest timer. Rest is 30 seconds until changed.
 - Drop set, beside Done, adds more reps at a lighter weight to any set, and one tap logs both. It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
@@ -66,7 +67,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home
-One screen, no scrolling: at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. The dates ahead are a forecast. They move along when a day is missed.
+One screen, no scrolling: how strong you are, at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. The dates ahead are a forecast. They move along when a day is missed.
 
 ### Secondary
 Body weight, waist and cardio can be logged. They don't drive the plan.

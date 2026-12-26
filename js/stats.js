@@ -199,9 +199,15 @@ export function detectPRs(workout, prior) {
   return prs;
 }
 
+/** Oldest first. */
+const byDate = (workouts) => [...workouts].sort((a, b) => (a.date === b.date ? (a.endedAt || 0) - (b.endedAt || 0) : a.date < b.date ? -1 : 1));
+
+/** Put a workout in, new or changed: in its place by date, with every record worked out again. */
+export const putWorkout = (workouts, w) => recomputeAllPRs(byDate([...workouts.filter((x) => x.id !== w.id), w]));
+
 /** Recompute PRs for every workout in date order (after an edit or delete). */
 export function recomputeAllPRs(workouts) {
-  const sorted = [...workouts].sort((a, b) => (a.date === b.date ? (a.endedAt || 0) - (b.endedAt || 0) : a.date < b.date ? -1 : 1));
+  const sorted = byDate(workouts);
   const done = [];
   const out = new Map();
   for (const w of sorted) {

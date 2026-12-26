@@ -179,6 +179,20 @@ function fromDated(plan, routine, today, done) {
   });
 }
 
+/** For a workout that was done but never logged: the plan's workouts, whose turn it was that day first. */
+export function whoseTurn(st, date) {
+  return upNext({ ...st, workouts: st.workouts.filter((w) => w.date < date), routine: { ...st.routine, pick: undefined } }, date);
+}
+
+/** An id for one of those, so it counts as that workout. Never the one that's been changed for next time. */
+export function pastId(st, dayId, date) {
+  const base = `s-${weekStart(date)}-${dayId}`;
+  const used = new Set([...st.workouts.map((w) => w.sessionId), ...Object.values(st.plans).flatMap((p) => p.sessions).filter((s) => s.edited || s.usual || s.test).map((s) => s.id)]);
+  let id = base;
+  for (let n = 2; used.has(id); n++) id = `${base}~${n}`;
+  return id;
+}
+
 /**
  * This week's plan as it stands: what's finished, then every workout in turn, next one first.
  * Worked out afresh each time from the weekly plan, so any change to it, a goal, or an exercise being rested just shows.

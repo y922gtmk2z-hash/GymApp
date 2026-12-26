@@ -146,16 +146,16 @@ export function sessionMinutes(s) {
 
 /**
  * Days in a row that scroll sideways, opening on today. Tapping one shows what's in it underneath, and tapping that opens the lot. Tapping the day again only closes it.
- * days: [{date, name, kind, detail, open}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one. first: the one open to start with. detail(): what to show. open(): null when there's nothing more to see now.
+ * days: [{date, name, kind, detail, open}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one. first: the one open to start with. detail(brief): what to show; brief for the one already open. open(): null when there's nothing more to see now.
  */
 export function dayStrip(days, today, first = null) {
   const box = h('div.day-detail', { role: 'status', hidden: true });
   let shown = null;
-  const show = (day) => {
+  const show = (day, brief = false) => {
     shown = day;
     [...strip.children].forEach((b, i) => { if (!days[i].detail) return; b.classList.toggle('picked', days[i] === day); b.setAttribute('aria-expanded', String(days[i] === day)); });
     box.hidden = !day;
-    box.replaceChildren(...(day ? [day.open ? h('button.swap-row', { type: 'button', onclick: () => day.open() }, day.detail(), icon('chev_r')) : h('div.swap-row', day.detail())] : []));
+    box.replaceChildren(...(day ? [day.open ? h('button.swap-row', { type: 'button', onclick: () => day.open() }, day.detail(brief), icon('chev_r')) : h('div.swap-row', day.detail(brief))] : []));
     if (day && box.isConnected) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
   const strip = h('div.daystrip', { role: 'group', 'aria-label': 'Your days, from two weeks ago to a week ahead' }, days.map((day) => {
@@ -168,7 +168,7 @@ export function dayStrip(days, today, first = null) {
       'aria-current': date === today ? 'date' : null, 'aria-label': `${date === today ? 'Today' : fmtDate(date, { weekday: true })}${says ? `: ${says}` : ''}` },
     h('span', label), h('strong', ic ? icon(ic) : '–'), h('span.what', kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
   }));
-  if (first) show(first);
+  if (first) show(first, true);
   requestAnimationFrame(() => { const t = strip.querySelector('.today'); if (t) strip.scrollLeft = t.offsetLeft - strip.firstChild.offsetLeft; });
   return h('div.days', strip, box);
 }

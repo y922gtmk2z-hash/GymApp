@@ -65,6 +65,7 @@ function render({ keepScroll = false } = {}) {
     editMuscles: workout.editMuscles,
     quickCardio: workout.quickCardio,
     editWorkout: workout.editWorkout,
+    logPast: workout.logPast,
     applyUpdate,
     lastTab,
   };
