@@ -2,9 +2,8 @@
 // Four movements, each judged by what could be lifted once (worked out from normal sets) for someone of that weight.
 // A guide, not a measurement: published standards differ a lot, so the numbers behind a level are always shown.
 import { exerciseHistory, historyAt } from './engine.js';
-import { BASELINE } from './steps.js';
 import { weightAt } from './ready.js';
-import { E1RM_MAX_REPS, epley, isWorking, worth } from './stats.js';
+import { BASELINE, E1RM_MAX_REPS, epley, isWorking, worth } from './stats.js';
 import { loadKind } from './units.js';
 import { WEIGHTED } from './trends.js';
 import { isPair } from './counting.js';

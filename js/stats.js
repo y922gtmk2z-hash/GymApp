@@ -1,9 +1,11 @@
 // Training and body statistics. Pure, DOM-free.
 import { timesLifted } from './counting.js';
-import { inSeconds, isAssisted, isMain, isTimed } from './data.js';
+import { findExercise, inSeconds, isAssisted, isMain, isTimed } from './data.js';
 import { addDays, daysBetween, weekStart as weekOf } from './util.js';
 
 export const E1RM_MAX_REPS = 12;
+/** Sessions of an exercise before its weight, or a record, says much about someone. */
+export const BASELINE = 3;
 
 /** Epley estimated 1RM. r = 1 gives w. */
 export function epley(kg, reps) {
@@ -163,7 +165,7 @@ function bestRepsAtOrAbove(bests, kg, help) {
 }
 
 /**
- * PRs in `workout` compared with `prior` workouts. None for an exercise's first-ever session, or for a lighter one.
+ * PRs in `workout` compared with `prior` workouts. None until an exercise's third session, while nearly every set beats the last, or for a lighter one.
  * A record is always the best there's been: a set worth more than any other, or the heaviest. More reps than before at an easy weight isn't one,
  * so 'reps' is for exercises without a weight, and for the least help on an assisted machine.
  * Returns [{exId, type: 'e1rm'|'weight'|'reps', value, kg, reps, previous, beat?}]. beat: the set it was better than.
@@ -175,7 +177,7 @@ export function detectPRs(workout, prior) {
     const sets = (e.sets || []).filter((s) => isWorking(s) && (!help || s.kg));
     if (!sets.length || e.eased || oldHold(e)) continue;
     const before = exerciseBests(e.exId, prior);
-    if (!before.sessions) continue;
+    if (before.sessions < BASELINE - 1) continue;
     let bestE = null;
     for (const s of help || isTimed(e.exId) ? [] : sets) {
       const v = worth(s.kg || 0, s.reps);
@@ -285,6 +287,13 @@ export function bestPRsByLift(prs = []) {
     if (!cur || rank[p.type] < rank[cur.type]) best.set(p.exId, p);
   }
   return [...best.values()];
+}
+
+/** The same, most worth saying first: a goal's lift, then a big one, then the one that moved furthest. */
+export function rankedPRs(prs, goals = []) {
+  const rank = (p) => (goals.includes(p.exId) ? 0 : findExercise(p.exId)?.type === 'compound' ? 1 : 2);
+  const gain = (p) => (p.previous ? Math.abs(p.value - p.previous) / p.previous : 0);
+  return bestPRsByLift(prs).sort((a, b) => rank(a) - rank(b) || gain(b) - gain(a));
 }
 
 /** Number of distinct lifts with a PR across workouts. */

@@ -8,7 +8,7 @@ import { recomputeAllPRs } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 15;
+export const VERSION = 16;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -235,14 +235,18 @@ MIGRATIONS[12] = (s) => {
 
 // Version 14: a record is always the best there's been, and never from a lighter session. Older ones are worked out again, and bodyweight exercises lose their heavy sets.
 MIGRATIONS[13] = (s) => {
-  const now = recomputeAllPRs(s.workouts || []);
   // Bodyweight exercises planned in heavy sets of 3 to 6, which there's no making heavier.
   const days = (s.routine?.sessions || []).map((d) => ({ ...d, exercises: d.exercises.map((e) => { const x = findExercise(e.exId); return e.repMin === 3 && e.repMax === 6 && x && !usesWeight(x) ? { ...e, repMin: 6, repMax: 12 } : e; }) }));
-  return { ...s, version: 14, ...(s.routine ? { routine: { ...s.routine, sessions: days } } : {}), workouts: (s.workouts || []).map((w, i) => (w.prs ? { ...w, prs: now[i].prs } : w)) };
+  return { ...s, version: 14, ...(s.routine ? { routine: { ...s.routine, sessions: days } } : {}), workouts: newRecords(s) };
 };
+/** Every workout with its records worked out again. */
+const newRecords = (s) => { const now = recomputeAllPRs(s.workouts || []); return (s.workouts || []).map((w, i) => (w.prs ? { ...w, prs: now[i].prs } : w)); };
 
 // Version 15: a set can be a drop set (`drop`), part of the one before it. Nothing to change, but an older app would count them as sets of their own.
 MIGRATIONS[14] = (s) => ({ ...s, version: 15 });
+
+// Version 16: no records until an exercise's third session. The ones from first tries go.
+MIGRATIONS[15] = (s) => ({ ...s, version: 16, workouts: newRecords(s) });
 
 export function migrate(input) {
   let s = input;

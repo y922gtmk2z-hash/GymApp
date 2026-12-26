@@ -4,12 +4,10 @@ import { isMain } from './data.js';
 import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
-import { isWorking, worth } from './stats.js';
+import { BASELINE, isWorking, worth } from './stats.js';
 import { addIncrement, isHarder, loadKind, repsToEarn } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
 
-/** Sessions before the weight says much about someone. */
-export const BASELINE = 3;
 /** After this long without an exercise, it's back to finding a level. */
 const AGES = 56;
 const RECENT = 42;
@@ -51,14 +49,27 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
   return { exId: ex.id, kg, to: state === 'hold' ? Math.min(max || Infinity, more) : next.kg, state, toGo, sessions, finding: sessions < BASELINE, next, repMax: top, last: hist.slice(0, 3) };
 }
 
-/** Where one exercise stands, as it comes up next in the plan. Without a plan, as it was last done. Null when it isn't coming up or is being rested. */
-export function stepFor(st, library, today, exId) {
+/** An exercise as it comes up next in the plan: {ex, planned, profile}. Without a plan, as it was last done. Null when it isn't coming up or is being rested. */
+function comingUp(st, library, today, exId) {
   const ex = library.find((x) => x.id === exId);
   if (!ex || st.resting.some((r) => r.exId === exId)) return null;
   const items = st.routine?.active ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
     : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.filter(isMain).length }, w.place]));
   const item = items.find(([e]) => e.exId === exId);
-  return item ? stepOf(st, ex, item[0], { today, profile: st.profiles.find((p) => p.id === item[1]) || null }) : null;
+  return item ? { ex, planned: item[0], profile: st.profiles.find((p) => p.id === item[1]) || null } : null;
+}
+
+/** Where one exercise stands, or null (see comingUp()). */
+export function stepFor(st, library, today, exId) {
+  const c = comingUp(st, library, today, exId);
+  return c && stepOf(st, c.ex, c.planned, c);
+}
+
+/** What the next workout with an exercise opens with: {kg, reps}, or null when it isn't coming up. */
+export function askFor(st, library, today, exId) {
+  const c = comingUp(st, library, today, exId);
+  const next = c && nextFor(st, c.ex, c.planned, { today, profile: c.profile, deload: !!st.plans[weekStart(today)]?.deload });
+  return next?.reps?.length ? { kg: next.kg || 0, reps: next.reps } : null;
 }
 
 /** The sets and reps an exercise has in the plan, or else had in the workout. */

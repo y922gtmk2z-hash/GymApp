@@ -123,6 +123,22 @@ export function milestones(g, goals = [g], away = []) {
   });
 }
 
+/**
+ * The weeks still to come, for showing. When someone's already past this week's number, they climb from there instead: never ask for less than what's been done.
+ * now: where they are (status().now). Weeks gone by, and what counts as on track, stay as they were.
+ */
+export function weeksAhead(g, ms, now, wk) {
+  const left = ms.filter((m) => m.wk >= wk);
+  if (!left.length || now <= left[0].value || now >= g.target) return now >= g.target ? left.map((m) => ({ ...m, value: g.target })) : left;
+  const steps = left.filter((m) => m.kind === 'build' || m.kind === 'test').length;
+  let n = 0;
+  return left.map((m) => {
+    if (m.kind === 'build' || m.kind === 'test') n++;
+    const v = now + ((g.target - now) * n) / steps;
+    return { ...m, value: g.kind === 'reps' ? Math.round(v) : Math.round(v * 10) / 10 };
+  });
+}
+
 export const goalSeries = (g, workouts) => (g.kind === 'reps' ? repsSeries : e1rmSeries)(g.exId, workouts);
 
 /** Best actually lifted since the goal began: the bar itself for kg, reps in a set for reps. */
@@ -324,9 +340,10 @@ export function suggestGoals({ workouts, goals = [], library, routine = null, re
   return picks.map(({ score, area, ...g }) => g);
 }
 
-/** A weight and reps that would match a milestone: {kg, reps}. */
+/** A weight and reps that would match a milestone: {kg, reps}. About 5 reps, or a few more where the weight had to be rounded down. */
 export function asSet(value, ex, units, reps = 5) {
-  return { kg: roundDownToIncrement(value / (1 + reps / 30), loadKind(ex), units), reps };
+  const kg = roundDownToIncrement(value / (1 + reps / 30), loadKind(ex), units);
+  return { kg, reps: kg ? Math.max(reps, Math.min(12, Math.ceil((value / kg - 1) * 30 - 0.25))) : reps };
 }
 
 /**

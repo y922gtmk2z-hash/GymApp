@@ -47,7 +47,7 @@ test('assisted pull-up: every reason is said in terms of help', () => {
 });
 
 test('assisted pull-up: records, trends and totals never count the help as weight lifted', () => {
-  const before = [on(6, 'assisted_pullup', x3(40, 10))];
+  const before = [on(9, 'assisted_pullup', x3(40, 10)), on(6, 'assisted_pullup', x3(40, 10))];
   const less = go(35, 8), more = go(60, 10), same = go(40, 12);
   assert.deepEqual(S.detectPRs(less, before).map((p) => [p.type, p.kg]), [['weight', 35]]);
   assert.deepEqual(S.detectPRs(more, before), [], 'more help is no record');
@@ -55,7 +55,7 @@ test('assisted pull-up: records, trends and totals never count the help as weigh
   assert.deepEqual([S.workoutVolume(less).volume, timesLifted('assisted_pullup')], [0, 0]);
   assert.deepEqual([S.e1rmSeries('assisted_pullup', before), values('assisted_pullup', before, '2020-01-01', today)], [[], []]);
   assert.deepEqual(S.exerciseBests('assisted_pullup', [...before, less]).kg, 35);
-  assert.deepEqual(S.helpSeries('assisted_pullup', [...before, less]).map((p) => p.y), [40, 35]);
+  assert.deepEqual(S.helpSeries('assisted_pullup', [...before, less]).map((p) => p.y), [40, 40, 35]);
 });
 
 test('assisted pull-up: the next step, the finish screen and a rough day all agree', () => {

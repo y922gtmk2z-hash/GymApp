@@ -1493,7 +1493,7 @@ function summary(id, less, win, redraw, close) {
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,
       volume ? h('div.tile', h('div.v', fmtVolume(volume, u)), h('div.l', 'Lifted')) : null,
       mins ? h('div.tile', h('div.v', `${mins} min`), h('div.l', 'Cardio')) : null),
-    recordsCard(st, w),
+    recordsCard(st, w, { brief: true }),
     h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done')));
 }
 

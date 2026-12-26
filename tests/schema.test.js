@@ -125,3 +125,16 @@ test('version 10 plans planks in seconds, and leaves what was logged alone', () 
   assert.deepEqual(out.plans['2026-11-09'], s.plans['2026-11-09']);
   assert.deepEqual(out.workouts, s.workouts);
 });
+
+test('version 16 drops the records from first tries, and changes nothing else', () => {
+  const s = defaults();
+  s.version = 15;
+  const w = (id, date, kg) => ({ id, date, endedAt: 1, exercises: [{ exId: 'row_bb', repMin: 8, repMax: 12, sets: [{ kg, reps: 10, done: true }] }], cardio: [], prs: kg > 30 ? [{ exId: 'row_bb', type: 'e1rm', value: 1, kg, reps: 10, previous: 1 }] : [] });
+  s.workouts = [w('c', '2026-11-16', 40), w('a', '2026-11-02', 30), w('b', '2026-11-09', 35)];
+  const before = JSON.stringify(s);
+  const out = migrate(s);
+  assert.deepEqual(validate(out), []);
+  assert.equal(JSON.stringify(s), before, 'the old document is left alone');
+  assert.deepEqual(out.workouts.map((x) => [x.id, x.prs.length > 0]), [['c', true], ['a', false], ['b', false]]);
+  assert.deepEqual(out.workouts.map(({ prs, ...x }) => x), s.workouts.map(({ prs, ...x }) => x));
+});

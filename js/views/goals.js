@@ -6,7 +6,8 @@ import * as G from '../goals.js';
 import { applyEdits, describe, goalOptions } from '../coach.js';
 import { epley, isWorking } from '../stats.js';
 import { isAssisted, isTimed } from '../data.js';
-import { countText, fmtWeight, fromKg, rangeText, toKg, usesWeight } from '../units.js';
+import { countText, fmtWeight, fromKg, loadText, rangeText, setsText, toKg, usesWeight } from '../units.js';
+import { askFor } from '../steps.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid, clone } from '../util.js';
 import { exById, exIcon, exName, exNames, icon, library } from './common.js';
 import { changePlan, coachArgs, newTrial, TRYING } from './coach.js';
@@ -81,8 +82,15 @@ function stateText(s) {
   return STATE[s.state];
 }
 
-/** This week's number, and a set that would show it. */
-function thisWeek(st, g, s) {
+/** What the next workout with a goal's lift opens with, in words, or null when it isn't in the plan. */
+function nextAsk(st, g, today) {
+  const ask = askFor(st, library(st), today, g.exId);
+  if (!ask) return null;
+  return ask.kg ? `${loadText(ask.kg, exById(st, g.exId), st.settings.units)} × ${ask.reps.join(', ')}` : setsText(ask.reps.map((reps) => ({ reps })), st.settings.units, isTimed(g.exId));
+}
+
+/** This week, in a sentence: what the next workout asks for, so the two never disagree. Without the lift in the plan, a set that would keep to the path. */
+function thisWeek(st, g, s, today) {
   const u = st.settings.units;
   if (s.next.kind !== 'test' && s.next.kind !== 'away' && G.fromNone(g, st.workouts)) {
     return s.first?.ready ? `${readyText(st, s.first)} Your next workout for those muscles asks you.` : s.first ? buildingText(st, s.first) : '';
@@ -90,8 +98,11 @@ function thisWeek(st, g, s) {
   if (s.next.kind === 'test') return 'This is test week. Your first session with it is the day.';
   if (s.next.kind === 'light') return 'A lighter week. Recover, then push on.';
   if (s.next.kind === 'away') return 'You\'re away this week.';
-  if (g.kind === 'reps') return `This week: aim for ${countText(Math.max(s.next.value, g.start === 0 ? Math.min(s.now, g.target) : 0), isTimed(g.exId))} in one set.`;
-  const set = G.asSet(s.next.value, exById(st, g.exId), u);
+  const ask = nextAsk(st, g, today);
+  if (ask) return `Next time: ${ask}.`;
+  const aim = Math.max(s.next.value, Math.min(s.now, g.target));
+  if (g.kind === 'reps') return `This week: aim for ${countText(Math.round(aim), isTimed(g.exId))} in one set.`;
+  const set = G.asSet(aim, exById(st, g.exId), u);
   return `This week: aim for about ${fmtWeight(set.kg, u)} × ${set.reps}.`;
 }
 
@@ -130,7 +141,7 @@ function goalCard(st, g, today) {
     h('div.stack.tight', bar(s.pct, 100, { cls: `.thick${s.state === 'behind' ? '.warn' : '.good'}`, mark, label: `Progress to ${goalTitle(st, g)}` }),
       mark !== null ? h('p.tiny.muted', `The line is where the plan has you by now: ${fmtGoal(g, s.expected, u)}.`) : null),
     heading(st, g, s, today),
-    h('button.goal-open', { type: 'button', onclick: () => weeksSheet(g.id) }, h('span.grow.small', thisWeek(st, g, s) || 'Week by week'), icon('chev_r', '.go')));
+    h('button.goal-open', { type: 'button', onclick: () => weeksSheet(g.id) }, h('span.grow.small', thisWeek(st, g, s, today) || 'Week by week'), icon('chev_r', '.go')));
 }
 
 function goalRow(st, g, today) {
@@ -242,7 +253,8 @@ export function weeksSheet(id) {
     // Before the first full one, what counts is the build-up getting done.
     const zero = g.start === 0 && m.value === 0;
     const n = zero ? st.workouts.filter((w) => w.date >= m.wk && w.date <= addDays(m.wk, 6) && w.exercises.some((e) => exById(st, e.exId)?.primary === ex.primary)).length : 0;
-    const what = m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (zero ? 'Building strength' : g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`);
+    const ask = m.wk === wk && m.kind === 'build' && !zero ? nextAsk(st, g, today) : null;
+    const what = ask || (m.kind === 'test' && !g.plan ? 'Goal date' : KIND[m.kind] || (zero ? 'Building strength' : g.kind === 'reps' ? countText(m.value, isTimed(g.exId)) : `${fmtWeight(set.kg, u)} × ${set.reps}`));
     return h('div.week-line', { 'aria-current': m.wk === wk ? 'true' : undefined },
       h('span.grow', h('span.block', { class: m.wk === wk ? 'accent-text' : '' }, m.wk === wk ? 'This week' : fmtDate(m.wk)), h('span.small.muted.block', what)),
       zero && !best ? h('span.small', { class: n ? 'good' : 'muted' }, n ? `done ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}` : past ? 'not done' : '')
@@ -252,11 +264,11 @@ export function weeksSheet(id) {
   const past = all.filter((m) => m.wk < wk).reverse();
   sheet(goalTitle(st, g), (close) => h('div.stack',
     h('div.row.between', h('span.small.muted', `${fmtGoal(g, g.start, u)} to ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by, { year: true })}`), stateBadge(st, g, s, today)),
-    h('p', thisWeek(st, g, s)),
+    h('p', thisWeek(st, g, s, today)),
     heading(st, g, s, today, () => close()),
     s.first ? liftsList(st, s.first.gain, 'Since you started') : null,
     h('h3', 'Week by week'),
-    h('div.weeks', all.filter((m) => m.wk >= wk).map(row)),
+    h('div.weeks', G.weeksAhead(g, all, s.now, wk).map(row)),
     past.length ? h('h3', 'So far') : null,
     past.length ? h('div.weeks', past.map(row)) : null,
     g.kind === 'kg' ? h('p.tiny.muted', 'Numbers on the right are your estimated one-rep best. A guide, not a promise: some weeks jump, some don\'t move.') : null,

@@ -224,6 +224,7 @@ main {
 .idea .small b { display: inline; }
 .idea .icon-btn { color: var(--muted); margin-right: -10px; }
 .idea .icon-btn .ic { width: 1.1rem; height: 1.1rem; }
+button.all-link { width: 100%; padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .all-link { display: flex; align-items: center; justify-content: space-between; min-height: 48px; color: var(--accent); font-weight: 600; text-decoration: none; }
 .stack.settings { margin-top: 24px; }
 .nav-row b, .nav-row .grow > .small { display: block; }

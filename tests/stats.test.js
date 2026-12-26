@@ -18,17 +18,26 @@ test('e1RM excludes warm-ups, undone sets and sets over 12 reps', () => {
   assert.ok(Math.abs(S.entryE1rm(e) - 70) < 1e-9);
 });
 
-test('PR detection: strongest and heaviest; none on first session', () => {
+test('PR detection: strongest and heaviest; none until the third session', () => {
+  const w0 = W('0', '2026-10-28', 'x', [[60, 7]]);
   const w1 = W('1', '2026-11-01', 'x', [[60, 8], [60, 8]]);
   assert.deepEqual(S.detectPRs(w1, []), [], 'first session is not a PR');
   const w2 = W('2', '2026-11-04', 'x', [[62.5, 6], [60, 10]]);
-  const prs = S.detectPRs(w2, [w1]);
+  assert.deepEqual(S.detectPRs(w2, [w1]), [], 'nor the second, when nearly every set beats the last');
+  const prs = S.detectPRs(w2, [w0, w1]);
   const types = prs.map((p) => p.type).sort();
   assert.deepEqual(types, ['e1rm', 'weight']);
   assert.equal(prs.find((p) => p.type === 'weight').kg, 62.5);
   assert.deepEqual(prs.find((p) => p.type === 'e1rm').beat, { kg: 60, reps: 8 });
   const same = W('3', '2026-11-07', 'x', [[60, 8]]);
   assert.deepEqual(S.detectPRs(same, [w1, w2]), []);
+});
+
+test('the record most worth saying comes first', () => {
+  const p = (exId, value, previous, type = 'e1rm') => ({ exId, type, value, previous, kg: 1, reps: 1 });
+  const prs = [p('curl_db', 20, 10), p('row_bb', 62, 60), p('bench_bb', 66, 60), p('squat_bb', 81, 80), p('squat_bb', 70, 60, 'weight')];
+  assert.deepEqual(S.rankedPRs(prs, ['squat_bb']).map((x) => x.exId), ['squat_bb', 'bench_bb', 'row_bb', 'curl_db']);
+  assert.deepEqual(S.rankedPRs([]), []);
 });
 
 test('sets of up to 20 reps count, a little less for each past 12', () => {
@@ -44,7 +53,7 @@ test('a record is never less than a set already done, on any exercise', () => {
   }
   const eased = W('2', '2026-11-04', 'row_bb', [[80, 10]]);
   eased.exercises[0].eased = true;
-  assert.deepEqual(S.detectPRs(eased, [W('1', '2026-11-01', 'row_bb', [[50, 10]])]), [], 'nor from a lighter session');
+  assert.deepEqual(S.detectPRs(eased, [W('0', '2026-10-28', 'row_bb', [[50, 10]]), W('1', '2026-11-01', 'row_bb', [[50, 10]])]), [], 'nor from a lighter session');
 });
 
 test('a lighter session never looks like getting weaker, but a real best counts', () => {
@@ -61,16 +70,17 @@ test('a lighter session never looks like getting weaker, but a real best counts'
 test('warm-ups never count as PRs', () => {
   const w1 = W('1', '2026-11-01', 'x', [[60, 8]]);
   const w2 = W('2', '2026-11-04', 'x', [[100, 5, true], [60, 8]]);
-  assert.deepEqual(S.detectPRs(w2, [w1]), []);
+  assert.deepEqual(S.detectPRs(w2, [{ ...w1, id: '0' }, w1]), []);
 });
 
 test('recompute after deleting a workout', () => {
+  const w0 = W('0', '2026-10-28', 'x', [[60, 8]]);
   const w1 = W('1', '2026-11-01', 'x', [[60, 8]]);
   const w2 = W('2', '2026-11-04', 'x', [[70, 8]]);
   const w3 = W('3', '2026-11-07', 'x', [[65, 8]]);
-  const all = S.recomputeAllPRs([w3, w1, w2]);
+  const all = S.recomputeAllPRs([w3, w0, w1, w2]);
   assert.equal(all.find((w) => w.id === '3').prs.length, 0);
-  const afterDelete = S.recomputeAllPRs([w1, w3]);
+  const afterDelete = S.recomputeAllPRs([w0, w1, w3]);
   assert.ok(afterDelete.find((w) => w.id === '3').prs.some((p) => p.type === 'weight'));
 });
 
@@ -125,11 +135,12 @@ test('bodyweight exercises chart best reps', () => {
 
 test('a record says what was done and what it beat', () => {
   const say = (p) => Object.values(recordText({ exId: 'row_bb', ...p }, 'kg'));
+  const twice = (w) => [{ ...w, id: '0', date: '2026-10-28' }, w];
   const [w1, w2] = [W('1', '2026-11-01', 'row_bb', [[30, 10]]), W('2', '2026-11-04', 'row_bb', [[36, 10]])];
-  assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(w2, [w1]))[0]), ['36 kg × 10: your strongest set yet', 'Worth about 48 kg for one rep, up from 40 kg']);
+  assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(w2, twice(w1)))[0]), ['36 kg × 10: your strongest set yet', 'Worth about 48 kg for one rep, up from 40 kg']);
   assert.deepEqual(say({ type: 'weight', kg: 40, reps: 14, previous: 35 }), ['40 kg: your heaviest yet', 'Up from 35 kg']);
   const [l1, l2] = [W('1', '2026-11-01', 'curl_bb', [[30, 13]]), W('2', '2026-11-04', 'curl_bb', [[30, 15]])];
-  assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(l2, [l1]))[0]), ['30 kg × 15: your strongest set yet', 'Better than 30 kg × 13'], 'no estimated max past 12 reps');
+  assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(l2, twice(l1)))[0]), ['30 kg × 15: your strongest set yet', 'Better than 30 kg × 13'], 'no estimated max past 12 reps');
   assert.deepEqual(say({ exId: 'pushup', type: 'reps', kg: 0, reps: 12, previous: 9 }), ['12 reps: your most yet', 'Up from 9 reps']);
   assert.deepEqual(say({ exId: 'plank', type: 'reps', kg: 0, reps: 60, previous: 45 }), ['60 sec: your longest yet', 'Up from 45 sec']);
   assert.deepEqual(say({ exId: 'assisted_pullup', type: 'weight', kg: 35, reps: 8, previous: 40 }), ['35 kg help: the least yet', 'Down from 40 kg']);

@@ -2,7 +2,7 @@
 import { h, sheet, segmented, field, numInput, toast, icon } from '../ui.js';
 import * as store from '../store.js';
 import { AREA_MOVES, LEVELS, LEAST, MOVEMENTS, levelOf, mainLifts, share, strength } from '../level.js';
-import { BASELINE } from '../steps.js';
+import { BASELINE } from '../stats.js';
 import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
 import { isPair } from '../counting.js';
@@ -21,15 +21,19 @@ const gainNow = (st, today) => overall(st.workouts, library(st), today).pct;
 const levelBar = (score) => h('span.level-bar', { 'aria-hidden': 'true' }, LEVELS.map((_, i) => h('i', h('b', { style: { width: `${Math.round((score >= LEVELS.length - 1 ? 1 : Math.max(0, Math.min(1, score - i))) * 100)}%` } }))));
 const gainText = (pct) => (pct >= 1 ? `${Math.round(pct)}% stronger than when you started` : null);
 
-/** The line on Home, or null when it's been put off. `small`: a third of a line, only once there's a level to show. */
+/** The line on Home. Null only while setting it up has been put off: it never makes way for anything else. `small`: a half or a third of a line. */
 export function strengthLine(st, today, { small = false } = {}) {
   const s = strengthNow(st, today);
   const put = st.dismissed.strength;
   if (s.need === 'setup' && put && daysBetween(put, today) < QUIET) return null;
   const open = () => (s.need === 'setup' ? setupSheet() : strengthSheet());
+  const say = s.need === 'setup' ? 'See how strong you are' : s.need ? `Strength: finding your level. ${leftText(s)}` : null;
+  if (s.need && small) {
+    return h('button.home-line.two', { type: 'button', onclick: open, 'aria-label': say }, h('span.grow', h('span', 'Strength'), h('span.small.muted', s.need === 'setup' ? 'See your level' : 'Finding your level')));
+  }
   if (s.need) {
-    return small ? null : h('button.home-line', { type: 'button', onclick: open }, icon('dumbbell'),
-      h('span.grow', s.need === 'setup' ? 'See how strong you are' : [h('span.block', h('span.muted', 'Strength: '), 'finding your level'), h('span.small.muted.block', leftText(s))]), icon('chev_r', '.go'));
+    return h('button.home-line', { type: 'button', onclick: open, 'aria-label': say }, icon('dumbbell'),
+      h('span.grow', s.need === 'setup' ? 'See how strong you are' : [h('span.muted', 'Strength: '), 'finding your level']), icon('chev_r', '.go'));
   }
   const pct = small ? 0 : gainNow(st, today);
   const gain = gainText(pct);

@@ -73,19 +73,21 @@ export function render(root, ctx) {
   const free = done && !st.activeWorkout;
   // What follows, with the rest day in its place, so it's never a surprise. Without an insight the strip of days has it.
   const names = plan && insight ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
-  const strength = strengthLine(st, today, { small: !!insight || (done && !!goal && !backup) });
+  // Side by side with the goal when something else needs a line, so Home stays one screen and neither goes missing.
+  const strength = strengthLine(st, today, { small: !!insight || (!!goal && (done || !!backup)) });
+  const pair = !insight && !!goal && !!strength && (done || !!backup);
   const three = !!(insight && goal && strength);
   const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    // A backup to do takes this line's room, or the last one's, so Home stays one screen. Both are in the other tabs.
+    // A backup to do takes this line's room, so Home stays one screen. It's in Plan too.
     names.length && (done || !backup) ? line('plan', [h('span.muted', away || rest || done ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     // On a rest day, Train anyway has all of these.
     free ? h('div.home-split', todo[0] ? tomorrowBtn(isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow) : null, line('bolt', 'Quick workout', { onclick: () => quickSheet() })) : done || rest ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
     insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three, () => dayCells(ctx, today, plan, main?.dayId || null)), goalHalf, strength)
-      : done && goal && !backup ? h('div.home-split', goalHalf, strength) // side by side, to leave room for what's next
+      : pair ? h('div.home-split', goalHalf, strength)
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
-    insight || backup || (done && goal) ? null : strength].filter(Boolean);
+    insight || pair ? null : strength].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
   if (!insight) stack.append(weekCard(ctx, g, today, plan, main?.dayId || null, rest || (done && !backup)));

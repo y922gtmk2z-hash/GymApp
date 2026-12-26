@@ -28,6 +28,20 @@ test('milestones climb to the target, with lighter weeks and a test at the end',
   assert.equal(m[4].value, m[3].value, 'a lighter week asks for nothing new');
 });
 
+test('someone ahead of the path is never asked for less than they have done', () => {
+  const g = goal();
+  const ms = G.milestones(g);
+  const at = addDays(wk, 21);
+  assert.deepEqual(G.weeksAhead(g, ms, 80, at), ms.slice(3), 'on the path or behind it, nothing changes');
+  const up = G.weeksAhead(g, ms, 92, at);
+  assert.equal(up.length, 13);
+  assert.ok(up.every((m, i) => m.value > 92 - 1e-9 || m.kind === 'light') && up.every((m, i) => !i || m.value >= up[i - 1].value));
+  assert.equal(up.at(-1).value, 100);
+  assert.ok(G.weeksAhead(g, ms, 104, at).every((m) => m.value === 100), 'past it already');
+  // A set that shows the number, without the weight being rounded down to something easier.
+  for (let v = 30; v < 120; v += 1.3) { const s = G.asSet(v, LIBRARY.find((e) => e.id === benchId), 'kg'); assert.ok(s.reps <= 8 && s.kg * (1 + s.reps / 30) >= v * 0.99, `${v}: ${s.kg} × ${s.reps}`); }
+});
+
 test('time away asks for nothing, and lighter weeks follow the first goal only', () => {
   const g = goal();
   const m = G.milestones(g, [g], [{ from: addDays(wk, 7), to: addDays(wk, 13) }]);

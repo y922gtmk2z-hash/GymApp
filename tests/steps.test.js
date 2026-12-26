@@ -1,7 +1,7 @@
 // The next weight for each exercise, and how close it is.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { earned, lighterSoon, nextFor, soon, stepFor, stepOf, wentLight } from '../js/steps.js';
+import { askFor, earned, lighterSoon, nextFor, soon, stepFor, stepOf, wentLight } from '../js/steps.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
@@ -119,4 +119,10 @@ test('lighter on purpose? Only when the usual weight was never touched', () => {
   assert.equal(ask(50, [10, 10, 10], { suggestion: { kg: 50, reps: [10], reason: 'layoff' } }), 0, 'what the app asked for');
   for (const o of [{ eased: true }, { test: {} }, { suggestion: null }]) assert.equal(ask(50, [10, 10, 10], o), 0);
   assert.equal(wentLight(s, [{ ...entry('pushup', 0, [5]), suggestion: { kg: 0, reps: [12], reason: 'reps' } }], LIBRARY, 'gym').length, 0);
+});
+
+test('a goal asks for exactly what the next workout opens with', () => {
+  const s = state([11, 10, 9]);
+  assert.deepEqual(askFor(s, LIBRARY, today, 'bench_bb'), (({ kg, reps }) => ({ kg, reps }))(nextFor(s, ex('bench_bb'), plan, { today, profile: s.profiles.find((p) => p.id === 'gym') })));
+  assert.equal(askFor(s, LIBRARY, today, 'squat_bb'), null, 'not in the plan');
 });

@@ -1,7 +1,8 @@
 // Past workouts: the latest few for Progress, the full list, and one workout's details.
 import { h, toast, confirmSheet, sheet, empty } from '../ui.js';
 import * as store from '../store.js';
-import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
+import { workoutVolume, recomputeAllPRs, bestPRsByLift, rankedPRs } from '../stats.js';
+import { activeGoals } from '../goals.js';
 import { inSeconds, isMain } from '../data.js';
 import { fmtVolume, recordText, setsText } from '../units.js';
 import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
@@ -53,10 +54,13 @@ function recordRow(st, p, { date = null, go = null } = {}) {
     h('span.grow', h('span.ex-name.block', exName(st, p.exId)), h('span.small.block', what), was || date ? h('span.small.muted.block', [was, date].filter(Boolean).join(' · ')) : null), go ? icon('chev_r', '.go') : null);
 }
 
-/** What a workout's trophy is for. Null without one. */
-export function recordsCard(st, w) {
-  const best = bestPRsByLift(w.prs);
-  return best.length ? h('section.card.flat', { 'aria-label': 'New records' }, h('div.row', icon('trophy', '.gold'), h('h3', `${best.length} new record${best.length > 1 ? 's' : ''}`)), best.map((p) => recordRow(st, p))) : null;
+/** What a workout's trophy is for. Null without one. brief: the one most worth knowing, with the rest a tap away. */
+export function recordsCard(st, w, { brief = false } = {}) {
+  const best = rankedPRs(w.prs, activeGoals(st.liftGoals).map((g) => g.exId));
+  if (!best.length) return null;
+  const more = brief && best.length > 2 ? h('button.all-link', { type: 'button', onclick: () => more.replaceWith(...best.slice(1).map((p) => recordRow(st, p))) }, `And ${best.length - 1} more`, icon('chev_d')) : null;
+  return h('section.card.flat', { 'aria-label': 'New records' }, h('div.row', icon('trophy', '.gold'), h('h3', `${best.length} new record${best.length > 1 ? 's' : ''}`)),
+    (more ? best.slice(0, 1) : best).map((p) => recordRow(st, p)), more);
 }
 
 /** Every record in some workouts, newest first. show(exId) opens the lift. */

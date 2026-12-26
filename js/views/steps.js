@@ -1,6 +1,7 @@
 // When the weight goes up: a line on each lift in Progress, and what a workout has earned on the finish screen. Rules are in js/steps.js.
 import { h, sheet } from '../ui.js';
-import { earned, lighterSoon, stepFor, BASELINE, NEAR } from '../steps.js';
+import { earned, lighterSoon, stepFor, NEAR } from '../steps.js';
+import { BASELINE } from '../stats.js';
 import { winState } from '../win.js';
 import { whyWeight } from '../day.js';
 import { countText, fmtWeight, loadText, setsText } from '../units.js';
