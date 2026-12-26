@@ -2,18 +2,20 @@
 import { daysBetween, addDays, fmtDate } from './util.js';
 
 export const RANGES = [
-  { id: '4w', label: '4W', days: 28 },
   { id: '3m', label: '3M', days: 91 },
-  { id: '6m', label: '6M', days: 182 },
   { id: '1y', label: '1Y', days: 365 },
   { id: 'all', label: 'All', days: null },
 ];
 
+/** Where a chart starts. Never before there's anything to show: that's only empty space. */
 export function rangeStart(rangeId, today, earliest = null) {
-  const r = RANGES.find((x) => x.id === rangeId) || RANGES[1];
+  const r = RANGES.find((x) => x.id === rangeId) || RANGES[0];
   if (!r.days) return earliest || addDays(today, -365);
-  return addDays(today, -(r.days - 1));
+  const from = addDays(today, -(r.days - 1));
+  return earliest && earliest > from ? earliest : from;
 }
+/** Is there more than the shortest range to look back on? Until then, a choice of range changes nothing. */
+export const hasRanges = (today, earliest) => !!earliest && earliest < rangeStart(RANGES[0].id, today);
 
 export function filterRange(points, from, to) {
   return points.filter((p) => p.x >= from && p.x <= to);

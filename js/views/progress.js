@@ -53,8 +53,8 @@ export function render(root, ctx) {
 
 // ---------- Shared chart box ----------
 
-/** Time range, kept with the chart it changes. */
-const rangePicker = (ctx) => segmented({ small: true, label: 'Range', value: ui.range, options: C.RANGES.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { ui.range = v; ctx.rerender(); } });
+/** Time range, kept with the chart it changes. earliest: the first day there's anything for. */
+const rangePicker = (ctx, earliest) => (!C.hasRanges(todayFn(), earliest) ? null : segmented({ small: true, label: 'Range', value: ui.range, options: C.RANGES.map((r) => ({ value: r.id, label: r.label })), onChange: (v) => { ui.range = v; ctx.rerender(); } }));
 
 /** Chart with a readout. Drag or tap to read any point; it rests on the latest one. */
 function chartBox(result, { legend = null } = {}) {
@@ -90,8 +90,8 @@ const legend = (items) => h('div.legend', items.map(([cls, label]) => h('span', 
 
 function targetBlock(ctx, key, { start, current, def, label, fmt }) {
   const t = ctx.state.targets[key];
-  const btn = h('button.link-btn', { type: 'button', onclick: () => targetSheet(key, def, label) }, t !== undefined ? 'Edit' : 'Set a target');
-  if (t === undefined) return h('div.row', btn);
+  const btn = h('button.link-btn', { type: 'button', onclick: () => targetSheet(key, def, label) }, 'Edit');
+  if (t === undefined) return null;
   const p = C.targetProgress(start, current, t);
   return h('div.stack.tight',
     h('div.row.between', h('span.small', h('b', `Target ${fmt(t)}`), h('span.muted', ` · ${Math.round(p)}% there`)), btn),
@@ -121,7 +121,9 @@ function renderBody(stack, ctx) {
   const st = ctx.state;
   const units = st.settings.units;
   const today = todayFn();
-  const def = metricDef(ui.metric);
+  // Waist only once it's been measured.
+  const waist = st.metrics.some((m) => Number.isFinite(m.waistCm));
+  const def = metricDef(waist ? ui.metric : 'weightKg');
   const series = S.metricSeries(st.metrics, def.key);
   const from = C.rangeStart(ui.range, today, series[0]?.x);
   const pts = C.filterRange(series, from, today).map((p) => ({ x: p.x, y: toDisplay(def, p.y, units) }));
@@ -133,23 +135,27 @@ function renderBody(stack, ctx) {
   if (def.key === 'weightKg') {
     seriesArr.push({ points: pts, cls: 's0', line: false, dots: true, name: 'weigh-in' });
     const avg = S.rollingAverage(C.filterRange(series, addDays(from, -6), today), 7).filter((p) => p.x >= from).map((p) => ({ x: p.x, y: toDisplay(def, p.y, units) }));
-    seriesArr.push({ points: avg, cls: 's0', name: '7-day average', area: true });
-    leg.push(['accent', '7-day average, dots are weigh-ins']);
+    if (pts.length > 1) {
+      seriesArr.push({ points: avg, cls: 's0', name: '7-day average', area: true });
+      leg.push(['accent', '7-day average, dots are weigh-ins']);
+    }
   } else seriesArr.push({ points: pts, cls: 's0', dots: true, area: true });
   if (targetDisp !== null) leg.push(['good', 'Target']);
   const chart = C.lineChart({ series: seriesArr, target: targetDisp, from, to: today, fmt: (v) => round(v, def.dp).toLocaleString('en-GB'), title: `${def.label} chart` });
   const latest = series[series.length - 1];
   const startVal = series[0]?.y ?? null; // the whole history, so progress doesn't change with the chart range
-  const curVal = def.key === 'weightKg' ? S.recentAverage(series, today, 7) : latest?.y ?? null;
-  const first = def.key === 'weightKg' ? seriesArr[1].points[0]?.y : pts[0]?.y;
+  // One weigh-in isn't an average: say what it was, and when.
+  const few = def.key !== 'weightKg' || series.filter((p) => p.x > addDays(today, -7)).length < 2;
+  const curVal = few ? latest?.y ?? null : S.recentAverage(series, today, 7);
+  const first = def.key === 'weightKg' ? seriesArr[1]?.points[0]?.y : pts[0]?.y;
   const lastY = def.key === 'weightKg' ? toDisplay(def, curVal, units) : pts[pts.length - 1]?.y;
   const moved = Number.isFinite(first) && Number.isFinite(lastY) && pts.length > 1 ? round(lastY - first, def.dp) : null;
   stack.append(h('section.card', { 'aria-label': def.label },
-    metricChips(ctx, def),
-    h('div.headline', h('div', h('div.big-num', fmtMetric(def, curVal, units)), h('div.small.muted', def.key === 'weightKg' ? `7-day average${week === null ? '' : `, ${round(fromKg(Math.abs(week), units), 1) ? `${week > 0 ? 'up' : 'down'} ${fmtMetric(def, Math.abs(week), units)} on last week` : 'same as last week'}`}` : latest ? `Latest, ${fmtDate(latest.x)}` : 'No entries yet')),
+    waist ? metricChips(ctx, def) : null,
+    h('div.headline', h('div', h('div.big-num', fmtMetric(def, curVal, units)), h('div.small.muted', !few ? `7-day average${week === null ? '' : `, ${round(fromKg(Math.abs(week), units), 1) ? `${week > 0 ? 'up' : 'down'} ${fmtMetric(def, Math.abs(week), units)} on last week` : 'same as last week'}`}` : latest ? `Logged ${fmtDate(latest.x, { year: latest.x.slice(0, 4) !== today.slice(0, 4) })}` : 'No entries yet')),
       moved === null ? null : h('span.badge', `${moved > 0 ? '+' : moved < 0 ? '−' : '±'}${Math.abs(moved).toLocaleString('en-GB')} ${unitOf(def, units)} since ${fmtDate(pts[0].x)}`)),
     chartBox(chart, { legend: leg.length > 1 ? legend(leg) : null }),
-    rangePicker(ctx),
+    rangePicker(ctx, series[0]?.x),
     targetBlock(ctx, 'metric:' + def.key, { start: startVal, current: curVal, def, label: def.label, fmt: (v) => fmtMetric(def, v, units) })));
 
   // Entries
@@ -253,15 +259,14 @@ function overallCard(ctx, all, today) {
   // Before the first point there's only empty space.
   const { points, what } = strengthGraph(st, today, ui.area, AREAS.find(([name]) => name === ui.area)?.[1]);
   const first = points[0]?.x || today;
-  const start = C.rangeStart(ui.range, today, first);
-  const from = start < first ? first : start;
+  const from = C.rangeStart(ui.range, today, first);
   const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12, area: true }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
     h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started')),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
     h('p.small.muted', what),
     chartBox(chart),
-    rangePicker(ctx),
+    rangePicker(ctx, first),
     level.row);
 }
 
@@ -337,7 +342,7 @@ function renderLift(root, ctx, id) {
   const target = st.targets[`lift:${id}:${byReps ? 'reps' : 'e1rm'}`];
   const chart = C.lineChart({ series: [{ points: C.filterRange(series, from, today).map((p) => ({ x: p.x, y: show(p.y) })), cls: 's0', dots: true, area: true }],
     target: target !== undefined ? show(target) : null, from, to: today, fmt: (v) => String(round(v, byReps ? 0 : 1)),
-    title: byReps ? (timed ? 'Longest hold chart' : 'Best reps chart') : help ? 'Help used chart' : 'Estimated max chart', goal: goalPath(st, id, byReps ? 'reps' : 'kg') });
+    title: byReps ? (timed ? 'Longest hold chart' : 'Best reps chart') : help ? 'Help used chart' : 'What you could lift once', goal: goalPath(st, id, byReps ? 'reps' : 'kg') });
   const bests = S.exerciseBests(id, st.workouts);
   const most = Math.max(0, ...series.map((p) => p.y));
   stack.append(h('section.card', { 'aria-label': exName(st, id) },
@@ -345,17 +350,17 @@ function renderLift(root, ctx, id) {
     stepLine(st, today, id),
     byReps ? h('div.tiles', tile(timed ? `${most} sec` : String(most), timed ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions'))
       : help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
-        : h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'Est. max'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
+        : h('div.tiles.three', tile(fmtWeight(bests.e1rm, units), 'For one rep'), tile(fmtWeight(bests.kg, units), 'Heaviest'), tile(String(bests.sessions), 'Sessions')),
     chartBox(chart),
-    rangePicker(ctx),
-    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : 'Est. max (1RM) is the most you could probably lift once, worked out from your best set each time. Lighter sessions are left out.'),
+    rangePicker(ctx, series[0]?.x),
+    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : 'For one rep is the most you could probably lift once, worked out from your best set each time. Lighter sessions are left out.'),
     help ? null : goalLink(st, id, target)));
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === id).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
   if (byReps && !prs.length) return;
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
     prs.length ? h('div', prs.slice(0, ui.allPrs ? prs.length : 6).map((p) => h('div.line',
-      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? (p.reps > 12 ? `Best set ${fmtWeight(p.kg, units)} × ${p.reps}` : `Est. max ${fmtWeight(p.value, units)}`) : p.type === 'weight' ? `${help ? 'Least help' : 'Heaviest'} ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
-      h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. Your first session sets the baseline.'),
+      icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? (p.reps > 12 ? `Best set ${fmtWeight(p.kg, units)} × ${p.reps}` : `About ${fmtWeight(p.value, units)} for one rep`) : p.type === 'weight' ? `${help ? 'Least help' : 'Heaviest'} ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
+      h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. They start from your third session.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
 }
 
@@ -376,17 +381,12 @@ function goalLink(st, id, target) {
 
 // ---------- Training volume ----------
 
-function summaryCard(ctx, today, wk) {
-  const st = ctx.state;
-  const weekW = st.workouts.filter((w) => w.date >= wk && w.date <= addDays(wk, 6));
-  const days = new Set(weekW.map((w) => w.date)).size;
-  const prs = S.liftsWithPRs(weekW);
-  const label = [h('div.v', String(prs)), h('div.l', prs === 1 ? 'Lift with a record' : 'Lifts with a record')];
-  const tiles = [
-    h('div.tile', h('div.v', `${days}/${goalFor(st.game.goals, wk)}`), h('div.l', 'Days trained')),
-    prs ? h('button.tile.tap', { type: 'button', 'aria-label': `${prs} lift${prs > 1 ? 's' : ''} with a record this week. Show what`, onclick: () => recordsSheet('Records this week', weekW, (id) => showLift(ctx, id)) }, icon('chev_r', '.go'), label) : h('div.tile', label),
-  ];
-  return h('section.card', { 'aria-label': 'This week' }, h('h2', 'This week'), h('div.tiles', tiles));
+/** This week's records, when there are any. */
+function weekRecords(ctx, wk) {
+  const weekW = ctx.state.workouts.filter((w) => w.date >= wk && w.date <= addDays(wk, 6));
+  const n = S.liftsWithPRs(weekW);
+  return n ? h('section.card.rows', { 'aria-label': 'Records this week' }, h('button.nav-row', { type: 'button', onclick: () => recordsSheet('Records this week', weekW, (id) => showLift(ctx, id)) },
+    icon('trophy', '.gold'), h('span.grow', h('b', `${n} record${n > 1 ? 's' : ''} this week`)), icon('chev_r', '.go'))) : null;
 }
 
 /** Sets per muscle this week. Tap one for its history. */
@@ -411,7 +411,7 @@ function musclesCard(ctx, sets, today, weeks) {
 const weekBars = (weeks, thisWk, value, cls = '') => weeks.map((wk) => ({ label: `${Number(wk.slice(8))}/${Number(wk.slice(5, 7))}`, full: wk === thisWk ? 'This week so far' : `Week of ${fmtDate(wk)}`, y: value(wk), cls: `${cls}${wk === thisWk ? ' partial' : ''}` }));
 
 /** Sessions, weight lifted or cardio by week: one chart, one question at a time. */
-function trendCard(ctx, today, weeks) {
+function trendCard(ctx, today, weeks, earliest) {
   const st = ctx.state;
   const units = st.settings.units;
   const wk = weekStart(today);
@@ -428,7 +428,7 @@ function trendCard(ctx, today, weeks) {
   return h('section.card', { 'aria-label': 'Week by week' }, h('h2', 'Week by week'),
     segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'volume', label: `Lifted (${units})` }, ...(hasCardio ? [{ value: 'cardio', label: 'Cardio (min)' }] : [])], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
     chartBox(chart, { legend: target ? legend([['accent', 'Done'], ['text', `Goal ${target}`]]) : null }),
-    rangePicker(ctx));
+    rangePicker(ctx, earliest));
 }
 
 function renderVolume(stack, ctx) {
@@ -441,8 +441,7 @@ function renderVolume(stack, ctx) {
   const wk = weekStart(today);
   const earliest = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), today);
   const from = C.rangeStart(ui.range, today, earliest);
-  // Weeks from before the first workout would only be empty bars.
-  const weeks = S.weeksBetween(from < earliest ? earliest : from, today);
+  const weeks = S.weeksBetween(from, today);
   const sets = S.weeklySetsByMuscle(st.workouts, (id) => setShares(exById(st, id)));
-  stack.append(summaryCard(ctx, today, wk), recentWorkouts(ctx), trendCard(ctx, today, weeks), musclesCard(ctx, sets, today, weeks));
+  stack.append(...[weekRecords(ctx, wk)].filter(Boolean), recentWorkouts(ctx), trendCard(ctx, today, weeks, earliest), musclesCard(ctx, sets, today, weeks));
 }

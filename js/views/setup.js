@@ -9,7 +9,7 @@ import { arrange, cardsNow, newPlan, upNext } from '../rotation.js';
 import { madeWell } from '../balance.js';
 import { cardsOf, mostDays, newCard } from '../schedule.js';
 import { goalFor, setGoal } from '../streak.js';
-import { today as todayFn, daysBetween, weekStart, clone } from '../util.js';
+import { today as todayFn, daysBetween, weekStart, clone, lower } from '../util.js';
 import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 
@@ -17,7 +17,6 @@ const MINUTES = [30, 45, 60, 90];
 /** How workouts are built: sets, reps and rests. Not a goal: those are numbers with a date, in goals.js. */
 export const STYLES = [['muscle', 'Build muscle', 'Moderate weights, 6–15 reps', 'dumbbell'], ['strength', 'Get stronger', 'Heavier weights, 3–10 reps', 'trophy'], ['general', 'General fitness', 'Lighter weights, 8–15 reps', 'heart']];
 
-const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const levels = (muscles) => Object.fromEntries(muscles.map((m) => [m, 3]));
 
 // ---------- First setup ----------

@@ -13,7 +13,7 @@ import { countText, fmtWeight } from '../units.js';
 import { estimateSessionSec } from '../engine.js';
 import { restingIds } from '../away.js';
 import { quietIds } from '../ideas.js';
-import { today as todayFn, addDays, daysBetween, fmtDate, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
+import { today as todayFn, addDays, daysBetween, fmtDate, listed, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
 
 export const library = (st) => allExercises(st.customExercises);
 export const activities = (st) => allActivities(st.customActivities);
@@ -41,7 +41,6 @@ export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builde
 // ---------- Goals ----------
 
 const roleOf = (st, exId) => goalRole(exId, { goals: st.liftGoals, library: library(st), workouts: st.workouts });
-const listed = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
 const forLifts = (st, r) => listed(r.goals.map((g) => exName(st, g.exId).toLowerCase()));
 
 const goalText = (st, g) => `${g.kind === 'reps' ? countText(g.target, isTimed(g.exId)) : fmtWeight(g.target, st.settings.units)} by ${fmtDate(g.by, { year: g.by > addDays(todayFn(), 300) })}`;

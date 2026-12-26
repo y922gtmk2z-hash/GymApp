@@ -20,7 +20,7 @@ import { detectPRs, e1rmSeries, putWorkout, recomputeAllPRs, workoutVolume } fro
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
-import { displayWeight, toKg, fromKg, fmtWeight, fmtVolume, loadKind, loadText, gridOf, increment, nextRung, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
+import { displayWeight, toKg, fmtWeight, fmtVolume, loadKind, loadText, gridOf, increment, nextRung, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
 import { today as todayFn, addDays, weekStart, uid, fmtDuration, fmtDate, parseNum, clone } from '../util.js';
 import { activities, exName, actName, exById, profileOf, supersetLabels, exIcon, actIcon, icon, exerciseInfo, howBtn, streakOf, dragGrip, planCtx, muscleText, library, goalLine } from './common.js';
 import { exercisePicker, musclePick, swapPicker } from './edit.js';
@@ -304,7 +304,7 @@ function render() {
       w.editingId ? h('button.btn.icon.round', { type: 'button', onclick: leaveEdit, 'aria-label': 'Close without saving' }, icon('close'))
         : h('button.btn.icon.round', { type: 'button', onclick: closeOverlay, 'aria-label': 'Minimise workout' }, icon('chev_d')),
       h('button.ov-title', { type: 'button', onclick: renameSheet, 'aria-label': `Rename workout ${w.name}` },
-        h('div.ex-name', w.name, w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Deload') : null),
+        h('div.ex-name', w.name, w.deload ? h('span.badge.warn', { style: { marginLeft: '6px' } }, 'Lighter week') : null),
         w.editingId ? h('span.small.muted', `${w.adding ? 'Adding' : 'Editing'} ${fmtDate(w.date, { weekday: true })}`) : h('span.small.muted', elapsedEl, total ? ` · ${done} of ${total} done` : '')),
       w.editingId ? null : h('button.btn.icon.round', { type: 'button', 'aria-label': 'Change muscles', onclick: editMuscles }, icon('edit')),
       h('button.btn.small' + (w.editingId || (done && done === total) ? '.primary' : ''), { type: 'button', onclick: finish }, w.editingId ? 'Save' : 'Finish')),
@@ -531,7 +531,7 @@ function dockBody(st, w, next) {
         h('button.done-btn', { type: 'button', onclick: () => {
           if (!(aw().cardio[c].minutes > 0)) { toast('Enter the minutes first'); return; }
           T.unlockAudio();
-          commitAW((a) => { a.cardio[c].done = true; }, { rerender: true });
+          commitAW((a) => { Object.assign(a.cardio[c], { done: true, at: Date.now() }); }, { rerender: true });
         } }, icon('check'), 'Cardio done'));
     }
     if (!w.exercises.length && !w.cardio.length) return h('div.dock-main', h('button.done-btn', { type: 'button', onclick: addExerciseSheet }, icon('plus'), 'Add an exercise'));
@@ -561,7 +561,6 @@ function dockBody(st, w, next) {
   return h('div.dock-main',
     fix ? null : winBanner(st, w, next),
     h('div.dock-head',
-      howBtn(st, e.exId),
       h('button.grow.plain', { type: 'button', 'aria-label': `${ex?.name || e.exId}. How to do it`, onclick: () => exerciseInfo(st, e.exId) }, h('div.ex-name.clip', ex?.name || e.exId),
         h('div.row.nowrap', { style: { gap: '8px' } }, h('span.small.muted', { style: { whiteSpace: 'nowrap' } }, fix ? `Change ${label.split(' of ')[0].toLowerCase()}` : label), h('span.pips', { 'aria-hidden': 'true' }, e.sets.map((x, k) => h('i', { class: [x.done ? 'on' : '', k === j ? 'cur' : '', isMain(x) ? '' : 'wu'].join(' ') }))))),
       s.drop ? h('button.btn.small', { type: 'button', onclick: () => removeDrop(i, j) }, 'Remove') : fix ? h('button.btn.small', { type: 'button', onclick: notDone }, 'Not done') : null,
@@ -634,7 +633,7 @@ function holdBody(st, w, hold) {
   const s = T.holdState(hold);
   return h('div.dock-main.holding', { 'data-phase': s.phase },
     h('div.rest-bar', h('i', { 'data-holdbar': '1' })),
-    h('div.dock-head', howBtn(st, e.exId), h('div.grow', h('div.ex-name.clip', exName(st, e.exId)), h('div.small.muted', setLabel(e, hold.j)))),
+    h('div.dock-head', h('div.grow', h('div.ex-name.clip', exName(st, e.exId)), h('div.small.muted', setLabel(e, hold.j)))),
     h('div.hold-count', { role: 'timer', 'aria-live': 'off' }, h('span', { 'data-hold-text': '1' }), h('b.num', { 'data-hold': '1' })),
     h('button.done-btn.stop', { type: 'button', onclick: () => endHold(T.holdState(holdNow(aw()) || hold).held) }, h('span', { 'data-hold-stop': '1' })));
 }
@@ -768,6 +767,7 @@ function logSet(e, j) {
   const s = e.sets[j];
   const drop = thenOf(e, j);
   s.done = true;
+  s.at = Date.now();
   delete s.then;
   if (drop?.reps > 0) e.sets.splice(j + 1, 0, { ...drop, done: true, warmup: false, drop: true });
 }
@@ -1166,12 +1166,15 @@ function moreCard(st, w, e, i, ex) {
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].sets[0].reps = m.target; }, { rerender: true }) }, icon('target'), `Try for ${m.target}`)));
 }
 
-/** Short rests suit most sets, but heavy big lifts often need longer. Said once. */
+/** Short rests suit most sets, but heavy big lifts often need longer. Said once, when reps at the same weight have dropped by a few. */
 function restTip(st, e, ex) {
   const heavy = ex?.type === 'compound' && !['bodyweight', 'bands'].includes(loadKind(ex));
-  if (!heavy || e.restSec >= 60 || st.dismissed.restTip || !e.sets.some((s) => s.done && !s.warmup)) return null;
+  if (!heavy || e.restSec >= 60 || st.dismissed.restTip) return null;
+  const did = e.sets.filter((s) => s.done && isMain(s));
+  const [first, last] = [did[0], did.at(-1)];
+  if (!(first?.kg > 0 && last.kg === first.kg && last.reps <= first.reps - 2)) return null;
   const done = (fn) => { commitAW((a, s) => { s.dismissed.restTip = todayFn(); fn?.(a, s); }, { rerender: true }); };
-  return h('div.banner.info', h('span.small', h('b', 'Reps dropping off? '), `Big lifts like this often go better with more than ${e.restSec}s rest.`),
+  return h('div.banner.info', h('span.small', h('b', `Down from ${first.reps} reps to ${last.reps}. `), `Big lifts like this often go better with more than ${e.restSec}s rest.`),
     h('div.row', h('button.btn.small', { type: 'button', onclick: () => done((a, s) => {
       Object.assign(s, R.setRest(s, 90, { type: 'compound' }));
       for (const x of a.exercises) if (exById(s, x.exId)?.type === 'compound' && x.restSec < 60) x.restSec = 90;
@@ -1313,7 +1316,7 @@ function cardioCard(st, c, i) {
         if (x.timerStart) { x.minutes = Math.max(1, Math.round((Date.now() - x.timerStart) / 60000)); x.timerStart = null; }
         else x.timerStart = Date.now();
       }, { rerender: true }) }, running ? h('span', 'Stop ', h('span.num', { 'data-cardio-timer': String(c.timerStart) }, '')) : 'Start timer') : h('span'),
-      h('button.tick', { type: 'button', class: c.done ? 'on' : '', 'aria-pressed': String(!!c.done), 'aria-label': 'Cardio done', onclick: () => commitAW((a) => { a.cardio[i].done = !a.cardio[i].done; }, { rerender: true }) }, icon('check'))));
+      h('button.tick', { type: 'button', class: c.done ? 'on' : '', 'aria-pressed': String(!!c.done), 'aria-label': 'Cardio done', onclick: () => commitAW((a) => { const x = a.cardio[i]; x.done = !x.done; x.at = Date.now(); }, { rerender: true }) }, icon('check'))));
 }
 
 // ---------- Timer bar ----------
@@ -1336,7 +1339,7 @@ function tick() {
     if (intervalPhase[i] && intervalPhase[i] !== key) { T.beep(); T.vibrate(); }
     intervalPhase[i] = key;
     if (s.phase === 'done') {
-      commitAW((a) => { const x = a.cardio[i]; x.minutes = Math.max(1, Math.round(s.total / 60)); x.interval.startedAt = null; x.done = true; }, { rerender: true });
+      commitAW((a) => { const x = a.cardio[i]; x.minutes = Math.max(1, Math.round(s.total / 60)); x.interval.startedAt = null; x.done = true; x.at = Date.now(); }, { rerender: true });
       delete intervalPhase[i];
     }
   });
@@ -1433,8 +1436,17 @@ function askUnticked(n) {
   });
 }
 
+/** After this long with nothing logged, a workout ended when its last set did: Finish was forgotten. */
+const LEFT_OPEN = 15 * 60000;
+/** When it ended: now, or at the last set. */
+function endOf(w, now) {
+  const last = Math.max(0, ...w.exercises.flatMap((e) => e.sets.map((s) => (s.done && s.at) || 0)), ...w.cardio.map((c) => (c.done && c.at) || 0));
+  return last && now - last > LEFT_OPEN ? last : now;
+}
+
 async function finish() {
   let w = aw();
+  const end = endOf(w, Date.now()); // before any that weren't ticked are
   const pending = w.exercises.flatMap((e) => e.sets.filter((s) => !s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup)).length;
   if (pending && !w.editingId) {
     const r = await askUnticked(pending);
@@ -1461,7 +1473,7 @@ async function finish() {
     toast(w.adding ? 'Workout added' : 'Workout updated');
     return;
   }
-  const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((now - w.startedAt) / 1000),
+  const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((end - w.startedAt) / 1000),
     sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}) };
   const win = todaysWin(st, w);
   const less = w.deload ? [] : wentLight(st, w.exercises, library(st), saved.place);
@@ -1524,7 +1536,7 @@ function summary(id, less, win, redraw, close) {
     less.length ? null : earnedCard(st, w, todayFn(), win), // what goes up depends on the answer
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
-      sets ? h('div.tile', h('div.v', String(sets)), h('div.l', 'Working sets')) : null,
+      sets ? h('div.tile', h('div.v', String(sets)), h('div.l', sets === 1 ? 'Set' : 'Sets')) : null,
       volume ? h('div.tile', h('div.v', fmtVolume(volume, u)), h('div.l', 'Lifted')) : null,
       mins ? h('div.tile', h('div.v', `${mins} min`), h('div.l', 'Cardio')) : null),
     recordsCard(st, w, { brief: true }),

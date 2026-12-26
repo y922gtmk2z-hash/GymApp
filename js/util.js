@@ -93,6 +93,10 @@ export function debounce(fn, ms) {
 }
 
 /** Deep clone for plain JSON data. */
+/** 'a, b and c'. */
+export const listed = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+/** For a name in the middle of a sentence. */
+export const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 export const clone = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 
 export function slug(s) {

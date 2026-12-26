@@ -11,7 +11,7 @@ import { goalFor } from './streak.js';
 import { isWorking } from './stats.js';
 import { isAwayWeek } from './away.js';
 import { activeGoals, fromNone, goalEdits, outlook } from './goals.js';
-import { addDays, clone, daysBetween, fmtDate, weekStart } from './util.js';
+import { addDays, clone, daysBetween, fmtDate, listed, lower, weekStart } from './util.js';
 import { harderThan, isBodyLift, nearLifts } from './ready.js';
 import { countText, fmtWeight, usesWeight } from './units.js';
 import { activeTrial, liftTrend } from './trends.js';
@@ -20,7 +20,6 @@ import { activeTrial, liftTrend } from './trends.js';
 export const QUIET_DAYS = 56;
 const MIN_WEEKS = 4;
 const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2; };
-const lower = (s) => s[0].toLowerCase() + s.slice(1);
 
 /** Full weeks before this one that say something about habits, newest first: not away, not a lighter week. */
 export function normalWeeks(st, today, max = 8) {
@@ -245,7 +244,6 @@ export function goalOptions(g, s, a) {
 
 // ---------- What's working (about eight weeks in) ----------
 
-const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
 const deep = (weeks) => weeks.filter((w) => w.workouts.length).length >= 6;
 
 /** Whether every one of these days has the kit for an exercise. */
@@ -267,7 +265,7 @@ function slipping(a) {
   const easy = recent.filter((w) => isLight(w.feel)).length;
   if (down.length < (easy >= 3 ? 2 : 3)) return null;
   const extra = easy >= 3 ? `, and you chose to go light in ${easy} of your last ${recent.length} workouts` : '';
-  return { key: 'slip', kind: 'recover', title: 'Time to recover?', evidence: `${name(down[0].exId)} is down ${Math.round(-down[0].pct)}% in the last few weeks. ${list(down.slice(1, 3).map((t, i) => (i ? lower(name(t.exId)) : name(t.exId))))} ${down.length > 2 ? 'have' : 'has'} slipped too${extra}. Often that means you need rest, not more work.`,
+  return { key: 'slip', kind: 'recover', title: 'Time to recover?', evidence: `${name(down[0].exId)} is down ${Math.round(-down[0].pct)}% in the last few weeks. ${listed(down.slice(1, 3).map((t, i) => (i ? lower(name(t.exId)) : name(t.exId))))} ${down.length > 2 ? 'have' : 'has'} slipped too${extra}. Often that means you need rest, not more work.`,
     options: [{ label: 'Make next week lighter', light: addDays(weekStart(today), 7), lines: ['Next week: about 60% of the sets, and weights down 10%', 'After that your plan carries on as it is'] },
       { label: 'Fewer sets for good', edits: st.routine.sessions.flatMap((d) => [...d.exercises].filter((e) => e.sets > 3).slice(0, 2).map((e) => ({ type: 'sets', dayId: d.id, exId: e.exId, by: -1 }))) }] };
 }
@@ -310,7 +308,7 @@ function stalledMuscle(a) {
     if (last.length < 4 || did.filter((n) => n >= planned[m] * 0.75).length < last.length - 1) continue;
     const label = MUSCLE_LABEL[m].toLowerCase();
     const main = [...mine].sort((x, y) => y.weeks - x.weeks)[0];
-    const evidence = `${mine.length > 1 ? list(mine.slice(0, 3).map((x, i) => (i ? lower(name(x.exId)) : name(x.exId)))) : name(main.exId)} ${mine.length > 1 ? 'haven\'t' : 'hasn\'t'} moved in ${Math.min(...mine.map((x) => x.weeks))} weeks, on ${planned[m]} ${label} sets a week.`;
+    const evidence = `${mine.length > 1 ? listed(mine.slice(0, 3).map((x, i) => (i ? lower(name(x.exId)) : name(x.exId)))) : name(main.exId)} ${mine.length > 1 ? 'haven\'t' : 'hasn\'t'} moved in ${Math.min(...mine.map((x) => x.weeks))} weeks, on ${planned[m]} ${label} sets a week.`;
     const slots = st.routine.sessions.flatMap((d) => d.exercises.filter((e) => e.muscle === m).map((e) => ({ dayId: d.id, exId: e.exId, sets: e.sets })));
     if (planned[m] < SET_TARGETS[goal].priority.max && slots.some((s) => s.sets < 5)) {
       const by = {};

@@ -7,7 +7,7 @@ import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
 import { isPair } from '../counting.js';
 import { weighIn } from '../ready.js';
-import { today as todayFn, daysBetween, fmtDate, parseNum, uid } from '../util.js';
+import { today as todayFn, daysBetween, fmtDate, listed, parseNum, uid } from '../util.js';
 import { exById, exName, howBtn, library } from './common.js';
 
 /** Asked for once. After "Not now", it stays away this long. */
@@ -65,11 +65,10 @@ export function levelsFor(st, today, area) {
 /** What the graph shows: {points, what}, in kg for one rep on the main lifts. */
 export function strengthGraph(st, today, area, muscles) {
   const { lifts, points } = mainLifts({ workouts: st.workouts, metrics: st.metrics, library: library(st), today, area, muscles });
-  const and = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
   const low = (x) => x.toLowerCase();
   const names = lifts.map((l) => exName(st, l.exId) + (l.body ? ' (as a pulldown)' : ''));
   const what = lifts.length === 1 ? `${names[0]}: what you could lift once${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}`
-    : area ? `The average of your ${and(names.map(low))}: what you could lift once` : `The average of your ${and(lifts.map((l) => low(labelOf({ id: l.move }).label)))}: what you could lift once`;
+    : area ? `The average of your ${listed(names.map(low))}: what you could lift once` : `The average of your ${listed(lifts.map((l) => low(labelOf({ id: l.move }).label)))}: what you could lift once`;
   return { what, points: points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units) })) };
 }
 

@@ -438,7 +438,7 @@ export const REASON_TEXT = {
   earn: 'Same weight, a few more reps: the next one up is a big jump',
   repeat: 'Same weight: one more rep on the sets that fell short',
   stall: 'Stalled twice: a step lighter, then build back up',
-  deload: 'Deload week: lighter weight',
+  deload: 'Lighter week: less weight',
   reps_only: 'Top of range: add reps, load or a harder variation',
   layoff: 'After a break: start lighter, then build back up',
   rusty: 'A while since this one: start lighter',

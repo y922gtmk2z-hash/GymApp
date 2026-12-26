@@ -298,12 +298,12 @@ function shortSheet(ctx, s) {
 const sessionRow = (st, s, last, today, { next = false, onclick }) => h('button.swap-row', { type: 'button', onclick }, bodyFig(sessionLevels(st, s), '.small-fig'),
   h('span.grow', h('b', s.name), h('span.small.muted', `${next ? 'Next · ' : ''}${sessionMinutes(s)} min · ${last[s.dayId] ? `done ${agoText(last[s.dayId].date, today)}` : 'not done yet'}`)));
 
+const cardioBtn = (ctx, close) => h('button.quick-btn', { type: 'button', onclick: () => { close(); ctx.quickCardio(); } }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity')));
 /** What isn't in the plan. */
-const otherWays = (ctx, close, ...more) => h('div.quick-row',
-  h('button.quick-btn.main', { type: 'button', onclick: () => { close(); quickSheet(); } }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))),
-  h('button.quick-btn', { type: 'button', onclick: () => { close(); ctx.quickCardio(); } }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity'))), more);
+const otherWays = (ctx, close) => h('div.quick-row',
+  h('button.quick-btn.main', { type: 'button', onclick: () => { close(); quickSheet(); } }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))), cardioBtn(ctx, close));
 
-/** Not this workout: another from the plan, one made on the spot, or cardio. */
+/** Not this workout: another from the plan, cardio or a rest. Quick workout has its own button beside this one. */
 function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
   const st = ctx.state;
   sheet('Something else', (close) => {
@@ -316,7 +316,7 @@ function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
     } });
     return h('div.stack',
       others.length && !st.activeWorkout ? h('div.stack.tight', h('h3.group', 'From your plan'), h('p.small.muted', 'It goes first, and the others keep their turn.'), others.map(row)) : null,
-      otherWays(ctx, close, canRest ? h('button.quick-btn.rest-pick', { type: 'button', onclick: () => { close(); takeRest(today); } }, icon('moon'), h('span', h('b', 'Rest today'), h('small', 'Your plan waits'))) : null));
+      h('div.quick-row', cardioBtn(ctx, close), canRest ? h('button.quick-btn', { type: 'button', onclick: () => { close(); takeRest(today); } }, icon('moon'), h('span', h('b', 'Rest today'), h('small', 'Your plan waits'))) : null));
   });
 }
 

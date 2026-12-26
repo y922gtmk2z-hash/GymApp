@@ -5,9 +5,8 @@ import { saveFile, pickFile } from '../share.js';
 import * as store from '../store.js';
 import { isPersisted, backend, dropCopy } from '../db.js';
 import { backupState } from '../stats.js';
-import { exName, actName, actIcon, icon, howBtn, exerciseInfo, activityInfo } from './common.js';
+import { exName, actName, actIcon, icon, howBtn, equipText, exerciseInfo, activityInfo } from './common.js';
 import { muscleFilter } from './edit.js';
-import { withSampleData } from '../sample.js';
 import { setRest } from '../routine.js';
 import { beep, unlockAudio } from '../timer.js';
 import { openSessions } from '../rotation.js';
@@ -18,10 +17,6 @@ import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, ST
 
 const PLAIN = { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' };
 const lib = { tab: 'exercises', q: '', muscle: '', equip: '' };
-
-export function equipText(equip) {
-  return equip.map((alt) => alt.map((t) => EQUIPMENT_LABEL[t] || t).join(' + ')).join(' or ');
-}
 
 function renderLibrary(root, ctx) {
   const list = h('div.card');
@@ -149,12 +144,8 @@ function renderSettings(root, ctx) {
         return b;
       })))),
     group('Data on this device',
-      h('p.small.muted', 'Example data is 12 weeks of training and check-ins. Both options replace your data, so export a backup first.'),
-      h('div.row.nowrap.even',
-        h('button.btn.grow', { type: 'button', onclick: async () => {
-          if (!(await confirmSheet('Load sample data?', 'All current data on this device will be replaced.', { ok: 'Load', danger: true }))) return;
-          store.replace(withSampleData(defaults(), today())); toast('Sample data loaded');
-        } }, 'Load sample data'),
+      h('p.small.muted', 'This deletes everything, so export a backup first.'),
+      h('div.row',
         h('button.btn.danger.grow', { type: 'button', onclick: async () => {
           if (!(await confirmSheet('Erase all data?', 'Everything on this device will be deleted. This can\'t be undone.', { ok: 'Erase', danger: true }))) return;
           store.replace(defaults()); dropCopy(store.get().user.id); toast('All data erased');

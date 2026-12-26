@@ -5,15 +5,13 @@ import { CHECK_QUIET, planCheck, topUp } from '../balance.js';
 import { daysApart } from '../schedule.js';
 import { MUSCLE_LABEL, muscleGroups } from '../data.js';
 import { rangeText } from '../units.js';
-import { clone, today as todayFn } from '../util.js';
+import { clone, listed, lower, today as todayFn } from '../util.js';
 import { arrange } from '../rotation.js';
 import { coachArgs } from './coach.js';
 import { exName, exNames, icon, sessionMinutes } from './common.js';
 import { dropNext } from './setup.js';
 
-const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const upper = (s) => s[0].toUpperCase() + s.slice(1);
-const listed = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const parts = (muscles) => listed(muscleGroups(muscles).map(lower));
 /** Lines on the card. The rest are a tap away. */

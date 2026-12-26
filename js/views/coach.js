@@ -5,7 +5,7 @@ import * as C from '../coach.js';
 import { setGoal } from '../streak.js';
 import * as T from '../trends.js';
 import { fmtWeight } from '../units.js';
-import { today as todayFn, weekStart, clone, fmtDate, uid } from '../util.js';
+import { today as todayFn, weekStart, clone, fmtDate, lower, uid } from '../util.js';
 import { exName, howBtn, icon, planCtx } from './common.js';
 import { setRest } from '../routine.js';
 import { answeredToday } from './insight.js';
@@ -13,7 +13,6 @@ import { answeredToday } from './insight.js';
 /** Everything the rules need. */
 export const coachArgs = (st, today) => ({ ...planCtx(st), st, today, name: (id) => exName(st, id) });
 
-const lower = (s) => s[0].toLowerCase() + s.slice(1);
 const snapshot = (s) => clone({ routine: s.routine, coach: s.coach, game: s.game, liftGoals: s.liftGoals, lastDeloadWeek: s.lastDeloadWeek, dismissed: s.dismissed });
 
 /** Change the plan. Everything still to come follows, except a workout changed by hand for next time. Returns an undo. */

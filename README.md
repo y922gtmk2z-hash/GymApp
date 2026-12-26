@@ -38,15 +38,16 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Goals:** Progress suggests some, or set your own, such as bench press 60 kg by June. The app trains it, plans lighter weeks and a test day, and says when you'll get there. Ahead or behind, it offers what to do about it. Lifts for a goal are marked.
 - **Can't do a pull-up yet?** Set a goal and put 0 for what you can do now. The plan trains the closest lift, and asks you to try one when you're close.
 - **Overall strength:** a percentage since you started, and a graph of what you could lift once. Tap Chest, Back, Shoulders, Arms, Legs or Core for just that. Tap an exercise for its chart, records and next weight.
-- **Level:** Weak, Capable, Strong or Powerful, for your weight. It's a guide: published standards differ.
-- **Suggestions:** one card at a time, at the top of Home. **Not now** puts it off. No card means nothing needs you.
+- **Level:** Weak, Capable, Strong or Powerful, for your weight, at the top of Home. It's a guide: published standards differ.
+- **Weight:** tap **Check in** to log it, and your waist if you like.
+- **Suggestions:** one card at a time on Home. **Not now** puts it off. No card means nothing needs you.
 
 ### Settings (the gear, top right)
 - **Equipment:** what each place has, and its heaviest dumbbell and kettlebell. Home starts with none.
 - **Exercises:** add your own, star favourites, and mark any you never want.
 - **Spreadsheet export:** sets, cardio and check-ins as CSV files.
 
-Want to look around first? **Settings (the gear, top right) > Load sample data** fills the app with 12 weeks of example data (it replaces your data, so use it before you start or after a backup).
+Want to look around first? Tap **Example** on the first screen for 12 weeks of example data. **Settings > Erase all data** clears it.
 
 ## Run it locally
 

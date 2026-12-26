@@ -37,7 +37,9 @@ test('bar chart', () => {
 });
 
 test('ranges and filtering', () => {
-  assert.equal(C.rangeStart('4w', '2026-11-28'), '2026-11-01');
+  assert.equal(C.rangeStart('3m', '2026-11-28'), '2026-08-30');
+  assert.equal(C.rangeStart('3m', '2026-11-28', '2026-11-10'), '2026-11-10', 'no empty space before the first one');
+  assert.deepEqual([C.hasRanges('2026-11-28', '2026-11-10'), C.hasRanges('2026-11-28', '2026-08-01'), C.hasRanges('2026-11-28', undefined)], [false, true, false]);
   assert.equal(C.rangeStart('all', '2026-11-28', '2025-01-01'), '2025-01-01');
   assert.deepEqual(C.filterRange([{ x: '2026-10-01' }, { x: '2026-11-05' }], '2026-11-01', '2026-11-28'), [{ x: '2026-11-05' }]);
 });
