@@ -145,7 +145,7 @@ export function sessionMinutes(s) {
 }
 
 /**
- * Days in a row that scroll sideways, opening on today. Tapping one shows what's in it underneath; tapping it again, or what's shown, opens the lot.
+ * Days in a row that scroll sideways, opening on today. Tapping one shows what's in it underneath, and tapping that opens the lot. Tapping the day again only closes it.
  * days: [{date, name, kind, detail, open}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one. detail(): what to show. open(): null when there's nothing more to see now.
  */
 export function dayStrip(days, today) {
@@ -153,7 +153,7 @@ export function dayStrip(days, today) {
   let shown = null;
   const show = (day, el) => {
     shown = day;
-    for (const b of strip.querySelectorAll('button.d')) { b.classList.toggle('picked', b === el); b.setAttribute('aria-expanded', String(b === el)); }
+    for (const b of strip.querySelectorAll('button.d')) { b.classList.toggle('picked', !!day && b === el); b.setAttribute('aria-expanded', String(!!day && b === el)); }
     box.hidden = !day;
     box.replaceChildren(...(day ? [day.open ? h('button.swap-row', { type: 'button', onclick: () => more(day) }, day.detail(), icon('chev_r')) : h('div.swap-row', day.detail())] : []));
     if (day) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
@@ -164,7 +164,7 @@ export function dayStrip(days, today) {
     const label = date === today ? 'Today' : `${WEEKDAY_SHORT[weekday(date) - 1]} ${Number(date.slice(8))}`;
     const says = { did: `done, ${name}`, plan: name, rest: 'rest day', away: 'time off' }[kind];
     const ic = { did: 'check', plan: 'dumbbell', rest: 'moon', away: 'moon' }[kind];
-    return h(detail ? 'button.d' : 'div.d', { ...(detail ? { type: 'button', 'aria-expanded': 'false', onclick: (e) => (shown === day ? more(day) : show(day, e.currentTarget)) } : { role: 'img' }),
+    return h(detail ? 'button.d' : 'div.d', { ...(detail ? { type: 'button', 'aria-expanded': 'false', onclick: (e) => show(shown === day ? null : day, e.currentTarget) } : { role: 'img' }),
       class: [kind && `day-${kind}`, date === today ? 'today' : date < today ? 'past' : ''].filter(Boolean).join(' '),
       'aria-current': date === today ? 'date' : null, 'aria-label': `${date === today ? 'Today' : fmtDate(date, { weekday: true })}${says ? `: ${says}` : ''}` },
     h('span', label), h('strong', ic ? icon(ic) : '–'), h('span.what', kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
