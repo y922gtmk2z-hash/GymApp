@@ -14,7 +14,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 ### Your plan
 - **Schedule:** a list of cards, workouts and rest days, that repeats from the top. Drag to move one, or add and take out as many as you like. Miss a day and the same workout is still next.
-- **Your days:** Home shows what's coming on each day for the next week, if you keep to your plan. Miss one and the rest move along. Tap a day for a summary, then tap the summary for its exercises. Scroll back to see what you did.
+- **Your days:** Home shows what's coming on each day for the next week, if you keep to your plan. Miss one and the rest move along. Tap a day for a summary, then tap the summary for its exercises, which you can also do today instead. Scroll back to see what you did.
 - **Change a workout:** **Edit** on Home changes the next one. In Plan, changes are for every time. Tap muscles to add or take them out, or **Shuffle** for other exercises.
 - **Needs a tweak:** when something's really wrong, Plan says so. **Fix it** puts it right, and **See every change** shows how. Only muscles under target are listed: **Reach my targets** shows what would get them there, and the line below opens the full table.
 - **Training style** (Plan > **More**): fitness, muscle or strength, extra work for some muscles, paired exercises for short sessions, or a 4 to 6 week block.

@@ -73,11 +73,6 @@ export function combinedLevels(exs) {
   return out;
 }
 
-/** Levels from sets done: a third of the target = 1, two thirds = 2, target met = 3. */
-export function volumeLevels(sets, target = 8) {
-  return Object.fromEntries(Object.entries(sets).map(([m, n]) => [m, n <= 0 ? 0 : Math.min(3, Math.max(1, Math.ceil((n / target) * 3)))]));
-}
-
 /** Square, zoomed-in icon for one exercise. */
 export function exerciseSvg(ex) {
   const m = ex?.primary || 'core';

@@ -4,7 +4,7 @@ import * as E from '../js/engine.js';
 import * as R from '../js/routine.js';
 import * as Q from '../js/quick.js';
 import * as G from '../js/streak.js';
-import { exerciseSvg, bodySvg, exerciseLevels, combinedLevels, volumeLevels } from '../js/bodymap.js';
+import { exerciseSvg, bodySvg, exerciseLevels, combinedLevels } from '../js/bodymap.js';
 import { ICON_NAMES, iconSvg } from '../js/icons.js';
 import { LIBRARY, ACTIVITIES, MUSCLES, EQUIPMENT, findExercise } from '../js/data.js';
 import { defaults, migrate, validate } from '../js/schema.js';
@@ -32,10 +32,9 @@ test('every cardio activity has its own icon', () => {
   assert.equal(iconSvg('unknown'), iconSvg('heart'));
 });
 
-test('muscle levels: main beats supporting, volume scales to target', () => {
+test('muscle levels: main beats supporting', () => {
   assert.deepEqual(exerciseLevels(ex('bench_bb')), { triceps: 1, shoulders: 1, chest: 3 });
   assert.equal(combinedLevels([ex('bench_bb'), ex('pushdown')]).triceps, 3);
-  assert.deepEqual(volumeLevels({ chest: 0, back: 1, quads: 5, core: 20 }, 8), { chest: 0, back: 1, quads: 2, core: 3 });
 });
 
 // ---------- Own plan ----------
@@ -170,13 +169,13 @@ test('short on time keeps the big lifts and any priority muscle', () => {
 // ---------- Weekly goal and streak ----------
 
 const wo = (date) => ({ id: 'w' + date, date, endedAt: 1, prs: [], cardio: [], exercises: [{ exId: 'bench_bb', sets: Array.from({ length: 5 }, () => ({ kg: 50, reps: 8, done: true, warmup: false })) }] });
-const g = (workouts, today, o = {}) => G.streakState({ workouts, goals: [{ from: '2000-01-03', n: 2 }], exMuscle: muscleOf, today, ...o });
+const g = (workouts, today, o = {}) => G.streakState({ workouts, goals: [{ from: '2000-01-03', n: 2 }], today, ...o });
 /** n weeks of two sessions starting at WK0. */
 const WK0 = '2026-09-07';
 const weeks = (list) => list.flatMap((i) => [wo(addDays(WK0, i * 7)), wo(addDays(WK0, i * 7 + 2))]);
 
 test('a new user has no streak, and a goal of three days', () => {
-  assert.deepEqual(G.streakState({ today: '2026-12-22' }), { streak: 0, best: 0, week: { goal: 3, days: 0, hit: false, away: false, muscles: {} } });
+  assert.deepEqual(G.streakState({ today: '2026-12-22' }), { streak: 0, best: 0, week: { goal: 3, days: 0, hit: false, away: false } });
 });
 
 test('streak counts weeks that met the goal; an unfinished current week does not break it', () => {
@@ -187,7 +186,7 @@ test('streak counts weeks that met the goal; an unfinished current week does not
 });
 
 test('this week: days, whether the goal is met, and sets by muscle', () => {
-  assert.deepEqual(g(weeks([0, 1]), addDays(WK0, 9)).week, { goal: 2, days: 2, hit: true, away: false, muscles: { chest: 10 } });
+  assert.deepEqual(g(weeks([0, 1]), addDays(WK0, 9)).week, { goal: 2, days: 2, hit: true, away: false });
   assert.equal(g(weeks([0, 1]), addDays(WK0, 8)).week.days, 1, 'nothing after today counts');
 });
 

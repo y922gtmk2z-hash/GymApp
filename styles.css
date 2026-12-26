@@ -660,15 +660,8 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .hero-list > div { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .92rem; line-height: 1.25; }
 .week-card { gap: 10px; overflow: clip; padding: 12px 14px; }
 .week-top { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: .95rem; color: inherit; cursor: pointer; }
-/* After finishing: two equal ways to do more. With nothing to list, these and the green card share the spare height. */
-@media (min-width: 375px) {
-  html:not(.big-text) .home > .hero.is-done { flex: 1 0 auto; max-height: 300px; justify-content: space-between; }
-  html:not(.big-text) .home > .again { flex: 1 0 auto; max-height: 104px; }
-}
-.again .quick-btn { min-height: 76px; background: color-mix(in srgb, var(--accent) var(--tint), var(--card)); }
-.again .quick-btn:only-child { grid-column: 1 / -1; }
-.again .quick-btn .ic { color: var(--accent); }
-.again .quick-btn b { white-space: normal; }
+/* After finishing and on a rest day, the card takes some of the spare height. */
+@media (min-width: 375px) { html:not(.big-text) .home > :is(.hero.is-done, .hero.rest-day) { flex: 1 0 auto; max-height: 300px; justify-content: space-between; } }
 .home-split .home-line:only-child { grid-column: 1 / -1; }
 .home-split .home-line:last-child > .ic:first-child { color: var(--accent); }
 .home-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -699,7 +692,6 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .ring > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
 .ring b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .ring span { font-size: .7rem; color: var(--muted); }
-.muscle-week { display: flex; align-items: center; gap: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .catchup { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
 .catchup > .row > .ic { color: var(--accent); }
 .link-btn.why { align-self: flex-start; margin: -11px 0 -11px auto; padding: 0 0 0 6px; font-size: .88rem; }

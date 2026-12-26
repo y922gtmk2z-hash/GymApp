@@ -138,7 +138,7 @@ export const dragGrip = (name, i, n, onStep) => h('button.grip', { type: 'button
   onStep(d);
 } }, icon('grip'));
 
-export const streakOf = (st, today) => streakState({ workouts: st.workouts, goals: st.game.goals, away: st.away, exMuscle: (id) => exById(st, id)?.primary || null, today });
+export const streakOf = (st, today) => streakState({ workouts: st.workouts, goals: st.game.goals, away: st.away, today });
 
 export function sessionMinutes(s) {
   return Math.round(estimateSessionSec(s) / 60);
@@ -146,29 +146,29 @@ export function sessionMinutes(s) {
 
 /**
  * Days in a row that scroll sideways, opening on today. Tapping one shows what's in it underneath, and tapping that opens the lot. Tapping the day again only closes it.
- * days: [{date, name, kind, detail, open}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one. detail(): what to show. open(): null when there's nothing more to see now.
+ * days: [{date, name, kind, detail, open}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one. first: the one open to start with. detail(): what to show. open(): null when there's nothing more to see now.
  */
-export function dayStrip(days, today) {
+export function dayStrip(days, today, first = null) {
   const box = h('div.day-detail', { role: 'status', hidden: true });
   let shown = null;
-  const show = (day, el) => {
+  const show = (day) => {
     shown = day;
-    for (const b of strip.querySelectorAll('button.d')) { b.classList.toggle('picked', !!day && b === el); b.setAttribute('aria-expanded', String(!!day && b === el)); }
+    [...strip.children].forEach((b, i) => { if (!days[i].detail) return; b.classList.toggle('picked', days[i] === day); b.setAttribute('aria-expanded', String(days[i] === day)); });
     box.hidden = !day;
-    box.replaceChildren(...(day ? [day.open ? h('button.swap-row', { type: 'button', onclick: () => more(day) }, day.detail(), icon('chev_r')) : h('div.swap-row', day.detail())] : []));
-    if (day) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    box.replaceChildren(...(day ? [day.open ? h('button.swap-row', { type: 'button', onclick: () => day.open() }, day.detail(), icon('chev_r')) : h('div.swap-row', day.detail())] : []));
+    if (day && box.isConnected) requestAnimationFrame(() => box.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
   };
-  const more = (day) => { show(null); day.open?.(); };
   const strip = h('div.daystrip', { role: 'group', 'aria-label': 'Your days, from two weeks ago to a week ahead' }, days.map((day) => {
     const { date, name, kind = '', detail } = day;
     const label = date === today ? 'Today' : `${WEEKDAY_SHORT[weekday(date) - 1]} ${Number(date.slice(8))}`;
     const says = { did: `done, ${name}`, plan: name, rest: 'rest day', away: 'time off' }[kind];
     const ic = { did: 'check', plan: 'dumbbell', rest: 'moon', away: 'moon' }[kind];
-    return h(detail ? 'button.d' : 'div.d', { ...(detail ? { type: 'button', 'aria-expanded': 'false', onclick: (e) => show(shown === day ? null : day, e.currentTarget) } : { role: 'img' }),
+    return h(detail ? 'button.d' : 'div.d', { ...(detail ? { type: 'button', 'aria-expanded': 'false', onclick: () => show(shown === day ? null : day) } : { role: 'img' }),
       class: [kind && `day-${kind}`, date === today ? 'today' : date < today ? 'past' : ''].filter(Boolean).join(' '),
       'aria-current': date === today ? 'date' : null, 'aria-label': `${date === today ? 'Today' : fmtDate(date, { weekday: true })}${says ? `: ${says}` : ''}` },
     h('span', label), h('strong', ic ? icon(ic) : '–'), h('span.what', kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
   }));
+  if (first) show(first);
   requestAnimationFrame(() => { const t = strip.querySelector('.today'); if (t) strip.scrollLeft = t.offsetLeft - strip.firstChild.offsetLeft; });
   return h('div.days', strip, box);
 }

@@ -1,6 +1,5 @@
 // The weekly goal and the streak of weeks that met it. Pure: worked out from logged history,
 // so editing or deleting a workout always gives the right answer.
-import { isWorking } from './stats.js';
 import { isAwayWeek, isOff } from './away.js';
 import { addDays, weekStart } from './util.js';
 
@@ -16,10 +15,10 @@ export function setGoal(goals, wk, n) {
 }
 
 /**
- * {streak, best, week: {goal, days, hit, away, muscles}}. The week in progress can add to the streak but never breaks it,
- * and a week away is neither good nor missed. args: {workouts, goals, away, exMuscle(id), today}
+ * {streak, best, week: {goal, days, hit, away}}. The week in progress can add to the streak but never breaks it,
+ * and a week away is neither good nor missed. args: {workouts, goals, away, today}
  */
-export function streakState({ workouts = [], goals = [], away = [], exMuscle = () => null, today }) {
+export function streakState({ workouts = [], goals = [], away = [], today }) {
   const ws = workouts.filter((w) => w.date <= today);
   const thisWk = weekStart(today);
   const daysIn = {};
@@ -30,18 +29,9 @@ export function streakState({ workouts = [], goals = [], away = [], exMuscle = (
     else if (wk !== thisWk && !isAwayWeek(away, wk)) streak = 0;
     best = Math.max(best, streak);
   }
-  const muscles = {};
-  for (const w of ws) {
-    if (w.date < thisWk) continue;
-    for (const e of w.exercises || []) {
-      const n = (e.sets || []).filter(isWorking).length;
-      const m = exMuscle(e.exId);
-      if (m && n) muscles[m] = (muscles[m] || 0) + n;
-    }
-  }
   const goal = goalFor(goals, thisWk);
   const days = daysIn[thisWk]?.size || 0;
-  return { streak, best, week: { goal, days, hit: days >= goal, away: days < goal && isAwayWeek(away, thisWk), muscles } };
+  return { streak, best, week: { goal, days, hit: days >= goal, away: days < goal && isAwayWeek(away, thisWk) } };
 }
 
 /** What's left of the week a date is in, days off taken out: {goal, need, left}. need: days still to train. left: days there are to do it. */

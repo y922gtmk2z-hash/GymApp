@@ -191,23 +191,6 @@ test('something else on a rest day leaves the next workout next', () => {
   assert.equal(open(st, at(4))[0].dayId, 'day1');
 });
 
-test('where a workout falls between two rests', () => {
-  const st = fresh();
-  const at = (n) => addDays(MON, n);
-  const run = (n) => { const r = Sc.runOf(Rot.whereIn(st, at(n))); return r && [r.nth, r.of]; };
-  assert.deepEqual(run(0), [1, 3]);
-  train(st, at(0));
-  assert.deepEqual(run(1), [2, 3]);
-  log(st, open(st, at(1)).find((x) => x.dayId === 'day3'), at(1));
-  assert.deepEqual(run(2), [3, 3], 'the third was done early');
-  train(st, at(2));
-  assert.deepEqual(run(4), [1, 3]);
-  arrange(st, ['day1', 'day2', 'rest', 'day3', 'rest'], at(4));
-  assert.deepEqual(run(4), [1, 2]);
-  arrange(st, ['day1', 'day2', 'day3'], at(4));
-  assert.equal(run(4), null, 'no rest to count to');
-});
-
 test('any pattern of cards runs as laid out, and repeats', () => {
   const at = (n) => addDays(MON, n);
   /** Do what each day asks for: the letter of a workout, or a dash for a rest. */

@@ -113,13 +113,3 @@ export function coming(state, n) {
   const s = copyOf(state);
   return Array.from({ length: n }, () => { const c = head(s); step(s); return c; });
 }
-
-/** Where the next workout falls between two rests: {nth, of}. Null when there's no rest to count to, or only one workout. */
-export function runOf(state) {
-  if (!state?.cards.some((c) => c.rest)) return null;
-  const s = copyOf(state);
-  while (head(s).rest) step(s);
-  const behind = sinceRest(s);
-  const of = behind + inOrder(s).findIndex((c) => c.rest);
-  return of > 1 ? { nth: behind + 1, of } : null;
-}

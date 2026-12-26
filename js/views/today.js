@@ -2,9 +2,8 @@
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, addDays, fmtDate, weekStart, clone } from '../util.js';
-import { MUSCLES, muscleGroups } from '../data.js';
+import { muscleGroups } from '../data.js';
 import { setGoal } from '../streak.js';
-import { volumeLevels } from '../bodymap.js';
 import { quickSheet } from './quick.js';
 import { changePlace, editSession, ensurePlan } from './plan.js';
 import { setupWizard } from './setup.js';
@@ -14,8 +13,7 @@ import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { doImport } from './settings.js';
 import { workoutFacts, workoutSheet } from './history.js';
-import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, daysAhead, restDays, restOn, whereIn } from '../rotation.js';
-import { runOf } from '../schedule.js';
+import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, daysAhead, restDays, restOn } from '../rotation.js';
 import { goalLine as homeGoal } from './goals.js';
 import { strengthLine } from './strength.js';
 import * as store from '../store.js';
@@ -72,33 +70,25 @@ export function render(root, ctx) {
   const goal = homeGoal(st, today);
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
-  let ahead = null;
-  if (done && !st.activeWorkout) {
-    const next = todo[0]; // the same one again only when that's what the plan says
-    const off = isAway(st.away, tomorrow) ? 'away' : restNext;
-    // The next workout is named once: on its button, or in the line about tomorrow when it has none.
-    const shown = next === then[0];
-    stack.append(againRow(ctx, then[0], shown && !off ? 'Tomorrow' : 'Next in your plan'));
-    ahead = next ? tomorrowRow(next, off, tomorrow, shown) : null;
-  }
-  // What follows, with the rest day in its place, so it's never a surprise.
-  // Without an insight the strip of days has it.
-  const names = plan && !done && insight ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
-  const strength = strengthLine(st, today, { small: !!insight });
+  const free = done && !st.activeWorkout;
+  // What follows, with the rest day in its place, so it's never a surprise. Without an insight the strip of days has it.
+  const names = plan && insight ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
+  const strength = strengthLine(st, today, { small: !!insight || (done && !!goal && !backup) });
   const three = !!(insight && goal && strength);
+  const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
   const lines = [
-    ahead,
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // A backup to do takes this line's room, or the last one's, so Home stays one screen. Both are in the other tabs.
-    names.length && !done && !backup ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
+    names.length && (done || !backup) ? line('plan', [h('span.muted', away || rest || done ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     // On a rest day, Train anyway has all of these.
-    done || rest ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
-    insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three, () => dayCells(ctx, today, plan, main?.dayId || null)), goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
+    free ? h('div.home-split', todo[0] ? tomorrowBtn(isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow) : null, line('bolt', 'Quick workout', { onclick: () => quickSheet() })) : done || rest ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
+    insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three, () => dayCells(ctx, today, plan, main?.dayId || null)), goalHalf, strength)
+      : done && goal && !backup ? h('div.home-split', goalHalf, strength) // side by side, to leave room for what's next
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
-    insight || backup ? null : strength].filter(Boolean);
+    insight || backup || (done && goal) ? null : strength].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
-  if (!insight) stack.append(weekCard(ctx, g, today, plan, main?.dayId || null));
+  if (!insight) stack.append(weekCard(ctx, g, today, plan, main?.dayId || null, rest || (done && !backup)));
 }
 
 // ---------- Home cards ----------
@@ -121,10 +111,8 @@ function followOn(cards, todo) {
 
 /** The plan has a rest day today, or someone chose one. Never a block, and it stays a rest day until something's started. */
 function restCard(ctx, todo, last, today, chosen) {
-  const { sessions } = ctx.state.routine;
   return h('section.card.hero.rest-day', { 'aria-label': 'Rest day' },
     h('div.hero-top', h('div.grow', h('div.eyebrow', 'Rest day'), h('h2.hero-title', chosen ? 'Enjoy the day off' : 'Time to recover'), h('p.muted', chosen ? weekNote(today) || 'Your plan carries on where you left off.' : 'It\'s in your plan. Your next workout waits.')), h('span.hero-ic', icon('moon'))),
-    h('div.hero-list', sessions.map((d) => h('div', h('span.clip', d.name), h('span.muted', last[d.id] ? agoText(last[d.id].date, today) : '')))),
     ctx.state.activeWorkout ? null : h('button.btn.on-hero.block', { type: 'button', onclick: () => trainSheet(ctx, todo, last, today) }, 'Train anyway'));
 }
 
@@ -132,7 +120,7 @@ function restCard(ctx, todo, last, today, chosen) {
 function trainSheet(ctx, todo, last, today) {
   sheet('Train anyway', (close) => h('div.stack',
     h('p.small.muted', 'Take a look at any of them. It stays a rest day until you start one.'),
-    todo.length ? h('div.stack.tight', h('h3.group', 'From your plan'), todo.map((s, i) => sessionRow(ctx.state, s, last, today, { next: !i, onclick: () => { close(); lookSheet(ctx, s.id, i ? 'From your plan' : undefined); } }))) : null,
+    todo.length ? h('div.stack.tight', h('h3.group', 'From your plan'), todo.map((s, i) => sessionRow(ctx.state, s, last, today, { next: !i, onclick: () => { close(); lookSheet(ctx, s.id, i ? { where: 'From your plan' } : {}); } }))) : null,
     otherWays(ctx, close)));
 }
 
@@ -162,15 +150,12 @@ function didSheet(ctx, did) {
   sheet('Done today', h('div.did-rows', did.map((w) => didRow(ctx, w))));
 }
 
-/** After finishing: what tomorrow holds, and a way to rest instead. rest: 'chosen' | 'due' | 'away' | null. shown: the button above already names the next workout. */
-function tomorrowRow(next, rest, date, shown) {
-  const [text, then] = rest === 'away' ? ['Time off'] : rest ? ['Rest day', shown ? null : `Then ${next.name}`] : [shown ? null : next.name];
-  return h('div.home-line.tomorrow', icon(rest || shown ? 'moon' : 'plan'), h('span.grow', text ? [h('span.muted', 'Tomorrow: '), text] : 'Need a break?', then ? h('span.small.muted.block', then) : null),
-    rest === 'chosen' ? h('button.btn.small', { type: 'button', onclick: () => trainAfterAll(date) }, 'Train instead') : rest ? null : h('button.btn.small', { type: 'button', onclick: () => takeRest(date) }, 'Rest tomorrow'));
-}
+/** After finishing: a way to rest tomorrow, or not to. Nothing when it's a day off already: the strip says so. rest: 'chosen' | 'due' | 'away' | null. */
+const tomorrowBtn = (rest, date) => (!rest ? line('moon', 'Rest tomorrow', { onclick: () => takeRest(date) }) : rest === 'chosen' ? line('dumbbell', 'Train tomorrow', { onclick: () => trainAfterAll(date) }) : null);
 
-/** What's in a workout, before deciding to do it, and the same ways to change it as on Home. Only its button starts it. */
-function lookSheet(ctx, id, where = 'Next in your plan') {
+/** What's in a workout, before deciding to do it, and the same ways to change it as on Home. Only its button starts it.
+ * ahead: it's for another day, so nothing that only holds today. edit: whether changing it changes this one. */
+function lookSheet(ctx, id, { where = 'Next in your plan', ahead = false, edit = true } = {}) {
   const find = () => openSessions(ensurePlan(), store.get().workouts).find((x) => x.id === id);
   const body = h('div.stack');
   const close = sheet(find().name, body);
@@ -178,22 +163,15 @@ function lookSheet(ctx, id, where = 'Next in your plan') {
     const s = find();
     const st = store.get();
     const labels = supersetLabels(s.exercises);
-    const acts = sessionActs(ctx, s, { before: close, moved: () => { draw(); body.querySelector('.act:last-child')?.focus(); }, edited: () => lookSheet(ctx, id, where) });
+    const acts = sessionActs(ctx, s, { before: close, moved: () => { draw(); body.querySelector('.act:last-child')?.focus(); }, edited: () => lookSheet(ctx, id, { where, ahead, edit }), ahead });
     body.replaceChildren(h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'),
       h('div', h('b', where), h('div.muted', `About ${sessionMinutes(s)} min`), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
-    h('div.acts.plain-acts', acts),
+    edit ? h('div.acts.plain-acts', acts) : null,
     h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
       h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId))))),
-    h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', onclick: () => { close(); ctx.startWorkout(id); } }, icon('play'), 'Start workout')));
+    h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', onclick: () => { close(); ctx.startWorkout(id); } }, icon('play'), ahead ? 'Do it today' : 'Start workout')));
   };
   draw();
-}
-
-/** After finishing, the two ways to do more: the next workout in the plan, or a quick one. Both open first: neither starts on one tap. */
-function againRow(ctx, s, when) {
-  return h('div.quick-row.again',
-    s ? h('button.quick-btn', { type: 'button', 'aria-label': `${when}: ${s.name}`, onclick: () => lookSheet(ctx, s.id) }, icon('plan'), h('span', h('small', when), h('b', s.name))) : null,
-    h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('b', 'Quick workout')));
 }
 
 const BACK = 14; // days to look back on; older ones are in Progress
@@ -209,6 +187,7 @@ function dayCells(ctx, today, plan, main) {
   const past = Array.from({ length: BACK }, (_, i) => addDays(today, i - BACK)).filter((d) => d >= first);
   const rests = plan ? restDays(st, past, today) : [];
   const todo = plan ? openSessions(plan, st.workouts) : [];
+  const seen = new Set(); // a workout that comes round twice can only be changed for the first time
   const next = plan ? daysAhead(st, today, AHEAD, main) : Array.from({ length: AHEAD }, (_, i) => ({ date: addDays(today, i), done: !i && on(today).length > 0 }));
   return [...past.map((date) => (on(date).length ? did(date) : { date, kind: isAway(st.away, date) ? 'away' : rests.includes(date) ? 'rest' : '' })),
     ...next.map(({ date, done, day, rest, away }) => {
@@ -216,8 +195,10 @@ function dayCells(ctx, today, plan, main) {
       if (!day) return { date, kind: rest ? 'rest' : away ? 'away' : '' };
       const s = todo.find((x) => x.dayId === day);
       const x = s || st.routine.sessions.find((d) => d.id === day);
+      const again = seen.has(day);
+      seen.add(day);
       return { date, kind: 'plan', name: x.name, detail: () => dayDetail(st, x, x.name, [when(date), `${sessionMinutes(x)} min`]),
-        open: s && !st.activeWorkout ? () => lookSheet(ctx, s.id, date === today ? 'Next in your plan' : `${when(date)}, if you keep to your plan`) : null };
+        open: s && !st.activeWorkout ? () => (date === today ? lookSheet(ctx, s.id) : lookSheet(ctx, s.id, { where: `${when(date)}, if you keep to your plan`, ahead: true, edit: !again })) : null };
     })];
 }
 
@@ -225,18 +206,19 @@ function dayCells(ctx, today, plan, main) {
 const dayDetail = (st, s, name, facts) => [s.exercises.length ? bodyFig(sessionLevels(st, s), '.small-fig') : null,
   h('span.grow', h('b', name), h('span.small.muted.num', facts.join(' · ')), s.exercises.length ? h('span.small.day-exs', [...new Set(s.exercises.map((e) => exName(st, e.exId)))].join(', ')) : null)];
 
-/** The days, under how many this week against the goal. Tap the top for the muscles trained and to change the goal, or a day for what's in it. */
-function weekCard(ctx, g, today, plan, main) {
+/** The days, under how many this week against the goal. Tap the top to change the goal, or a day for what's in it. next: show the next workout from the start, when the card above isn't about one. */
+function weekCard(ctx, g, today, plan, main, next) {
+  const days = dayCells(ctx, today, plan, main);
   return h('div.card.week-card',
-    h('button.week-top', { type: 'button', 'aria-label': `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Weekly goal and muscles trained`, onclick: () => weekGoalSheet(ctx, g, today) }, h('b.grow', weekText(g)), g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, icon('chev_r', '.go')),
-    dayStrip(dayCells(ctx, today, plan, main), today));
+    h('button.week-top', { type: 'button', 'aria-label': `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Change your weekly goal`, onclick: () => weekGoalSheet(ctx, g, today) }, h('b.grow', weekText(g)), g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, icon('chev_r', '.go')),
+    dayStrip(days, today, next ? days.find((d) => d.kind === 'plan') : null));
 }
 
 /** The week as half a line, or a third, while there's an insight. Its sheet has the days. */
 function weekLine(ctx, g, today, three, days) {
   const text = g.week.away ? 'Week paused' : `${g.week.days} of ${g.week.goal} days`;
   return line('flame', three ? [h('span', text), h('span.small.muted', g.streak ? `${g.streak} week streak` : 'This week')] : text,
-    { onclick: () => weekGoalSheet(ctx, g, today, days()), label: `${weekText(g)}. Your days, weekly goal and muscles trained`, tone: `half-week${g.streak ? ' streaky' : ''}${three ? ' two' : ''}` });
+    { onclick: () => weekGoalSheet(ctx, g, today, days()), label: `${weekText(g)}. Your days and weekly goal`, tone: `half-week${g.streak ? ' streaky' : ''}${three ? ' two' : ''}` });
 }
 
 /** The first thing worth saying. Nothing while away or mid-workout, and nothing new once one's been answered today. */
@@ -266,7 +248,7 @@ function dayRing(days, goal) {
   return h('div.ring', { class: pct >= 1 ? 'full' : '', html: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}"/>${days ? `<circle class="v" cx="32" cy="32" r="${r}" stroke-dasharray="${pct * c} ${c}" transform="rotate(-90 32 32)"/>` : ''}</svg><div><b>${days}/${goal}</b><span>days</span></div>` });
 }
 
-/** Training days against the weekly goal, what's been trained, and changing the goal. days: the strip, when Home has no room for it. */
+/** Training days against the weekly goal, and changing it. days: the strip, when Home has no room for it. */
 function weekGoalSheet(ctx, g, today, days = null) {
   let n = g.week.goal;
   const left = Math.max(0, g.week.goal - g.week.days);
@@ -275,7 +257,6 @@ function weekGoalSheet(ctx, g, today, days = null) {
   sheet('Weekly goal', (close) => h('div.stack',
     days ? dayStrip(days.map((d) => ({ ...d, open: d.open && (() => { close(); d.open(); }) })), today) : null,
     h('div.goal-row', dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg))),
-    muscleWeek(g),
     h('div.field', h('label', 'Days a week'), segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),
       h('small.hint', 'Pick something you can hit most weeks: hitting it keeps your streak, and rest days never break it. Past weeks keep the goal they had.')),
     h('button.btn.primary.block', { type: 'button', onclick: () => { close(); if (n !== g.week.goal) ctx.commit((s) => { s.game = { goals: setGoal(s.game.goals, weekStart(todayFn()), n) }; }); } }, 'Done')));
@@ -285,13 +266,6 @@ function quickButtons(ctx) {
   return h('div.quick-row',
     h('button.quick-btn.main', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))),
     h('button.quick-btn', { type: 'button', onclick: () => ctx.quickCardio() }, icon('run'), h('span', h('b', 'Log cardio'), h('small', 'Any activity'))));
-}
-
-/** What's been trained this week, by muscle. */
-function muscleWeek(g) {
-  const worked = MUSCLES.filter((m) => g.week.muscles[m]);
-  return h('div.muscle-week', bodyFig(volumeLevels(g.week.muscles), '.mid', worked.length ? `Trained this week: ${muscleText(worked, 10)}` : 'Nothing trained yet this week'),
-    h('div.stack.tight', h('strong', worked.length ? 'Muscles trained' : 'Your muscle map'), h('div.small.muted', worked.length ? `${muscleText(worked, 10)}.` : 'Fills in as you train this week.')));
 }
 
 /** Not enough time today: cut the session down, keep the most important work. */
@@ -348,14 +322,14 @@ function winLine(st, s, today) {
   return h('div.small.win-line', h('b.accent', 'Today\'s win: '), text);
 }
 
-/** Edit, Shorten, and somewhere else. In a sheet: `before` closes it, `moved` and `edited` show the change. */
-function sessionActs(ctx, s, { resume = false, before = () => {}, moved = () => {}, edited = null } = {}) {
+/** Edit, Shorten, and somewhere else. In a sheet: `before` closes it, `moved` and `edited` show the change. ahead: for another day, so only Edit. */
+function sessionActs(ctx, s, { resume = false, ahead = false, before = () => {}, moved = () => {}, edited = null } = {}) {
   const st = store.get();
   const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
   return [
     act('edit', 'Edit', 'Edit muscles and exercises', () => { before(); if (resume) ctx.editMuscles(); else editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }), after: edited }); }),
-    !resume && sessionMinutes(s) > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => { before(); shortSheet(ctx, s); }) : null,
-    !resume && !s.test && st.profiles.length > 1 ? placeAct(st, s, act, moved) : null,
+    !resume && !ahead && sessionMinutes(s) > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => { before(); shortSheet(ctx, s); }) : null,
+    !resume && !ahead && !s.test && st.profiles.length > 1 ? placeAct(st, s, act, moved) : null,
   ].filter(Boolean);
 }
 
@@ -365,13 +339,10 @@ function sessionCard(ctx, s, { last, today }) {
   const muscles = [...new Set(s.exercises.slice().sort((a, b) => b.sets - a.sets).map((e) => e.muscle))];
   // Most names already say what's trained; only spell it out when they don't.
   const named = muscleGroups(muscles).every((m) => s.name.toLowerCase().includes(m.toLowerCase()));
-  // Where it is between two rest days, so the next one can be seen coming.
-  const run = resume ? null : runOf(whereIn(st, today));
-  const turn = run ? `Workout ${run.nth} of ${run.of}` : 'Next up';
   const facts = [`${sessionMinutes(s)} min`, `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''}`, s.test ? 'Test day' : null].filter(Boolean).join(' · ');
   return h('section.card.hero', { 'aria-label': `Next up: ${s.name}` },
     h('div.hero-top',
-      h('div.grow', h('div.eyebrow', `${resume ? 'In progress' : turn} · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
+      h('div.grow', h('div.eyebrow', `${resume ? 'In progress' : 'Next up'} · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
         named ? null : h('div.small.muted', muscleText(muscles)),
         h('div.facts.num', facts),
         winLine(st, s, today) || h('div.small.muted', trainedLine(st, s, today, last))),
