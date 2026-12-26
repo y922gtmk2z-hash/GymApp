@@ -77,7 +77,7 @@ export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {
   const kind = loadKind(ex);
   const grid = entry.suggestion?.grid || gridOf(kind, units, [s.kg]);
   const top = repsToEarn(s.kg, addIncrement(s.kg, kind, units, grid), entry, kind);
-  if (s.reps >= top + 2 || (s.reps >= top && s.rir >= 4)) {
+  if (s.reps >= top + 2) {
     if (easy || entry.eased || ['layoff', 'rusty'].includes(entry.suggestion?.reason)) return null;
     const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units, grid));
     return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
@@ -102,7 +102,6 @@ export function retune(entry, j, { kg, reps }) {
 
 const WHY = {
   increase: 'You reached the top of your rep range on every set last time, so the weight goes up one step and the reps start again from the bottom.',
-  increase_easy: 'You reached the top of your rep range with plenty left, so the weight goes up two steps.',
   reps: 'You\'re inside your rep range but not at the top yet. Same weight, one more rep on each set. Reach the top on every set and the weight goes up.',
   earn: 'You\'re at the top of your rep range, but the next weight up is a big jump. A few more reps here first, so you\'re ready for it.',
   repeat: 'Some sets fell short of your rep range last time. Same weight, and one more rep on those.',
@@ -111,7 +110,6 @@ const WHY = {
   short_rest: 'Your rests got shorter recently, which costs a few reps at first. Same weight while you get used to it.',
   stall: 'Two sessions in a row fell short, so it drops back. A short step down usually gets things moving again.',
   deload: 'This is a lighter week, so it\'s about 10% down. Next week carries on from where you were.',
-  top_hard: 'You reached the top of your range, but with nothing left. One more session here before the weight goes up.',
   reps_only: 'You\'re at the top of your range and there\'s no weight to add here, so aim for an extra rep.',
   max_weight: 'This is the heaviest weight listed for where you are, so it adds reps instead.',
   rebuild: 'You\'re building back after a break. Strength returns faster than it was built, so the steps are bigger until you\'re back where you were.',
@@ -124,7 +122,6 @@ const WHY = {
 /** On a machine that helps. Its number goes down as you get stronger. */
 const WHY_HELP = {
   increase: 'You reached the top of your rep range on every set, so the machine helps a little less. Fewer reps at first is normal.',
-  increase_easy: 'You reached the top of your rep range with plenty left, so the help drops by two steps.',
   reps: 'You\'re inside your rep range but not at the top yet. Same help, one more rep on each set. Reach the top on every set and the help goes down.',
   repeat: 'Some sets fell short of your rep range last time. Same help, and one more rep on those.',
   reps_only: 'The machine is hardly helping now, so try a full one without it.',
@@ -143,7 +140,6 @@ const WHY_REPS = {
   reps: 'You\'re inside your rep range but not at the top yet, so aim for one more rep on each set.',
   repeat: 'Some sets fell short of your rep range last time, so aim for one more rep on those.',
   reps_only: 'You\'re at the top of your range, so aim for an extra rep. If that\'s easy, try a harder variation or add some weight.',
-  top_hard: 'You reached the top of your range, but with nothing left. Repeat it once more before doing extra.',
   stuck: 'You\'ve been at the same reps for four sessions, so it drops back a little. Building up again usually gets things moving.',
   deload: 'This is a lighter week, so take it easy. Next week carries on from where you were.',
   light: 'You chose a light workout, so do less than usual. Next time carries on from where you were.',

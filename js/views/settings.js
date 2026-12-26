@@ -134,7 +134,6 @@ function renderSettings(root, ctx) {
       toggle('Add warm-up sets', 'To the first big lift of a planned session', s.autoWarmups !== false, (st, v) => { st.settings.autoWarmups = v; }),
       h('div.row.between.nowrap', h('span.grow', 'Rest sound', h('span.small.muted.block', 'Three beeps when your rest ends. Not in silent mode')),
         h('button.btn.small', { type: 'button', 'aria-label': 'Play the rest sound', onclick: () => { unlockAudio(); beep(); } }, icon('play'), 'Test')),
-      toggle('Log effort', 'Reps you had left per set. Fine-tunes weight jumps', !!s.logEffort, (st, v) => { st.settings.logEffort = v; }),
       h('div.grid2',
         field('Rest, big lifts (s)', restInput('compound', 'big lifts')),
         field('Rest, small lifts (s)', restInput('isolation', 'small lifts'))),

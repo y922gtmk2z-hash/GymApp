@@ -34,16 +34,8 @@ test('interval timer phases', () => {
   assert.equal(L.intervalState(cfg, 150000).phase, 'done');
 });
 
-const hist = (sets) => E.exerciseHistory('x', [{ id: 'w', date: '2026-11-16', endedAt: 1, exercises: [{ exId: 'x', sets: sets.map(([kg, reps, rir]) => ({ kg, reps, rir, done: true })) }] }]);
+const hist = (sets) => E.exerciseHistory('x', [{ id: 'w', date: '2026-11-16', endedAt: 1, exercises: [{ exId: 'x', sets: sets.map(([kg, reps]) => ({ kg, reps, done: true })) }] }]);
 const planned = { sets: 3, repMin: 6, repMax: 10 };
-
-test('effort: a set to failure holds the weight; easy sets earn a double step', () => {
-  assert.equal(E.suggestNext(byId.bench_bb, hist([[60, 10, 2], [60, 10, 1], [60, 10, 0]]), planned).reason, 'top_hard');
-  const easy = E.suggestNext(byId.bench_bb, hist([[60, 10, 3], [60, 10, 4], [60, 10, 3]]), planned);
-  assert.equal(easy.kg, 65);
-  assert.equal(easy.reason, 'increase_easy');
-  assert.equal(E.suggestNext(byId.bench_bb, hist([[60, 10], [60, 10], [60, 10]]), planned).kg, 62.5, 'unlogged effort behaves as before');
-});
 
 test('available weights cap progression', () => {
   assert.equal(E.suggestNext(byId.bench_db, hist([[22, 10], [22, 10]]), planned, 'kg', { maxKg: 23 }).kg, 23);

@@ -157,7 +157,7 @@ test('planks go up in seconds, and old reps are never taken for seconds', () => 
   assert.deepEqual(repsSeries('plank', [old, w('2026-11-10', [40])]).map((p) => p.y), [40]);
   assert.deepEqual(detectPRs(w('2026-11-10', [40]), [old]), [], 'no record against reps');
   assert.equal(detectPRs(w('2026-11-17', [45]), [w('2026-11-10', [40])])[0].type, 'reps');
-  for (const reason of ['reps', 'repeat', 'reps_only', 'layoff', 'rusty', 'short_rest', 'top_hard', 'deload']) for (const t of [reasonText({ kg: 0, timed: true, reason }), whyWeight({ kg: 0, timed: true, reason, days: 20 })]) assert.doesNotMatch(t, /\breps?\b|weight/i, `${reason}: ${t}`);
+  for (const reason of ['reps', 'repeat', 'reps_only', 'layoff', 'rusty', 'short_rest', 'deload']) for (const t of [reasonText({ kg: 0, timed: true, reason }), whyWeight({ kg: 0, timed: true, reason, days: 20 })]) assert.doesNotMatch(t, /\breps?\b|weight/i, `${reason}: ${t}`);
   assert.equal(setsText([{ kg: 0, reps: 45 }, { kg: 0, reps: 40 }], 'kg', true), '45, 40 sec');
   assert.equal(rangeText({ exId: 'plank', repMin: 30, repMax: 60 }), '30–60 sec');
   assert.equal(rangeText({ exId: 'plank', repMin: 10, repMax: 15 }), '10–15', 'an old one, in reps');

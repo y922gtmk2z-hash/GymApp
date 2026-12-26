@@ -531,7 +531,6 @@ function dockBody(st, w, next) {
       stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: repsUnit(ex, e.timed), value: reps, key: `${i}:${j}:reps`,
         onInput: (v) => setReps(i, j, parseNum(v)),
         onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d * (e.timed ? 5 : 1))) })),
-    st.settings.logEffort && isMain(s) && !e.timed ? effortRow(i, j, s) : null,
     fix ? [h('button.done-btn.save', { type: 'button', onclick: () => { picked = null; scrollToNext = true; render(); } }, 'Save'),
       !s.drop && !e.sets[j + 1]?.drop && dropFor(e, s) !== null ? h('button.link-btn.no-timer', { type: 'button', onclick: () => addDrop(i, j) }, 'Add a drop set') : null]
       : e.timed ? [h('button.done-btn.start', { type: 'button', 'aria-label': `Start the timer for ${label.toLowerCase()}`, onclick: () => startHold(i, j) }, icon('play'), doneText),
@@ -560,10 +559,6 @@ function syncDone(row, e, j) {
   then.lastChild.textContent = `${drop.reps} ${at}`;
   then.setAttribute('aria-label', `${countText(reps)} done, then ${drop.reps} more ${at}`);
 }
-
-/** Reps left in the tank, when that's switched on in Settings. */
-const effortRow = (i, j, s) => h('div.effort-row', h('span.small.muted', 'Reps left'), segmented({ small: true, label: 'Reps you had left', value: s.rir ?? null,
-  options: [0, 1, 2, 3, 4].map((r) => ({ value: r, label: r === 4 ? '4+' : String(r) })), onChange: (v) => { commitAW((a) => { a.exercises[i].sets[j].rir = v; }); syncInputs(); } }));
 
 /** The set in the panel was logged by mistake: it's there to do again. */
 function notDone() {
@@ -862,11 +857,11 @@ function exerciseCard(st, w, e, i, next, label) {
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
     next?.[0] === i && !fixing ? tryCard(st, w, e, i) || moreCard(st, w, e, i, ex) : null,
     !w.editingId && !fixing ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
-    w.editingId ? setTable(st, e, i, kg) : h('div.set-list', setLines(e, i, next)));
+    w.editingId ? setTable(e, i, kg) : h('div.set-list', setLines(e, i, next)));
 }
 
 /** A set in words: what was done, or what's planned. */
-const lineText = (e, j) => { const s = e.sets[j]; return setText({ ...s, reps: s.reps ?? targetReps(e, j) }, units(), inSeconds(e)) + (s.done && Number.isFinite(s.rir) ? ` · ${s.rir > 3 ? '4+' : s.rir} left` : ''); };
+const lineText = (e, j) => { const s = e.sets[j]; return setText({ ...s, reps: s.reps ?? targetReps(e, j) }, units(), inSeconds(e)); };
 
 /** The sets of an exercise, one line each. They're logged in the panel, so tapping one puts it there. */
 function setLines(e, i, next, close) {
@@ -881,12 +876,11 @@ function setLines(e, i, next, close) {
 }
 
 /** A past workout has no panel, so its sets are typed in here. */
-function setTable(st, e, i, kg) {
-  const effort = st.settings.logEffort;
+function setTable(e, i, kg) {
   let n = 0;
   return h('div.stack',
-    h('div.set-row.head', { class: [effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') }, h('span.center', 'Set'), kg ? h('span.center', units()) : null, h('span.center', inSeconds(e) ? 'Sec' : 'Reps'), effort ? h('span.center', 'Left') : null, h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
-    e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : s.drop ? 'D' : String(++n), effort, kg)),
+    h('div.set-row.head', { class: kg ? '' : 'no-kg' }, h('span.center', 'Set'), kg ? h('span.center', units()) : null, h('span.center', inSeconds(e) ? 'Sec' : 'Reps'), h('span.center', { role: 'img', 'aria-label': 'Done' }, icon('check'))),
+    e.sets.map((s, j) => setRow(e, i, s, j, s.warmup ? 'W' : s.drop ? 'D' : String(++n), kg)),
     h('div.acts.plain-acts',
       h('button.act', { type: 'button', 'aria-label': 'Add a set', onclick: () => { addSet(i); render(); } }, icon('plus'), 'Set'),
       h('button.act', { type: 'button', 'aria-label': 'Remove the last set', disabled: e.sets.length <= 1, onclick: () => removeSet(i) }, icon('minus'), 'Set'),
@@ -900,18 +894,16 @@ const pastDrop = (i) => commitAW((a) => { const e = a.exercises[i]; const s = e.
 /** '8 reps', or '6–8 reps' when sets differ. */
 const aimReps = (reps, timed) => { const [a, b] = [Math.min(...reps), Math.max(...reps)]; return a === b ? countText(a, timed) : `${a}–${b} ${timed ? 'sec' : 'reps'}`; };
 
-function setRow(e, i, s, j, label, effort, kg = true) {
+function setRow(e, i, s, j, label, kg = true) {
   const u = units();
   const kgIn = kg && numInput({ value: displayWeight(s.kg, u), label: `Set ${label} weight in ${u}`, placeholder: '–', onInput: (v) => { setKg(i, j, toKg(parseNum(v), u)); syncInputs(); } });
   if (kgIn) kgIn.dataset.k = `${i}:${j}:kg`;
   const repIn = numInput({ value: s.reps ?? '', decimal: false, label: `Set ${label} ${inSeconds(e) ? 'seconds' : 'reps'}`, placeholder: String(targetReps(e, j)), onInput: (v) => { setReps(i, j, parseNum(v)); syncInputs(); } });
   repIn.dataset.k = `${i}:${j}:reps`;
-  const rir = effort ? h('select.rir', { 'aria-label': `Set ${label} reps in reserve`, onchange: (ev) => commitAW((a) => { const v = ev.target.value; a.exercises[i].sets[j].rir = v === '' ? null : Number(v); }) },
-    h('option', { value: '' }, '–'), [0, 1, 2, 3, 4].map((r) => h('option', { value: r, selected: s.rir === r }, r === 4 ? '4+' : String(r)))) : null;
-  return h('div.set-row', { class: [s.done ? 'done' : '', s.warmup ? 'warmup' : '', effort ? 'effort' : '', kg ? '' : 'no-kg'].join(' ') },
+  return h('div.set-row', { class: [s.done ? 'done' : '', s.warmup ? 'warmup' : '', kg ? '' : 'no-kg'].join(' ') },
     s.drop ? h('span.idx', { 'aria-label': 'Drop set' }, label) : h('button.idx', { type: 'button', 'aria-pressed': String(!!s.warmup), 'aria-label': `Set ${label}${s.warmup ? ', warm-up' : ''}. Toggle warm-up`,
       onclick: () => commitAW((a) => { a.exercises[i].sets[j].warmup = !a.exercises[i].sets[j].warmup; }, { rerender: true }) }, label),
-    kgIn || null, repIn, rir,
+    kgIn || null, repIn,
     h('button.tick', { type: 'button', class: s.done ? 'on' : '', 'aria-pressed': String(!!s.done), 'aria-label': `Set ${label} done`, onclick: () => toggleDone(i, j) }, icon('check')));
 }
 

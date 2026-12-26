@@ -31,13 +31,12 @@ test('how close the next weight is, counted in reps', () => {
   assert.equal(at(state([12, 12, 12])).next.kg, nextFor(state([12, 12, 12]), ex('bench_bb'), plan, { today }).kg, 'what the workout opens with');
 });
 
-test('the effort logged changes what is ready', () => {
-  const s = state([12, 12, 12]);
-  const sets = s.workouts[2].exercises[0].sets;
-  for (const x of sets) x.rir = 0;
-  assert.deepEqual([at(s).state, at(s).toGo], ['hold', 0], 'at the limit: once more');
-  for (const x of sets) x.rir = 4;
-  assert.equal(at(s).to, 65, 'easy: two steps');
+test('reps left, logged before that was taken out, change nothing', () => {
+  for (const rir of [0, 4]) {
+    const s = state([12, 12, 12]);
+    for (const x of s.workouts[2].exercises[0].sets) x.rir = rir;
+    assert.deepEqual([at(s).state, at(s).to], ['up', 62.5]);
+  }
 });
 
 test('easing back, a new rep range and the heaviest there is', () => {

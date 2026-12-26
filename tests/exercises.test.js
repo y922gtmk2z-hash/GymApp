@@ -40,7 +40,7 @@ test('assisted pull-up: getting stronger means less help', () => {
 });
 
 test('assisted pull-up: every reason is said in terms of help', () => {
-  for (const reason of Object.keys(E.REASON_TEXT).filter((r) => !['test', 'test_reps', 'max_weight', 'top_hard', 'rebuild'].includes(r))) {
+  for (const reason of Object.keys(E.REASON_TEXT).filter((r) => !['test', 'test_reps', 'max_weight', 'rebuild'].includes(r))) {
     const sug = { kg: 40, reps: [8], reason, help: true, days: 20 };
     for (const t of [E.reasonText(sug), whyWeight(sug)]) assert.ok(t && !/drop 10|lighter weight|Add weight|heavier/.test(t), `${reason}: ${t}`);
   }

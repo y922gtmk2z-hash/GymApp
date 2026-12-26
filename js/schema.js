@@ -28,7 +28,6 @@ export function defaults() {
       theme: 'dark',
       restDefaults: { compound: DEFAULT_REST, isolation: DEFAULT_REST },
       restOverrides: {},
-      logEffort: false,
       autoWarmups: true,
       barKg: 20,
       standards: null, // 'male' or 'female': who strength is compared with, see level.js

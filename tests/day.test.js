@@ -34,7 +34,7 @@ test('pushing: one more set on the main lifts, and the next weight where it is n
   a.sets[1] = { ...a.sets[1], reps: 4, done: true };
   assert.equal(D.surprise(a, 1, ex, 'kg').kg, 100, 'too heavy: back to the usual weight, not below it');
   const at = (o) => D.push([entry(o)], { main: [], soon: { [ex.id]: 102.5 } })[0].suggestion.kg;
-  for (const reason of ['stall', 'stuck', 'rusty', 'repeat', 'increase', 'top_hard']) assert.equal(at({ suggestion: { kg: 100, reps: [8], reason } }), 100, reason);
+  for (const reason of ['stall', 'stuck', 'rusty', 'repeat', 'increase']) assert.equal(at({ suggestion: { kg: 100, reps: [8], reason } }), 100, reason);
   for (const o of [{ test: {} }, { eased: true }, { suggestion: null }]) { const e = entry(o); assert.equal(D.push([e], { main: [ex.id], soon: { [ex.id]: 102.5 } })[0], e); }
   assert.equal(D.push([entry({ sets: Array(6).fill(set(100, 8)) })], { main: [ex.id] })[0].sets.length, 6, 'enough already');
 });
@@ -77,7 +77,6 @@ test('a set far off the plan suggests a new weight for the rest', () => {
   const done = (reps, o) => entry({ sets: [set(100, reps, { done: true, ...o }), set(100, 8), set(100, 8)] });
   assert.deepEqual(D.surprise(done(12), 0, ex, 'kg'), { dir: 'up', kg: 102.5, reps: 6, diff: 2 });
   assert.deepEqual(D.surprise(done(4), 0, ex, 'kg'), { dir: 'down', kg: 90, reps: 6, diff: 2 });
-  assert.equal(D.surprise(done(10, { rir: 4 }), 0, ex, 'kg').dir, 'up');
   for (const r of [5, 6, 8, 10, 11]) assert.equal(D.surprise(done(r), 0, ex, 'kg'), null, `${r} reps is close enough`);
   assert.equal(D.surprise({ ...done(12), asked: true }, 0, ex, 'kg'), null);
   assert.equal(D.surprise(done(12), 0, ex, 'kg', 100), null, 'nothing heavier to use');
@@ -102,7 +101,7 @@ test('bodyweight exercises never ask for or mention a weight', () => {
   assert.equal(setsText([{ kg: 0, reps: 8 }, { kg: null, reps: 7 }], 'kg'), '8, 7 reps');
   assert.equal(setsText([{ kg: 20, reps: 5, warmup: true }, { kg: 60, reps: 8 }], 'kg'), 'W 20×5, 60×8');
   assert.equal(setText({ kg: 0, reps: 1 }, 'kg'), '1 rep');
-  for (const reason of ['reps', 'repeat', 'reps_only', 'top_hard', 'stuck', 'deload', 'layoff', 'rusty', 'short_rest', 'light']) {
+  for (const reason of ['reps', 'repeat', 'reps_only', 'stuck', 'deload', 'layoff', 'rusty', 'short_rest', 'light']) {
     assert.doesNotMatch(reasonText({ kg: 0, reason }), /weight|10%/i, reason);
     if (reason !== 'reps_only') assert.doesNotMatch(D.whyWeight({ kg: 0, reason, days: 20 }), /same weight|10%/i, reason);
   }

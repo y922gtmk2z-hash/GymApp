@@ -415,23 +415,17 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
     const half = toKg(Math.floor(fromKg(Math.min(kg + (old - kg) / 2, kg * REBUILD_STEP), units) / grid.step + 1e-9) * grid.step, units);
     return { kg: Math.min(old, Math.max(half, addIncrement(kg, kind, units, grid))), reps: repsArr(() => repMin), reason: 'rebuild' };
   }
-  // Effort (reps in reserve), when logged: a set taken to failure holds the weight; every set
-  // with 3+ in reserve earns a double step.
-  const rirs = top.map((s) => s.rir).filter((r) => Number.isFinite(r));
-  const logged = rirs.length === top.length && rirs.length > 0;
   if (allTop) {
-    if (logged && Math.min(...rirs) <= 0) return { kg, reps: repsArr((r) => Math.min(r, repMax)), reason: 'top_hard' };
     let next = addIncrement(kg, kind, units, grid);
     // A big jump, as on small dumbbells, takes a few more reps first.
     const need = maxKg && next > maxKg + 1e-9 ? repMax : repsToEarn(kg, next, planned, kind);
-    if (next !== kg && top.some((s) => s.reps + (logged ? s.rir : 0) < need)) return { kg, reps: repsArr((r) => Math.min(need, r + step)), reason: 'earn' };
-    if (logged && Math.min(...rirs) >= 3) next = addIncrement(next, kind, units, grid);
+    if (next !== kg && top.some((s) => s.reps < need)) return { kg, reps: repsArr((r) => Math.min(need, r + step)), reason: 'earn' };
     if (maxKg && next > maxKg + 1e-9) {
       if (kg >= maxKg - 1e-9) return { kg, reps: repsArr((r) => r + step), reason: 'max_weight' };
       next = maxKg;
     }
     if (next === kg) return { kg, reps: repsArr((r) => r + step), reason: 'reps_only' };
-    return { kg: next, reps: repsArr(() => repMin), reason: logged && Math.min(...rirs) >= 3 ? 'increase_easy' : 'increase' };
+    return { kg: next, reps: repsArr(() => repMin), reason: 'increase' };
   }
   if (allMin) return { kg, reps: repsArr((r) => Math.min(repMax, r + step)), reason: 'reps' };
   // Sets that fell short aim for one more. The rest stay as they were.
@@ -446,8 +440,6 @@ export const REASON_TEXT = {
   stall: 'Stalled twice: a step lighter, then build back up',
   deload: 'Deload week: lighter weight',
   reps_only: 'Top of range: add reps, load or a harder variation',
-  top_hard: 'Top of range but at your limit: repeat once more',
-  increase_easy: 'Felt easy: a bigger jump this time',
   layoff: 'After a break: start lighter, then build back up',
   rusty: 'A while since this one: start lighter',
   range: 'New rep range: weight changed to suit',
@@ -463,7 +455,6 @@ export const REASON_TEXT = {
 /** The same, on a machine that helps: less help is harder. */
 const HELP_TEXT = {
   increase: 'Less help: you hit the top of the range',
-  increase_easy: 'Felt easy: two steps less help this time',
   reps: 'Same help, one more rep',
   repeat: 'Same help: one more rep on the sets that fell short',
   reps_only: 'Hardly any help left: try one without the machine',
@@ -482,7 +473,6 @@ const REPS_TEXT = {
   reps: 'One more rep than last time',
   repeat: 'One more rep on the sets that fell short',
   reps_only: 'Top of range: one more rep, or a harder variation',
-  top_hard: 'Top of range but at your limit: repeat once more',
   stuck: 'Stuck here: drop back a little and build up again',
   deload: 'Lighter week: take it easy',
   light: 'Light workout: take it easy',

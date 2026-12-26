@@ -81,6 +81,7 @@ Body weight, waist and cardio can be logged. They don't drive the plan.
   - Slow-lowering reps for a first pull-up.
   - Stretches added to workouts.
   - A fourth tab for goals.
+  - Reps left after each set: an extra tap every set, and the reps done already set the weight. It was built, then removed.
   - One long Progress page in place of its four sections.
   - Strength levels for shoulders, arms and core: there's no sound standard.
 
