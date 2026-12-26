@@ -1,5 +1,6 @@
 // Adjusting to the day: a light workout or a harder one, a new weight when a set surprises, and why each number is what it is. Pure.
 import { addIncrement, easeWeight, fewerReps, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
+import { isMain } from './data.js';
 import { isWorking } from './stats.js';
 import { easingBack } from './engine.js';
 import { clone, daysBetween, weekStart } from './util.js';
@@ -22,8 +23,8 @@ export function ease(entries, exOf, units) {
     const grid = e.suggestion.grid || gridOf(kind, units, [e.suggestion.kg]);
     const less = (kg) => (kg ? lighten(kg, 0.15, kind, units, grid) : { kg, kept: true });
     const open = (s) => !s.done;
-    if (e.sets.filter((s) => !s.warmup).length > 2) {
-      const last = e.sets.map((s, i) => (open(s) && !s.warmup ? i : -1)).filter((i) => i >= 0).pop();
+    if (e.sets.filter(isMain).length > 2) {
+      const last = e.sets.map((s, i) => (open(s) && isMain(s) ? i : -1)).filter((i) => i >= 0).pop();
       if (last !== undefined) e.sets.splice(last, 1);
     }
     // With no weight to take off, or none that isn't far too light, do fewer reps.
@@ -47,10 +48,10 @@ export function push(entries, { main = [], soon = {} } = {}) {
     const e = clone(entry);
     const kg = e.suggestion.reason === 'reps' ? soon[e.exId] : null;
     if (kg) {
-      e.sets = e.sets.map((s) => (s.warmup || s.done ? s : { ...s, kg, reps: e.repMin }));
+      e.sets = e.sets.map((s) => (!isMain(s) || s.done ? s : { ...s, kg, reps: e.repMin }));
       e.suggestion = { ...e.suggestion, kg, reps: e.suggestion.reps.map(() => e.repMin), reason: 'push', usual: e.suggestion.kg };
     }
-    const work = e.sets.filter((s) => !s.warmup);
+    const work = e.sets.filter(isMain);
     if (main.includes(e.exId) && work.length && work.length < MOST_SETS) e.sets.push({ ...work[work.length - 1], done: false });
     return e;
   });
@@ -71,7 +72,7 @@ export function pushedInRow(workouts, today) {
 export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {}) {
   const s = entry.sets[j];
   if (!s || entry.test || entry.asked || !isWorking(s) || !s.kg || !ex) return null;
-  const left = entry.sets.filter((x, k) => k > j && !x.done && !x.warmup);
+  const left = entry.sets.filter((x, k) => k > j && !x.done && isMain(x));
   if (!left.length || !left.some((x) => x.kg === s.kg)) return null;
   const kind = loadKind(ex);
   const grid = entry.suggestion?.grid || gridOf(kind, units, [s.kg]);
@@ -93,7 +94,7 @@ export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {
 /** Use a new weight for the sets still to do. */
 export function retune(entry, j, { kg, reps }) {
   const e = clone(entry);
-  e.sets = e.sets.map((s, k) => (k > j && !s.done && !s.warmup ? { ...s, kg, reps } : s));
+  e.sets = e.sets.map((s, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps } : s));
   return { ...e, asked: true };
 }
 

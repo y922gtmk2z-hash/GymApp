@@ -15,7 +15,7 @@ export function setsCsv(workouts, names) {
     for (const e of w.exercises || []) {
       let n = 0;
       for (const s of e.sets || []) {
-        rows.push([w.date, w.name, names.exercise(e.exId), s.warmup ? 'W' : ++n, s.warmup ? 'warm-up' : 'working', s.kg ?? 0, e.timed ? '' : s.reps, s.rir ?? '', e.note || '', e.timed ? s.reps : '']);
+        rows.push([w.date, w.name, names.exercise(e.exId), s.warmup ? 'W' : s.drop ? n : ++n, s.warmup ? 'warm-up' : s.drop ? 'drop' : 'working', s.kg ?? 0, e.timed ? '' : s.reps, s.rir ?? '', e.note || '', e.timed ? s.reps : '']);
       }
     }
   }

@@ -59,7 +59,7 @@ export const rangeText = (e) => `${e.repMin === e.repMax ? e.repMin : `${e.repMi
 
 /** '71.5×12, 71.5×11', or '12, 11 reps' without any weight. */
 export function setsText(sets, units, timed = false) {
-  const w = (s) => (s.warmup ? 'W ' : '');
+  const w = (s) => (s.warmup ? 'W ' : s.drop ? 'drop ' : '');
   if (!sets.some((s) => s.kg)) return `${sets.map((s) => `${w(s)}${s.reps}`).join(', ')} ${timed ? 'sec' : 'reps'}`;
   return sets.map((s) => `${w(s)}${s.kg ? `${displayWeight(s.kg, units)}×${s.reps}${timed ? ' sec' : ''}` : countText(s.reps, timed)}`).join(', ');
 }

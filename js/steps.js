@@ -1,5 +1,6 @@
 // The next weight for each exercise: what it goes up to, and how close that is. Pure.
 // The workout asks nextFor() too, so what's promised here is what it opens with.
+import { isMain } from './data.js';
 import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
@@ -55,13 +56,13 @@ export function stepFor(st, library, today, exId) {
   const ex = library.find((x) => x.id === exId);
   if (!ex || st.resting.some((r) => r.exId === exId)) return null;
   const items = st.routine?.active ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
-    : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.length }, w.place]));
+    : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.filter(isMain).length }, w.place]));
   const item = items.find(([e]) => e.exId === exId);
   return item ? stepOf(st, ex, item[0], { today, profile: st.profiles.find((p) => p.id === item[1]) || null }) : null;
 }
 
 /** The sets and reps an exercise has in the plan, or else had in the workout. */
-export const planOf = (st, e) => (st.routine?.active ? st.routine.sessions.flatMap((d) => d.exercises).find((x) => x.exId === e.exId) : null) || { ...e, sets: e.sets.length };
+export const planOf = (st, e) => (st.routine?.active ? st.routine.sessions.flatMap((d) => d.exercises).find((x) => x.exId === e.exId) : null) || { ...e, sets: e.sets.filter(isMain).length };
 
 /** After a workout: what goes up next time. */
 export function earned(st, w, library, today) {
@@ -69,7 +70,7 @@ export function earned(st, w, library, today) {
   const all = [];
   for (const e of w.exercises) {
     const ex = library.find((x) => x.id === e.exId);
-    if (!ex || e.test || e.eased || !e.sets.some((s) => s.done && !s.warmup)) continue;
+    if (!ex || e.test || e.eased || !e.sets.some((s) => s.done && isMain(s))) continue;
     const s = stepOf(st, ex, planOf(st, e), { today, profile });
     if (s && !all.some((x) => x.exId === s.exId)) all.push(s);
   }
@@ -80,7 +81,7 @@ export function earned(st, w, library, today) {
 export function soon(st, entries, library, { today, profile = null }) {
   return Object.fromEntries(entries.flatMap((e) => {
     const ex = library.find((x) => x.id === e.exId);
-    const s = ex && !e.test && stepOf(st, ex, { sets: e.sets.filter((x) => !x.warmup).length, repMin: e.repMin, repMax: e.repMax }, { today, profile });
+    const s = ex && !e.test && stepOf(st, ex, { sets: e.sets.filter(isMain).length, repMin: e.repMin, repMax: e.repMax }, { today, profile });
     return s && s.state === 'hold' && s.toGo > 0 && s.toGo <= NEAR && s.to !== s.kg && s.repMax === e.repMax ? [[e.exId, s.to]] : []; // never a big jump early
   }));
 }

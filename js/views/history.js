@@ -2,7 +2,7 @@
 import { h, toast, confirmSheet, sheet, empty } from '../ui.js';
 import * as store from '../store.js';
 import { workoutVolume, recomputeAllPRs, bestPRsByLift } from '../stats.js';
-import { inSeconds } from '../data.js';
+import { inSeconds, isMain } from '../data.js';
 import { fmtVolume, recordText, setsText } from '../units.js';
 import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
 import { exName, actName, exById, howBtn, actIcon, exIcon, icon, bodyFig, sessionLevels } from './common.js';
@@ -94,6 +94,6 @@ export function workoutSheet(ctx, id) {
 /** Start a past workout again. Weights come from the latest history, not from that day. */
 function repeatWorkout(ctx, w) {
   const st = store.get();
-  const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter((s) => !s.warmup).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
+  const exercises = w.exercises.map((e) => ({ exId: e.exId, muscle: exById(st, e.exId)?.primary, type: exById(st, e.exId)?.type, sets: e.sets.filter(isMain).length || 1, repMin: e.repMin, repMax: e.repMax, group: e.group }));
   ctx.startWorkout(null, { quick: { ...(w.extra ? { extra: true } : {}), kind: 'lift', name: w.name, minutes: 60, profileId: null, cardio: [], exercises } });
 }

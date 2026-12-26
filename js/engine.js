@@ -1,6 +1,6 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { stalledLifts } from './trends.js';
-import { MUSCLES, findExercise, inSeconds, isTimed } from './data.js';
+import { MUSCLES, findExercise, inSeconds, isMain, isTimed } from './data.js';
 import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
 import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
@@ -232,7 +232,7 @@ export function applyDeload(plan) {
 
 // ---------- Progression ----------
 
-export const workingSets = (entry) => (entry?.sets || []).filter((s) => s.done && !s.warmup && Number.isFinite(s.reps) && s.reps > 0);
+export const workingSets = (entry) => (entry?.sets || []).filter((s) => s.done && isMain(s) && Number.isFinite(s.reps) && s.reps > 0);
 
 /** History for one exercise: newest first, [{date, workoutId, sets, repMin, repMax, place}] with working sets only. */
 export function exerciseHistory(exId, workouts, { before = null, excludeId = null } = {}) {

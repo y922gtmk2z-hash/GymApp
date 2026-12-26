@@ -778,6 +778,7 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .set-row input, .set-row select.rir { text-align: center; padding: 0 2px; font-weight: 650; min-width: 0; font-variant-numeric: tabular-nums; }
 .set-row select.rir { background-image: none; }
 .set-row .idx { height: 44px; border-radius: 12px; border: 0; background: none; color: var(--muted); font-weight: 700; cursor: pointer; }
+.set-row span.idx { display: grid; place-items: center; }
 .set-row.warmup .idx { color: var(--warn); }
 .set-row.done input { background: none; }
 .set-row.done .idx { color: var(--good); }
@@ -785,6 +786,7 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .set-list { display: flex; flex-direction: column; }
 .set-line { display: flex; align-items: center; gap: 10px; width: calc(100% + 20px); min-height: 44px; margin: 0 -10px; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: 1rem; text-align: left; cursor: pointer; }
 .set-line .set-no { min-width: 4.6em; }
+.set-line.drop .set-no { padding-left: 1em; }
 .set-line .ic { width: 1.25rem; height: 1.25rem; color: var(--good); }
 .set-line.done, .set-line.next { color: var(--text); }
 .set-line.next { background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 650; }
@@ -859,9 +861,10 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 @keyframes flash { 50% { background: var(--accent); color: var(--accent-ink); } }
 .rest-bar { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--track); }
 .rest-bar i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
-.undo { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 0; min-height: 44px; margin: 0 0 -6px; color: color-mix(in srgb, var(--text) 78%, transparent); font-size: .88rem; font-variant-numeric: tabular-nums; cursor: pointer; }
+.undo { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-height: 44px; margin: 0 0 -6px; color: color-mix(in srgb, var(--text) 78%, transparent); font-size: .88rem; font-variant-numeric: tabular-nums; }
 .undo .ic { width: 1.0625rem; height: 1.0625rem; color: var(--good); }
-.undo b { margin-left: auto; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.undo-acts { display: flex; gap: 4px; margin: 0 -8px 0 auto; }
+.undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 650; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .rest.idle .undo { margin-bottom: -10px; }
 #resume {
   position: fixed; left: 8px; right: 8px; z-index: 25; bottom: calc(var(--tabbar-h) + var(--sab) + 10px);

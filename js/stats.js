@@ -1,6 +1,6 @@
 // Training and body statistics. Pure, DOM-free.
 import { timesLifted } from './counting.js';
-import { inSeconds, isAssisted, isTimed } from './data.js';
+import { inSeconds, isAssisted, isMain, isTimed } from './data.js';
 import { addDays, daysBetween, weekStart as weekOf } from './util.js';
 
 export const E1RM_MAX_REPS = 12;
@@ -26,7 +26,9 @@ export function worth(kg, reps) {
 /** Holds logged as reps, before they were timed, can't be compared with seconds. */
 const oldHold = (e) => isTimed(e.exId) && !inSeconds(e);
 
-export const isWorking = (s) => s.done && !s.warmup && Number.isFinite(s.reps) && s.reps > 0;
+const lifted = (s) => s.done && !s.warmup && Number.isFinite(s.reps) && s.reps > 0;
+/** A set that says how strong someone is. A drop set doesn't: it's done tired, at a lighter weight. */
+export const isWorking = (s) => isMain(s) && lifted(s);
 
 /** Best e1RM for an exercise entry (working sets of up to `most` reps). */
 export function entryE1rm(entry, most = E1RM_MAX_REPS) {
@@ -207,10 +209,10 @@ export function recomputeAllPRs(workouts) {
   return workouts.map((w) => ({ ...w, prs: out.get(w.id) || [] }));
 }
 
-/** Everything lifted, counting both dumbbells and both sides, though they're logged as one. */
+/** Everything lifted, counting both dumbbells and both sides, though they're logged as one, and drop sets, though they aren't sets of their own. */
 export function workoutVolume(w) {
   let v = 0, sets = 0;
-  for (const e of w.exercises || []) for (const s of e.sets || []) if (isWorking(s)) { v += (s.kg || 0) * s.reps * timesLifted(e.exId); sets++; }
+  for (const e of w.exercises || []) for (const s of e.sets || []) if (lifted(s)) { v += (s.kg || 0) * s.reps * timesLifted(e.exId); if (isMain(s)) sets++; }
   return { volume: v, sets };
 }
 

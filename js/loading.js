@@ -1,5 +1,5 @@
 // Bar loading, warm-up sets and interval timing. Pure, DOM-free.
-import { fromKg, toKg, increment, roundDownToIncrement } from './units.js';
+import { easeWeight, fromKg, gridOf, toKg, increment, roundDownToIncrement } from './units.js';
 
 export const LB_PLATES = [45, 35, 25, 10, 5, 2.5];
 export const LB_BAR = 45;
@@ -48,6 +48,22 @@ export function warmupSets(workKg, kind, units = 'kg', barKg = 20) {
     out.push({ kg, reps });
   }
   return out;
+}
+
+/** How much lighter the last drop set was, as a share of the set before it (0.4 is 40%), so the next one starts there. A fifth without one. entries: this exercise, newest first. */
+export function dropShare(entries) {
+  for (const { sets } of entries) {
+    for (let j = sets.length - 1; j > 0; j--) if (sets[j].drop && sets[j].done && sets[j].kg > 0 && sets[j].kg < sets[j - 1].kg) return 1 - sets[j].kg / sets[j - 1].kg;
+  }
+  return 0.2;
+}
+/** Reps for a drop set: what was missing from the set, or as many again when nothing was. */
+export const dropReps = (did, aim) => (aim > did ? aim - did : did);
+/** The weight for one: lighter by about that share, from the weights there are. Added weight comes off altogether. Null when there's nothing lighter. */
+export function dropWeight(kg, kind, units = 'kg', { by = 0.2, grid = gridOf(kind, units, [kg]) } = {}) {
+  if (!(kg > 0)) return null;
+  const to = increment(kind, units) ? easeWeight(kg, by, kind, units, grid) : 0;
+  return to === kg ? null : to;
 }
 
 /**

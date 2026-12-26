@@ -69,6 +69,9 @@ export function guessPattern({ name = '', primary, type }) {
   return BY_NAME.find(([m, re]) => m === primary && re.test(name))?.[2] || BY_MUSCLE[primary]?.[type === 'compound' ? 0 : 1] || 'core_flex';
 }
 
+/** A set in its own right. A warm-up isn't one, and a drop set (`drop`) is part of the set before it: more reps at a lighter weight, without a rest. */
+export const isMain = (s) => !s.warmup && !s.drop;
+
 const X = (id, name, primary, secondary, equip, type, pattern, alternatives = []) =>
   ({ id, name, primary, secondary, equip, type, pattern, alternatives });
 /** Held for time. Their `reps`, everywhere they're stored, are seconds. */

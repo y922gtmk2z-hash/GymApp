@@ -1,5 +1,6 @@
 // Today's win: the one thing in a workout most worth getting. Pure, and worked out every time, never stored.
 // It only points at what the plan already asks for. When a weight goes up is always stepOf()'s answer, never a second rule.
+import { isMain } from './data.js';
 import { exerciseHistory, historyAt, isAvailable } from './engine.js';
 import { activeGoals, firstOne, fromNone } from './goals.js';
 import { takingItEasy } from './day.js';
@@ -8,7 +9,7 @@ import { isHarder, loadKind } from './units.js';
 
 const same = (a, b) => Math.abs((a || 0) - (b || 0)) < 1e-6;
 /** Sets that count. A planned exercise has a number, a workout's has a list. */
-const work = (e) => (Array.isArray(e.sets) ? e.sets.filter((s) => !s.warmup) : []);
+const work = (e) => (Array.isArray(e.sets) ? e.sets.filter(isMain) : []);
 const setCount = (e) => (Array.isArray(e.sets) ? work(e).length : e.sets);
 const usable = (s) => s.done && Number.isFinite(s.reps) && s.reps > 0;
 
@@ -86,7 +87,7 @@ export function winState(st, w, win, library, { today, profile = null }) {
 export function winSet(st, w, win, [i, j], library, { today, profile = null }) {
   const e = w.exercises[i];
   const s = e?.sets[j];
-  if (!s || s.done || s.warmup || e.exId !== win.exId || win.kind === 'first') return null;
+  if (!s || s.done || !isMain(s) || e.exId !== win.exId || win.kind === 'first') return null;
   if (winState(st, w, win, library, { today, profile }).state !== 'open') return null;
   const kind = loadKind(library.find((x) => x.id === e.exId));
   const others = work(e).filter((x) => x !== s);

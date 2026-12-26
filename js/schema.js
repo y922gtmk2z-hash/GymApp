@@ -8,7 +8,7 @@ import { recomputeAllPRs } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 14;
+export const VERSION = 15;
 
 /** Rest between sets, in seconds, until someone changes it. */
 export const DEFAULT_REST = 30;
@@ -242,6 +242,9 @@ MIGRATIONS[13] = (s) => {
   return { ...s, version: 14, ...(s.routine ? { routine: { ...s.routine, sessions: days } } : {}), workouts: (s.workouts || []).map((w, i) => (w.prs ? { ...w, prs: now[i].prs } : w)) };
 };
 
+// Version 15: a set can be a drop set (`drop`), part of the one before it. Nothing to change, but an older app would count them as sets of their own.
+MIGRATIONS[14] = (s) => ({ ...s, version: 15 });
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -299,6 +302,7 @@ export function validate(s) {
       if (!e || typeof e.exId !== 'string' || !Array.isArray(e.sets)) err(`workouts[${i}].exercises[${j}] is malformed`);
       else e.sets.forEach((st, k) => {
         if (!isNumOrNull(st.kg) || !isNumOrNull(st.reps)) err(`workouts[${i}].exercises[${j}].sets[${k}] has non-numeric values`);
+        if (st.drop !== undefined && typeof st.drop !== 'boolean') err(`workouts[${i}].exercises[${j}].sets[${k}].drop must be true or false`);
       });
     });
     if (w.cardio !== undefined && !Array.isArray(w.cardio)) err(`workouts[${i}].cardio must be a list`);
