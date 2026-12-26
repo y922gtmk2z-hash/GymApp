@@ -9,7 +9,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 1. **Set up my plan:** choose a training style, how often and how long you train, and the muscles for each workout. The app fills in the exercises. Had the app before? Tap **Restore backup** instead.
 2. **Start workout:** weights and reps are filled in. Tap **Done** after each set to log it and start the rest timer. Every set after the first starts from the reps you just did.
-   - **Stopped at 6 when you wanted 10?** Change the reps to 6 and a second button appears beside **Done**, such as **+ 4 at 30 kg**. Do those, then tap it: both are logged. It starts from the weight you dropped to last time. To add one to any other set, tap the set in the list, then **Add a drop set**.
+   - **Drop set:** carrying on at a lighter weight? Tap **Drop set** beside **Done**, set the second weight and reps, then tap **Done** once for both. It starts from the weight you dropped to last time. Forgot one? Tap the set in the list, then **Add a drop set**.
 3. **Progress:** how much stronger you are, every exercise, your goals, past workouts and weight.
 
 ### Your plan

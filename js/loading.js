@@ -50,16 +50,14 @@ export function warmupSets(workKg, kind, units = 'kg', barKg = 20) {
   return out;
 }
 
-/** How much lighter the last drop set was, as a share of the set before it (0.4 is 40%), so the next one starts there. A fifth without one. entries: this exercise, newest first. */
-export function dropShare(entries) {
+/** The last drop set: {by, reps}. by: how much lighter it was than the set before it (0.4 is 40%), so the next one starts there. A fifth, and 5 reps, without one. entries: this exercise, newest first. */
+export function lastDrop(entries) {
   for (const { sets } of entries) {
-    for (let j = sets.length - 1; j > 0; j--) if (sets[j].drop && sets[j].done && sets[j].kg > 0 && sets[j].kg < sets[j - 1].kg) return 1 - sets[j].kg / sets[j - 1].kg;
+    for (let j = sets.length - 1; j > 0; j--) if (sets[j].drop && sets[j].done && sets[j].kg > 0 && sets[j].kg < sets[j - 1].kg) return { by: 1 - sets[j].kg / sets[j - 1].kg, reps: sets[j].reps };
   }
-  return 0.2;
+  return { by: 0.2, reps: 5 };
 }
-/** Reps for a drop set: what was missing from the set, or as many again when nothing was. */
-export const dropReps = (did, aim) => (aim > did ? aim - did : did);
-/** The weight for one: lighter by about that share, from the weights there are. Added weight comes off altogether. Null when there's nothing lighter. */
+/** The weight for a drop set: lighter by about that share, from the weights there are. Added weight comes off altogether. Null when there's nothing lighter. */
 export function dropWeight(kg, kind, units = 'kg', { by = 0.2, grid = gridOf(kind, units, [kg]) } = {}) {
   if (!(kg > 0)) return null;
   const to = increment(kind, units) ? easeWeight(kg, by, kind, units, grid) : 0;

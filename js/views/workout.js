@@ -515,6 +515,12 @@ function dockBody(st, w, next) {
   const grid = !increment(kind, u) ? { step: u === 'lb' ? 5 : 1, low: 0 } : e.suggestion?.grid || gridOf(kind, u, e.sets.map((x) => x.kg || 0), st.settings.barKg);
   const reps = s.reps ?? targetReps(e, j);
   const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
+  const then = fix ? null : thenOf(e, j);
+  const withWeight = weighted(st, w, e, ex);
+  // on: the drop set's own weight and reps.
+  const steps = (on, { kg, reps: n }, setK, setR) => h('div.dock-steps', { class: withWeight ? '' : 'one', role: on ? 'group' : null, 'aria-label': on ? 'Drop set' : null },
+    !withWeight ? null : stepField({ label: `${on ? 'Drop set weight' : 'Weight'} in ${weightUnit(ex, u)}`, unit: weightUnit(ex, u), value: displayWeight(kg, u), key: `${i}:${j}:${on}kg`, decimal: true, onInput: (v) => setK(toKg(parseNum(v), u)), onStep: (d) => setK(nextRung(numbers(aw(), i, j, on).kg ?? 0, d, u, grid, 0)) }),
+    stepField({ label: `${on ? 'Drop set ' : ''}${e.timed ? 'seconds' : 'reps'}`.replace(/^./, (c) => c.toUpperCase()), unit: repsUnit(ex, e.timed), value: n, key: `${i}:${j}:${on}reps`, onInput: (v) => setR(parseNum(v)), onStep: (d) => setR(Math.max(0, (numbers(aw(), i, j, on).reps ?? 0) + d * (e.timed ? 5 : 1))) }));
   return h('div.dock-main',
     fix ? null : winBanner(st, w, next),
     h('div.dock-head',
@@ -524,41 +530,18 @@ function dockBody(st, w, next) {
       s.drop ? h('button.btn.small', { type: 'button', onclick: () => removeDrop(i, j) }, 'Remove') : fix ? h('button.btn.small', { type: 'button', onclick: notDone }, 'Not done') : null,
       ex && !fix ? h('button.btn.small.howto', { type: 'button', 'aria-label': `How to do ${ex.name}`, onclick: () => exerciseInfo(st, e.exId) }, 'How to') : null,
       fix ? null : h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap'))),
-    h('div.dock-steps', { class: weighted(st, w, e, ex) ? '' : 'one' },
-      !weighted(st, w, e, ex) ? null : stepField({ label: `Weight in ${weightUnit(ex, u)}`, unit: weightUnit(ex, u), value: displayWeight(s.kg, u), key: `${i}:${j}:kg`, decimal: true,
-        onInput: (v) => setKg(i, j, toKg(parseNum(v), u)),
-        onStep: (d) => setKg(i, j, nextRung(aw().exercises[i].sets[j].kg ?? 0, d, u, grid, 0)) }),
-      stepField({ label: e.timed ? 'Seconds' : 'Reps', unit: repsUnit(ex, e.timed), value: reps, key: `${i}:${j}:reps`,
-        onInput: (v) => setReps(i, j, parseNum(v)),
-        onStep: (d) => setReps(i, j, Math.max(0, (aw().exercises[i].sets[j].reps ?? targetReps(e, j)) + d * (e.timed ? 5 : 1))) })),
+    steps('', { kg: s.kg, reps }, (v) => setKg(i, j, v), (v) => setReps(i, j, v)),
+    then ? [h('div.small.muted.then-line', 'Then straight on, without a rest'), steps('then-', then, (v) => setThen(i, j, 'kg', v), (v) => setThen(i, j, 'reps', v))] : null,
     fix ? [h('button.done-btn.save', { type: 'button', onclick: () => { picked = null; scrollToNext = true; render(); } }, 'Save'),
-      !s.drop && !e.sets[j + 1]?.drop && dropFor(e, s) !== null ? h('button.link-btn.no-timer', { type: 'button', onclick: () => addDrop(i, j) }, 'Add a drop set') : null]
+      canDrop(st, w, e, j) && !s.drop && !e.sets[j + 1]?.drop ? h('button.link-btn.no-timer', { type: 'button', onclick: () => addDrop(i, j) }, 'Add a drop set') : null]
       : e.timed ? [h('button.done-btn.start', { type: 'button', 'aria-label': `Start the timer for ${label.toLowerCase()}`, onclick: () => startHold(i, j) }, icon('play'), doneText),
         h('button.link-btn.no-timer', { type: 'button', onclick: () => pressDone(i, j) }, 'Log it without the timer')]
-      : doneRow(e, i, j, label));
+      : h('div.done-row', h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), doneText),
+        canDrop(st, w, e, j) ? h('button.drop-btn', { type: 'button', 'aria-pressed': String(!!then), onclick: () => { commitAW((a) => { const x = a.exercises[i].sets[j]; if (x.then) delete x.then; else x.then = {}; }); render(); } }, 'Drop set') : null));
 }
 
-/** Done, and beside it, when the set stopped short, Done with the rest of it lighter. Beside and not below, so the buttons above don't move under a thumb. */
-function doneRow(e, i, j, label) {
-  const row = h('div.done-row',
-    h('button.done-btn', { type: 'button', 'aria-label': `${label} done`, onclick: () => pressDone(i, j) }, icon('check'), h('span', { 'data-done-reps': '1' })),
-    h('button.done-btn.then', { type: 'button', hidden: true, onclick: () => pressDone(i, j, true) }, icon('plus'), h('span')));
-  syncDone(row, e, j);
-  return row;
-}
-
-function syncDone(row, e, j) {
-  const drop = dropNow(e, j);
-  const reps = e.sets[j].reps ?? targetReps(e, j);
-  row.querySelector('[data-done-reps]').textContent = drop ? countText(reps) : doneLabel(e, j, reps);
-  const then = row.querySelector('.then');
-  if (!then) return;
-  then.hidden = !drop;
-  if (!drop) return;
-  const at = drop.kg ? `at ${loadText(drop.kg, exById(store.get(), e.exId), units())}` : 'without weight';
-  then.lastChild.textContent = `${drop.reps} ${at}`;
-  then.setAttribute('aria-label', `${countText(reps)} done, then ${drop.reps} more ${at}`);
-}
+/** What the panel shows for set j, or for its drop set. */
+const numbers = (w, i, j, on) => { const e = w.exercises[i]; return on ? thenOf(e, j) || {} : { kg: e.sets[j].kg, reps: e.sets[j].reps ?? targetReps(e, j) }; };
 
 /** The set in the panel was logged by mistake: it's there to do again. */
 function notDone() {
@@ -572,7 +555,7 @@ function notDone() {
 /** With nothing to go on yet, it's what was just done: the first set says more than the plan does. */
 const targetReps = (e, j) => e.suggestion?.reps?.[e.sets.slice(0, j).filter(isMain).length] ?? e.sets.slice(0, j).findLast((s) => s.done && isMain(s) && s.reps > 0)?.reps ?? e.repMin;
 /** 'Set 2 done · 10 reps': one tap is one set, never the whole exercise. A hold is started, and logs itself. */
-const doneLabel = (e, j, reps) => e.timed ? `Start · ${countText(reps ?? '–', true)}${sideOf({ id: e.exId }) ? ' per side' : ''}` : `${setLabel(e, j).split(' of ')[0]} done · ${countText(reps ?? '–', e.timed)}`;
+const doneLabel = (e, j, reps) => e.timed ? `Start · ${countText(reps ?? '–', true)}${sideOf({ id: e.exId }) ? ' per side' : ''}` : `${setLabel(e, j).split(' of ')[0]} done · ${thenOf(e, j) ? `${reps ?? '–'} + ${thenOf(e, j).reps}` : countText(reps ?? '–', e.timed)}`;
 
 // ---------- Holding (planks) ----------
 
@@ -657,10 +640,15 @@ function setKg(i, j, kg) {
   });
 }
 
+/** A weight or a number of reps for the drop set. Cleared, it follows the set again. */
+function setThen(i, j, key, v) {
+  commitAW((a) => { const s = a.exercises[i].sets[j]; s.then = { ...s.then, [key]: v !== null && key === 'reps' ? Math.round(v) : v }; });
+}
+
 function setReps(i, j, n) {
   commitAW((a) => {
     const s = a.exercises[i].sets[j];
-    s.aim ??= s.reps ?? targetReps(a.exercises[i], j); // what was filled in, to know if it stopped short
+    s.aim ??= s.reps ?? targetReps(a.exercises[i], j); // what was filled in, to know what's missing
     s.reps = n === null ? null : Math.round(n);
   });
 }
@@ -672,7 +660,7 @@ function syncInputs(force = false) {
     if (!force && el === document.activeElement) continue;
     const [i, j, k] = el.dataset.k.split(':');
     const s = w.exercises[i]?.sets[j];
-    if (s) el.value = k === 'kg' ? displayWeight(s.kg, units()) : s.reps ?? (el.closest('.dock') && el !== document.activeElement ? targetReps(w.exercises[i], Number(j)) : '');
+    if (s && k.startsWith('then-')) { const x = numbers(w, i, j, k); el.value = k === 'then-kg' ? displayWeight(x.kg, units()) : x.reps ?? ''; } else if (s) el.value = k === 'kg' ? displayWeight(s.kg, units()) : s.reps ?? (el.closest('.dock') && el !== document.activeElement ? targetReps(w.exercises[i], Number(j)) : '');
   }
   for (const el of root().querySelectorAll('[data-load]')) {
     const { low, text } = barText(loadNow(w.exercises[el.dataset.load]), store.get().settings);
@@ -685,11 +673,10 @@ function syncInputs(force = false) {
   }
   const next = inPanel(w);
   const lab = root().querySelector('[data-done-reps]');
-  if (lab && next) syncDone(lab.closest('.dock-main'), w.exercises[next[0]], next[1]);
+  if (lab && next) { const e = w.exercises[next[0]]; lab.textContent = doneLabel(e, next[1], e.sets[next[1]].reps ?? targetReps(e, next[1])); }
 }
 
-/** then: with the rest of it lighter. */
-function pressDone(i, j, then = false) {
+function pressDone(i, j) {
   // A double tap must not log two sets.
   if (Date.now() - lastDoneAt < 700) return;
   const e = aw().exercises[i];
@@ -702,7 +689,7 @@ function pressDone(i, j, then = false) {
     return;
   }
   lastDoneAt = Date.now();
-  toggleDone(i, j, then ? dropNow(e, j) : null);
+  toggleDone(i, j);
 }
 
 function undoLast() {
@@ -719,31 +706,46 @@ function undoLast() {
 
 // ---------- Drop sets ----------
 
-/** What a drop set after this one would weigh, or null when there can't be one. */
-function dropFor(e, s) {
-  const ex = exById(store.get(), e.exId);
-  if (!ex || s.warmup || e.timed) return null;
-  const kind = loadKind(ex);
-  const by = L.dropShare([e, ...store.get().workouts.slice().reverse().flatMap((w) => w.exercises || []).filter((x) => x.exId === e.exId)]);
-  return L.dropWeight(s.kg, kind, units(), { by, grid: e.suggestion?.grid || gridOf(kind, units(), [s.kg || 0], store.get().settings.barKg) });
-}
-
-/** Stopped at 6 when 10 were filled in: the rest of them, lighter, as {kg, reps}. Null when nothing much is missing: one rep isn't worth changing the weight for. */
-function dropNow(e, j) {
+/** What a drop set after set j starts from: lighter by as much as last time, and the reps that were missing, or else as many as last time. */
+function dropFor(e, j) {
   const s = e.sets[j];
-  const left = (s.aim ?? 0) - s.reps;
-  if (!isMain(s) || s.done || e.test || !(s.reps > 0) || left < 2) return null;
-  const kg = dropFor(e, s);
-  return kg === null ? null : { kg, reps: left };
+  const st = store.get();
+  const kind = loadKind(exById(st, e.exId));
+  const last = L.lastDrop([e, ...st.workouts.slice().reverse().flatMap((w) => w.exercises || []).filter((x) => x.exId === e.exId)]);
+  const kg = L.dropWeight(s.kg, kind, units(), { by: last.by, grid: e.suggestion?.grid || gridOf(kind, units(), [s.kg || 0], st.settings.barKg) });
+  const left = (s.aim ?? 0) - (s.reps ?? 0);
+  return { kg: kg ?? s.kg, reps: s.reps > 0 && left > 0 ? left : last.reps };
+}
+/** The one that's switched on for set j, or null. `then` holds only what was typed, so the rest follows the set above it. */
+function thenOf(e, j) {
+  const { then } = e.sets[j];
+  if (!then) return null;
+  const from = dropFor(e, j);
+  return { kg: then.kg ?? from.kg, reps: then.reps ?? from.reps };
+}
+/** Only what has a weight to make lighter. */
+const canDrop = (st, w, e, j) => !e.sets[j].warmup && !e.timed && !!exById(st, e.exId) && weighted(st, w, e, exById(st, e.exId));
+
+/** Log set j, with its drop set when that's switched on. */
+function logSet(e, j) {
+  const s = e.sets[j];
+  const drop = thenOf(e, j);
+  s.done = true;
+  delete s.then;
+  if (drop?.reps > 0) e.sets.splice(j + 1, 0, { ...drop, done: true, warmup: false, drop: true });
 }
 
-/** One that wasn't logged with its set. It's done already, so it goes in like that and opens in the panel to put right. */
+/** Take back a logged set. Its drop set goes back to being switched on. */
+function unlog(sets, j) {
+  const s = sets[j];
+  s.done = false;
+  if (sets[j + 1]?.drop) s.then = { kg: sets[j + 1].kg, reps: sets[j + 1].reps };
+  while (sets[j + 1]?.drop) sets.splice(j + 1, 1);
+}
+
+/** For a set that's already logged. It's done, so it goes in like that and opens in the panel to put right. */
 function addDrop(i, j) {
-  commitAW((a) => {
-    const e = a.exercises[i];
-    const s = e.sets[j];
-    e.sets.splice(j + 1, 0, { kg: dropFor(e, s), reps: L.dropReps(s.reps, s.aim ?? 0), done: true, warmup: false, drop: true });
-  });
+  commitAW((a) => { const e = a.exercises[i]; e.sets.splice(j + 1, 0, { ...dropFor(e, j), done: true, warmup: false, drop: true }); });
   if (lastLogged?.[0] === i && lastLogged[1] > j) lastLogged[1]++;
   pick(i, j + 1);
 }
@@ -754,12 +756,6 @@ function removeDrop(i, j) {
   picked = null;
   scrollToNext = true;
   render();
-}
-
-/** Take back a logged set, with any drop sets that went with it. */
-function unlog(sets, j) {
-  sets[j].done = false;
-  while (sets[j + 1]?.drop) sets.splice(j + 1, 1);
 }
 
 function timerSheet() {
@@ -884,12 +880,12 @@ function setTable(e, i, kg) {
     h('div.acts.plain-acts',
       h('button.act', { type: 'button', 'aria-label': 'Add a set', onclick: () => { addSet(i); render(); } }, icon('plus'), 'Set'),
       h('button.act', { type: 'button', 'aria-label': 'Remove the last set', disabled: e.sets.length <= 1, onclick: () => removeSet(i) }, icon('minus'), 'Set'),
-      dropFor(e, e.sets[e.sets.length - 1]) !== null ? h('button.act', { type: 'button', 'aria-label': 'Add a drop set after the last set', onclick: () => pastDrop(i) }, icon('plus'), 'Drop set') : null));
+      canDrop(store.get(), aw(), e, e.sets.length - 1) ? h('button.act', { type: 'button', 'aria-label': 'Add a drop set after the last set', onclick: () => pastDrop(i) }, icon('plus'), 'Drop set') : null));
 }
 
 const removeSet = (i) => commitAW((a) => { const { sets } = a.exercises[i]; while (sets.length > 1 && sets.pop().drop); }, { rerender: true });
 /** In a past workout: one more at the end. */
-const pastDrop = (i) => commitAW((a) => { const e = a.exercises[i]; const s = e.sets[e.sets.length - 1]; e.sets.push({ kg: dropFor(e, s), reps: s.reps, done: true, warmup: false, drop: true }); }, { rerender: true });
+const pastDrop = (i) => commitAW((a) => { const e = a.exercises[i]; e.sets.push({ ...dropFor(e, e.sets.length - 1), done: true, warmup: false, drop: true }); }, { rerender: true });
 
 /** '8 reps', or '6–8 reps' when sets differ. */
 const aimReps = (reps, timed) => { const [a, b] = [Math.min(...reps), Math.max(...reps)]; return a === b ? countText(a, timed) : `${a}–${b} ${timed ? 'sec' : 'reps'}`; };
@@ -911,7 +907,7 @@ function setRow(e, i, s, j, label, kg = true) {
 const WARMUP_REST = 45;
 
 /** Tick or untick ONE set. Ticking starts the rest timer (after the pair, for supersets). */
-function toggleDone(i, j, drop = null) {
+function toggleDone(i, j) {
   T.unlockAudio();
   heldFor = null;
   let partnerHint = null;
@@ -924,7 +920,7 @@ function toggleDone(i, j, drop = null) {
     if (!s.done || a.editingId) return;
     ticked = true;
     if (s.reps === null || s.reps === undefined) s.reps = targetReps(e, j);
-    if (drop) e.sets.splice(j + 1, 0, { ...drop, done: true, warmup: false, drop: true });
+    logSet(e, j);
     if (!a.exercises.some((x) => x.sets.some((y) => !y.done))) return; // nothing left to rest for
     if (s.warmup) { st.timer = T.startTimer(Math.min(WARMUP_REST, e.restSec), e.exId); return; }
     const p = partnerIndex(a, i);
@@ -1407,7 +1403,7 @@ async function finish() {
   if (pending && !w.editingId) {
     const r = await askUnticked(pending);
     if (r === 'cancel') return;
-    if (r === 'tick') commitAW((a) => { for (const e of a.exercises) for (const s of e.sets) if (!s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup) s.done = true; });
+    if (r === 'tick') commitAW((a) => { for (const e of a.exercises) for (let j = e.sets.length - 1; j >= 0; j--) { const s = e.sets[j]; if (!s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup) logSet(e, j); } });
   }
   const st = store.get();
   w = aw();

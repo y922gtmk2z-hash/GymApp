@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
 import * as S from '../js/stats.js';
 import * as D from '../js/day.js';
-import { dropReps, dropShare, dropWeight } from '../js/loading.js';
+import { dropWeight, lastDrop } from '../js/loading.js';
 import { nextFor, earned, liftsUp } from '../js/steps.js';
 import { overall } from '../js/trends.js';
 import { strength } from '../js/level.js';
@@ -55,19 +55,14 @@ test('10 at 50 kg, stopped at 6 and finished at 30: the next workout goes by the
   assert.equal(tired.kg, 50, 'six and four isn\'t ten');
 });
 
-test('a drop set opens with the reps that were missing, or as many again', () => {
-  assert.equal(dropReps(6, 10), 4);
-  assert.equal(dropReps(10, 10), 10);
-  assert.equal(dropReps(12, 10), 12);
-});
-
-test('how far it drops: a fifth at first, then as far as last time', () => {
-  assert.equal(dropShare([]), 0.2);
+test('it starts from the last one: a fifth lighter and 5 reps at first', () => {
+  assert.deepEqual(lastDrop([]), { by: 0.2, reps: 5 });
   assert.equal(dropWeight(50, 'barbell'), 40);
-  const by = dropShare([{ sets: [set(50, 10)] }, { sets: [set(50, 6), drop(30, 4)] }, { sets: [set(50, 6), drop(45, 4)] }]);
+  const { by, reps } = lastDrop([{ sets: [set(50, 10)] }, { sets: [set(50, 6), drop(30, 4)] }, { sets: [set(50, 6), drop(45, 8)] }]);
+  assert.equal(reps, 4);
   assert.equal(dropWeight(50, 'barbell', 'kg', { by }), 30);
   assert.equal(dropWeight(60, 'barbell', 'kg', { by }), 35);
-  assert.equal(dropShare([{ sets: [set(50, 6), { ...drop(30, 4), done: false }] }]), 0.2, 'one not done yet says nothing');
+  assert.equal(lastDrop([{ sets: [set(50, 6), { ...drop(30, 4), done: false }] }]).by, 0.2, 'one not done says nothing');
 });
 
 test('every kind of weight has something lighter, or no drop set', () => {
