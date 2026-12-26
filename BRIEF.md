@@ -41,7 +41,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 
 ### The workout
 - One tap logs one set and starts the rest timer. Rest is 30 seconds until changed.
-- A drop set carries straight on at a lighter weight, starting from the reps that were missing. It adds to the total lifted, never to weights, records or levels.
+- When a set stops short, one tap logs it with the missing reps at a lighter weight (a drop set). It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
 - **Weights and reps are filled in.** Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.

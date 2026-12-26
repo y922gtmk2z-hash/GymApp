@@ -843,6 +843,12 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .done-btn.start, .done-btn.save, .rest.run + .dock-main .done-btn.save { background: var(--accent); color: var(--accent-ink); }
 .rest.run + .dock-main .done-btn.start { background: color-mix(in srgb, var(--accent) 22%, transparent); color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
 /* Holding: big enough to read from the floor. */
+.done-row { display: flex; gap: 10px; }
+.done-row .done-btn { flex: 1; min-width: 0; padding: 0 10px; }
+.done-row .then { flex: 1.35; }
+.done-row .then, .rest.run + .dock-main .done-row .then { background: var(--fill); color: var(--text); }
+.done-row .then .ic { width: 1.25rem; height: 1.25rem; color: var(--good); }
+.done-row .then[hidden] { display: none; }
 .done-btn.stop { background: var(--fill); color: var(--text); }
 .hold-count { display: flex; flex-direction: column; align-items: center; font-size: 1.05rem; font-weight: 650; color: var(--muted); }
 .hold-count b { font-family: var(--rounded); font-size: 7rem; line-height: 1.05; font-weight: 750; letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -861,10 +867,9 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 @keyframes flash { 50% { background: var(--accent); color: var(--accent-ink); } }
 .rest-bar { position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--track); }
 .rest-bar i { display: block; height: 100%; background: var(--accent); transition: width .25s linear; }
-.undo { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; min-height: 44px; margin: 0 0 -6px; color: color-mix(in srgb, var(--text) 78%, transparent); font-size: .88rem; font-variant-numeric: tabular-nums; }
+.undo { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; padding: 0; min-height: 44px; margin: 0 0 -6px; color: color-mix(in srgb, var(--text) 78%, transparent); font-size: .88rem; font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
 .undo .ic { width: 1.0625rem; height: 1.0625rem; color: var(--good); }
-.undo-acts { display: flex; gap: 4px; margin: 0 -8px 0 auto; }
-.undo button { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 650; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.undo b { margin-left: auto; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 .rest.idle .undo { margin-bottom: -10px; }
 #resume {
   position: fixed; left: 8px; right: 8px; z-index: 25; bottom: calc(var(--tabbar-h) + var(--sab) + 10px);

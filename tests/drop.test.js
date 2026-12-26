@@ -124,3 +124,8 @@ test('older data opens, and a broken drop set is refused', () => {
   old.workouts[0].exercises[0].sets[0].drop = 'yes';
   assert.ok(validate(old).some((e) => /drop/.test(e)));
 });
+
+test('a new weight for the sets left is what they aim for, so none opens looking short', () => {
+  const e = { exId: 'bench_bb', repMin: 8, repMax: 10, sets: [set(50, 6), set(50, 9, { done: false, aim: 12 })] };
+  assert.equal(D.retune(e, 0, { kg: 45, reps: 8 }).sets[1].aim, 8);
+});

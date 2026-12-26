@@ -94,7 +94,7 @@ export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {
 /** Use a new weight for the sets still to do. */
 export function retune(entry, j, { kg, reps }) {
   const e = clone(entry);
-  e.sets = e.sets.map((s, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps } : s));
+  e.sets = e.sets.map((s, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps, aim: reps } : s));
   return { ...e, asked: true };
 }
 
