@@ -202,7 +202,9 @@ const AHEAD = 8; // today and a week: further than that, a day missed makes it a
 function dayCells(ctx, today, plan, main) {
   const st = ctx.state;
   const on = (date) => st.workouts.filter((w) => w.date === date);
-  const did = (date) => { const ws = on(date); const w = ws.find((x) => x.exercises?.length) || ws[0]; return { date, kind: 'did', name: w.name, onclick: () => didSheet(ctx, ws) }; };
+  const when = (date) => (date === today ? 'Today' : fmtDate(date, { weekday: true }));
+  const did = (date) => { const ws = on(date); const w = ws.find((x) => x.exercises?.length) || ws[0]; return { date, kind: 'did', name: w.name, open: () => didSheet(ctx, ws),
+    detail: () => dayDetail(st, { exercises: ws.flatMap((x) => x.exercises || []) }, ws.map((x) => x.name).join(' · '), [when(date), ...(ws.length > 1 ? [`${ws.length} workouts`] : workoutFacts(st, w).slice(0, 2))]) }; };
   const first = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), today);
   const past = Array.from({ length: BACK }, (_, i) => addDays(today, i - BACK)).filter((d) => d >= first);
   const rests = plan ? restDays(st, past, today) : [];
@@ -213,9 +215,15 @@ function dayCells(ctx, today, plan, main) {
       if (done) return did(date);
       if (!day) return { date, kind: rest ? 'rest' : away ? 'away' : '' };
       const s = todo.find((x) => x.dayId === day);
-      return { date, kind: 'plan', name: s?.name || st.routine.sessions.find((d) => d.id === day)?.name, onclick: s && !st.activeWorkout ? () => lookSheet(ctx, s.id, date === today ? 'Next in your plan' : `${fmtDate(date, { weekday: true })}, if you keep to your plan`) : null };
+      const x = s || st.routine.sessions.find((d) => d.id === day);
+      return { date, kind: 'plan', name: x.name, detail: () => dayDetail(st, x, x.name, [when(date), `${sessionMinutes(x)} min`]),
+        open: s && !st.activeWorkout ? () => lookSheet(ctx, s.id, date === today ? 'Next in your plan' : `${when(date)}, if you keep to your plan`) : null };
     })];
 }
+
+/** What a day holds, in a few lines. */
+const dayDetail = (st, s, name, facts) => [s.exercises.length ? bodyFig(sessionLevels(st, s), '.small-fig') : null,
+  h('span.grow', h('b', name), h('span.small.muted.num', facts.join(' · ')), s.exercises.length ? h('span.small.day-exs', [...new Set(s.exercises.map((e) => exName(st, e.exId)))].join(', ')) : null)];
 
 /** The days, under how many this week against the goal. Tap the top for the muscles trained and to change the goal, or a day for what's in it. */
 function weekCard(ctx, g, today, plan, main) {
@@ -265,7 +273,7 @@ function weekGoalSheet(ctx, g, today, days = null) {
   const [title, msg] = g.week.hit ? ['Weekly goal met', `${g.streak} week${g.streak > 1 ? 's' : ''} in a row${g.best > g.streak ? `. Your best is ${g.best}` : ''}.`] : g.week.away ? ['Week paused', 'Your streak is safe while you\'re away.']
     : [`${left} more day${left > 1 ? 's' : ''} to go`, g.streak ? `Makes it ${g.streak + 1} weeks in a row.` : 'Hit your goal to start a streak.'];
   sheet('Weekly goal', (close) => h('div.stack',
-    days ? dayStrip(days.map((d) => ({ ...d, onclick: d.onclick && (() => { close(); d.onclick(); }) })), today) : null,
+    days ? dayStrip(days.map((d) => ({ ...d, open: d.open && (() => { close(); d.open(); }) })), today) : null,
     h('div.goal-row', dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg))),
     muscleWeek(g),
     h('div.field', h('label', 'Days a week'), segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),
