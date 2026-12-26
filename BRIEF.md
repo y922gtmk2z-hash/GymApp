@@ -66,7 +66,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home
-One screen, no scrolling: at most one insight, the workout that's next, then a line each for what's after it, something else, and the week.
+One screen, no scrolling: at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. The dates ahead are a forecast. They move along when a day is missed.
 
 ### Secondary
 Body weight, waist and cardio can be logged. They don't drive the plan.

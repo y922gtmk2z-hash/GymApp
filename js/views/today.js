@@ -1,7 +1,7 @@
 // Home, one screen: one insight at most, the next workout, then a line each for what follows, the week and your goal.
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
-import { today as todayFn, addDays, weekStart, clone } from '../util.js';
+import { today as todayFn, addDays, fmtDate, weekStart, clone } from '../util.js';
 import { MUSCLES, muscleGroups } from '../data.js';
 import { setGoal } from '../streak.js';
 import { volumeLevels } from '../bodymap.js';
@@ -14,7 +14,7 @@ import { insightCard, insights, quietToday } from './insight.js';
 import { backupLine } from './banners.js';
 import { doImport } from './settings.js';
 import { workoutFacts, workoutSheet } from './history.js';
-import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, restDays, restOn, whereIn } from '../rotation.js';
+import { lastDone, runningSession, lastTrained, openSessions, pickedSince, cardsAfter, daysAhead, restDays, restOn, whereIn } from '../rotation.js';
 import { runOf } from '../schedule.js';
 import { goalLine as homeGoal } from './goals.js';
 import { strengthLine } from './strength.js';
@@ -24,7 +24,7 @@ import { winOf, winState } from '../win.js';
 import { loadText, rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { agoText, weekStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
+import { agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -82,7 +82,8 @@ export function render(root, ctx) {
     ahead = next ? tomorrowRow(next, off, tomorrow, shown) : null;
   }
   // What follows, with the rest day in its place, so it's never a surprise.
-  const names = plan && !done ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
+  // Without an insight the strip of days has it.
+  const names = plan && !done && insight ? followOn(cardsAfter(st, today, main?.dayId || null), todo) : [];
   const strength = strengthLine(st, today, { small: !!insight });
   const three = !!(insight && goal && strength);
   const lines = [
@@ -92,12 +93,12 @@ export function render(root, ctx) {
     names.length && !done && !backup ? line('plan', [h('span.muted', away || rest ? 'Next: ' : 'Then: '), names.slice(0, 2).join(' · ')], { onclick: () => ctx.navigate('plan') }) : null,
     // On a rest day, Train anyway has all of these.
     done || rest ? null : h('div.home-split', line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), st.activeWorkout ? null : line('bolt', 'Quick workout', { onclick: () => quickSheet() })),
-    insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three), goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
+    insight ? h('div.home-split', { class: three ? 'three' : '' }, weekLine(ctx, g, today, three, () => dayCells(ctx, today, plan, main?.dayId || null)), goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null, strength)
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null,
-    insight || (backup && !names.length) ? null : strength].filter(Boolean);
+    insight || backup ? null : strength].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
   // The strip of days makes way for an insight, so Home stays one screen.
-  if (!insight) stack.append(weekCard(ctx, g, today, plan ? restDays(st, Array.from({ length: 7 }, (_, i) => addDays(wk, i)), today).filter((d) => d !== today || rest || away) : []));
+  if (!insight) stack.append(weekCard(ctx, g, today, plan, main?.dayId || null));
 }
 
 // ---------- Home cards ----------
@@ -195,18 +196,39 @@ function againRow(ctx, s, when) {
     h('button.quick-btn', { type: 'button', onclick: () => quickSheet() }, icon('bolt'), h('b', 'Quick workout')));
 }
 
-/** This week: the days trained, against the goal. Tap for the muscles trained and to change the goal. */
-function weekCard(ctx, g, today, rests) {
-  return h('button.card.week-card', { type: 'button', 'aria-label': `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Weekly goal and muscles trained`, onclick: () => weekGoalSheet(ctx, g, today) },
-    h('span.week-top', h('b.grow', weekText(g)), g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, icon('chev_r', '.go')),
-    weekStrip(ctx.state, weekStart(today), today, rests));
+const BACK = 14; // days to look back on; older ones are in Progress
+const AHEAD = 8; // today and a week: further than that, a day missed makes it a wild guess
+/** What's coming and what's been done, day by day. Dates ahead are only where the plan leads if every workout's done on its day. */
+function dayCells(ctx, today, plan, main) {
+  const st = ctx.state;
+  const on = (date) => st.workouts.filter((w) => w.date === date);
+  const did = (date) => { const ws = on(date); const w = ws.find((x) => x.exercises?.length) || ws[0]; return { date, kind: 'did', name: w.name, onclick: () => didSheet(ctx, ws) }; };
+  const first = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), today);
+  const past = Array.from({ length: BACK }, (_, i) => addDays(today, i - BACK)).filter((d) => d >= first);
+  const rests = plan ? restDays(st, past, today) : [];
+  const todo = plan ? openSessions(plan, st.workouts) : [];
+  const next = plan ? daysAhead(st, today, AHEAD, main) : Array.from({ length: AHEAD }, (_, i) => ({ date: addDays(today, i), done: !i && on(today).length > 0 }));
+  return [...past.map((date) => (on(date).length ? did(date) : { date, kind: isAway(st.away, date) ? 'away' : rests.includes(date) ? 'rest' : '' })),
+    ...next.map(({ date, done, day, rest, away }) => {
+      if (done) return did(date);
+      if (!day) return { date, kind: rest ? 'rest' : away ? 'away' : '' };
+      const s = todo.find((x) => x.dayId === day);
+      return { date, kind: 'plan', name: s?.name || st.routine.sessions.find((d) => d.id === day)?.name, onclick: s && !st.activeWorkout ? () => lookSheet(ctx, s.id, date === today ? 'Next in your plan' : `${fmtDate(date, { weekday: true })}, if you keep to your plan`) : null };
+    })];
 }
 
-/** The week as half a line, or a third, while there's an insight. */
-function weekLine(ctx, g, today, three = false) {
+/** The days, under how many this week against the goal. Tap the top for the muscles trained and to change the goal, or a day for what's in it. */
+function weekCard(ctx, g, today, plan, main) {
+  return h('div.card.week-card',
+    h('button.week-top', { type: 'button', 'aria-label': `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Weekly goal and muscles trained`, onclick: () => weekGoalSheet(ctx, g, today) }, h('b.grow', weekText(g)), g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, icon('chev_r', '.go')),
+    dayStrip(dayCells(ctx, today, plan, main), today));
+}
+
+/** The week as half a line, or a third, while there's an insight. Its sheet has the days. */
+function weekLine(ctx, g, today, three, days) {
   const text = g.week.away ? 'Week paused' : `${g.week.days} of ${g.week.goal} days`;
   return line('flame', three ? [h('span', text), h('span.small.muted', g.streak ? `${g.streak} week streak` : 'This week')] : text,
-    { onclick: () => weekGoalSheet(ctx, g, today), label: `${weekText(g)}. Weekly goal and muscles trained`, tone: `half-week${g.streak ? ' streaky' : ''}${three ? ' two' : ''}` });
+    { onclick: () => weekGoalSheet(ctx, g, today, days()), label: `${weekText(g)}. Your days, weekly goal and muscles trained`, tone: `half-week${g.streak ? ' streaky' : ''}${three ? ' two' : ''}` });
 }
 
 /** The first thing worth saying. Nothing while away or mid-workout, and nothing new once one's been answered today. */
@@ -236,13 +258,14 @@ function dayRing(days, goal) {
   return h('div.ring', { class: pct >= 1 ? 'full' : '', html: `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="${r}"/>${days ? `<circle class="v" cx="32" cy="32" r="${r}" stroke-dasharray="${pct * c} ${c}" transform="rotate(-90 32 32)"/>` : ''}</svg><div><b>${days}/${goal}</b><span>days</span></div>` });
 }
 
-/** Training days against the weekly goal, what's been trained, and changing the goal. */
-function weekGoalSheet(ctx, g, today) {
+/** Training days against the weekly goal, what's been trained, and changing the goal. days: the strip, when Home has no room for it. */
+function weekGoalSheet(ctx, g, today, days = null) {
   let n = g.week.goal;
   const left = Math.max(0, g.week.goal - g.week.days);
   const [title, msg] = g.week.hit ? ['Weekly goal met', `${g.streak} week${g.streak > 1 ? 's' : ''} in a row${g.best > g.streak ? `. Your best is ${g.best}` : ''}.`] : g.week.away ? ['Week paused', 'Your streak is safe while you\'re away.']
     : [`${left} more day${left > 1 ? 's' : ''} to go`, g.streak ? `Makes it ${g.streak + 1} weeks in a row.` : 'Hit your goal to start a streak.'];
   sheet('Weekly goal', (close) => h('div.stack',
+    days ? dayStrip(days.map((d) => ({ ...d, onclick: d.onclick && (() => { close(); d.onclick(); }) })), today) : null,
     h('div.goal-row', dayRing(g.week.days, g.week.goal), h('span.grow', h('b', title), h('span.small.muted', msg))),
     muscleWeek(g),
     h('div.field', h('label', 'Days a week'), segmented({ label: 'Days per week', value: n, options: [1, 2, 3, 4, 5, 6, 7].map((v) => ({ value: v, label: String(v) })), onChange: (v) => { n = v; } }),

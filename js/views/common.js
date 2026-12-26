@@ -144,17 +144,21 @@ export function sessionMinutes(s) {
   return Math.round(estimateSessionSec(s) / 60);
 }
 
-/** The days trained this week. */
-export function weekStrip(st, wk, today, rests = []) {
-  const trained = new Set(st.workouts.map((w) => w.date));
-  return h('div.weekstrip', { role: 'group', 'aria-label': 'Days trained this week' },
-    Array.from({ length: 7 }, (_, i) => {
-      const date = addDays(wk, i);
-      const did = trained.has(date);
-      const rest = !did && rests.includes(date);
-      return h('div.d', { role: 'img', class: [date === today ? 'today' : date < today ? 'past' : '', did ? 'did' : rest ? 'rest' : ''].filter(Boolean).join(' '), 'aria-label': `${WEEKDAY_SHORT[i]} ${fmtDate(date)}${did ? ': trained' : rest ? ': rest day' : ''}` },
-        h('span', WEEKDAY_SHORT[i][0]), h('strong', did ? icon('check') : rest ? icon('moon') : String(Number(date.slice(8)))));
-    }));
+/**
+ * Days in a row that scroll sideways, opening on today. days: [{date, name, kind, onclick}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one.
+ */
+export function dayStrip(days, today) {
+  const el = h('div.daystrip', { role: 'group', 'aria-label': 'Your days, from two weeks ago to a week ahead' }, days.map(({ date, name, kind = '', onclick }) => {
+    const wd = WEEKDAY_SHORT[weekday(date) - 1];
+    const says = { did: `done, ${name}`, plan: name, rest: 'rest day', away: 'time off' }[kind];
+    return h(onclick ? 'button.d' : 'div.d', { ...(onclick ? { type: 'button', onclick } : { role: 'img' }), class: [kind && `day-${kind}`, date === today ? 'today' : date < today ? 'past' : ''].filter(Boolean).join(' '),
+      'aria-current': date === today ? 'date' : null, 'aria-label': `${date === today ? 'Today' : `${wd} ${fmtDate(date)}`}${says ? `: ${says}` : ''}` },
+    h('span', date === today ? 'Today' : wd), h('strong', kind === 'did' ? icon('check') : kind === 'rest' || kind === 'away' ? icon('moon') : String(Number(date.slice(8)))),
+    h('span.what', kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
+  }));
+  const toToday = () => { const t = el.querySelector('.today'); if (t) el.scrollLeft = t.offsetLeft - el.firstChild.offsetLeft; };
+  requestAnimationFrame(toToday);
+  return el;
 }
 
 /** One muscle's sets against its target. All rows share `max`, so bars can be compared; the tick is the target. */

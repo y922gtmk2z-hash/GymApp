@@ -509,3 +509,32 @@ test('version 13 lays the plan out as cards, just as it was running', () => {
   assert.deepEqual([Rot.restOn(eve, at(2), at(1)), train(eve, at(3)), Rot.restDay(eve, at(3)), train(eve, at(4))], ['chosen', 'day3', null, 'day1']);
   assert.equal(migrate({ ...defaults(), version: 12 }).routine, null);
 });
+
+test('the days ahead are what happens when every workout is done on its day', () => {
+  for (const order of [['day1', 'day2', 'rest', 'day3', 'rest'], ['day1', 'rest', 'rest', 'day2', 'day3'], ['day1', 'day2', 'day3']]) {
+    for (const shift of [0, 1, 2, 3]) {
+      const st = fresh();
+      arrange(st, order, MON);
+      for (let i = 0; i < shift; i++) if (!Rot.restOn(st, addDays(MON, i), addDays(MON, i))) train(st, addDays(MON, i));
+      st.away = [{ id: 'a', from: addDays(MON, 7), to: addDays(MON, 7) }];
+      const start = addDays(MON, shift);
+      const said = Rot.daysAhead(st, start, 10).map((d) => d.day || 'rest');
+      const did = said.map((_, k) => { const d = addDays(start, k); return Rot.restOn(st, d, d) ? 'rest' : train(st, d); });
+      assert.deepEqual(said, did, `${order} from day ${shift}`);
+    }
+  }
+});
+
+test('the days ahead start from what was done or picked today, and leave out time off', () => {
+  const st = fresh();
+  arrange(st, ['day1', 'day2', 'rest', 'day3'], MON);
+  const now = (main) => Rot.daysAhead(st, MON, 5, main).map((d) => (d.done ? 'done' : d.away ? 'away' : d.day || 'rest'));
+  assert.deepEqual(now(), ['day1', 'day2', 'rest', 'day3', 'day1']);
+  assert.deepEqual(now('day3'), ['day3', 'day1', 'rest', 'day2', 'day3']);
+  train(st, MON);
+  assert.deepEqual(now(), ['done', 'day2', 'rest', 'day3', 'day1']);
+  st.away = [{ id: 'a', from: addDays(MON, 1), to: addDays(MON, 3) }];
+  assert.deepEqual(now().slice(0, 4), ['done', 'away', 'away', 'away']);
+  assert.ok(now()[4].startsWith('day'));
+  assert.deepEqual(Rot.daysAhead({ ...st, routine: null }, MON, 5), []);
+});

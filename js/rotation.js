@@ -4,7 +4,7 @@
 // routine.since = {date, at} is the last time the order was changed by hand. routine.pick = {day, date, at}: one chosen to go first.
 // plans[wk] holds this week's finished workouts, plus one still to do for each workout in the plan. Those have no date.
 import { buildWeek } from './engine.js';
-import { applyResting, isOff, isRestDay } from './away.js';
+import { applyResting, isAway, isOff, isRestDay } from './away.js';
 import { applyGoals, isLightWeek, isTestWeek } from './goals.js';
 import { moveToPlace } from './place.js';
 import { dayIdOf, setExercises } from './routine.js';
@@ -107,6 +107,25 @@ export function cardsAfter(st, today, main = null, n = 4) {
   const off = isRestDay(st.away, addDays(today, 1)) && !liftedOn(st, addDays(today, 1));
   if (off) dayOff(s, true);
   return [...(off ? [{ id: 'chosen', rest: true }] : []), ...coming(s, n)].slice(0, n);
+}
+
+/**
+ * The days ahead from today, if every workout is done on its day: [{date, done} | {date, day} | {date, rest: true} | {date, away: true}].
+ * Only a guess at dates, so never stored: a day missed moves the rest along. It goes by the same steps as whereNow(). main: today's workout, when it's been started or picked.
+ */
+export function daysAhead(st, today, n, main = null) {
+  const s = whereIn(st, today);
+  if (!s) return [];
+  return Array.from({ length: n }, (_, k) => {
+    const date = addDays(today, k);
+    const done = liftedOn(st, date);
+    const day = !k && main ? main : done || isOff(st.away, date) || s.cards[s.i].rest ? null : s.cards[s.i].day;
+    if (day) train(s, day);
+    if (done) return { date, done };
+    if (day) return { date, day };
+    dayOff(s, isOff(st.away, date));
+    return isAway(st.away, date) ? { date, away: true } : { date, rest: true };
+  });
 }
 
 /** What was done today isn't next again until it comes round. */

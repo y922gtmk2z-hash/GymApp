@@ -567,15 +567,19 @@ body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bott
 /* ---------- Home ---------- */
 span.streak { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; color: var(--streak); }
 span.streak .ic { width: 1.1rem; height: 1.1rem; }
-.weekstrip { display: grid; grid-template-columns: repeat(7, 1fr); }
-.weekstrip .d { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .74rem; font-weight: 600; color: var(--muted); }
-.weekstrip .d strong { text-align: center; font-family: var(--rounded); font-size: 1.05rem; line-height: 1.8em; width: 1.8em; border-radius: 50%; color: var(--text); font-variant-numeric: tabular-nums; }
-.weekstrip .d.past strong { color: var(--muted); }
-.weekstrip .d.today { color: var(--text); }
-.weekstrip .d.today strong { box-shadow: inset 0 0 0 2px var(--text); }
-.weekstrip .d.did strong { display: grid; place-items: center; height: 1.8em; background: var(--good); color: var(--bg); box-shadow: none; }
-.weekstrip .d.rest strong { display: grid; place-items: center; height: 1.8em; }
-.weekstrip .d.rest .ic, .weekstrip .d.did .ic { width: 1.1rem; height: 1.1rem; }
+.daystrip { display: flex; margin: 0 -14px -12px; padding: 0 12px 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-left: 12px; scrollbar-width: none; }
+.daystrip::-webkit-scrollbar { display: none; }
+.daystrip .d { flex: none; width: 3.7rem; min-height: 5.6rem; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; font: inherit; font-size: .74rem; font-weight: 600; color: var(--muted); }
+.daystrip button.d { cursor: pointer; }
+.daystrip .d strong { display: grid; place-items: center; font-family: var(--rounded); font-size: 1.05rem; width: 1.8em; height: 1.8em; border-radius: 50%; color: var(--text); font-variant-numeric: tabular-nums; }
+.daystrip .d.past strong { color: var(--muted); }
+.daystrip .d.today { color: var(--text); }
+.daystrip .d.day-plan strong { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.daystrip .d.today strong { box-shadow: inset 0 0 0 2px var(--text); }
+.daystrip .d.day-did strong { background: var(--good); color: var(--bg); box-shadow: none; }
+.daystrip .ic { width: 1.1rem; height: 1.1rem; }
+.daystrip .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; width: 100%; padding: 0 2px; text-align: center; font-size: .7rem; line-height: 1.2; }
+.daystrip .d.day-plan .what { color: var(--text); }
 .dot.cardio.done { --c: var(--cardio); }
 
 .hero { --h: var(--accent); gap: 14px; border: 0; padding: 17px; background: radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--h) 30%, var(--card)), color-mix(in srgb, var(--h) 9%, var(--card)) 72%); }
@@ -650,8 +654,8 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .hero-list { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; margin-top: -14px; }
 .hero-list::before { content: ""; width: 100%; height: 0; } /* so even the first line wraps away instead of being cut in half */
 .hero-list > div { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .92rem; line-height: 1.25; }
-.week-card { width: 100%; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; gap: 10px; padding: 12px 14px; }
-.week-top { display: flex; align-items: center; gap: 10px; font-size: .95rem; }
+.week-card { gap: 10px; overflow: hidden; padding: 12px 14px; }
+.week-top { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: .95rem; color: inherit; cursor: pointer; }
 /* After finishing: two equal ways to do more. With nothing to list, these and the green card share the spare height. */
 @media (min-width: 375px) {
   html:not(.big-text) .home > .hero.is-done { flex: 1 0 auto; max-height: 300px; justify-content: space-between; }
