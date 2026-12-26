@@ -34,7 +34,7 @@ export function freshMuscles(workouts, exMuscle, today, days = 3) {
 export const quickName = (muscles) => `Quick ${dayName(muscles).toLowerCase()}`;
 
 /**
- * args: {minutes, muscles[], equipment[], goal, supersets, library, settings, prefs, shuffle}
+ * args: {minutes, muscles[], equipment[], goal, supersets, library, settings, prefs, shuffle, pace}
  * Returns {session|null, warnings[]}. `shuffle` picks a different, still valid, mix.
  */
 export function buildQuick(args) {
@@ -70,8 +70,13 @@ function lastWorked(workouts, library, today) {
   return out;
 }
 
+/** Too long: two sets of everything after the first, last one first. It keeps its three exercises, and says how long it really takes. */
+function fewerSets(session, pace) {
+  for (const e of session.exercises.slice(1).reverse()) if (estimateSessionSec(session, pace) > (MADE_MINUTES + 2) * 60) e.sets = Math.min(e.sets, 2);
+}
+
 /** Three exercises for a goal: its lift, then one for each muscle that helps it most. */
-function forGoal(g, { library, equipment, settings, prefs, known, workouts, shuffle }) {
+function forGoal(g, { library, equipment, settings, prefs, known, workouts, shuffle, pace }) {
   const can = (e) => !prefs.exclude.includes(e.id) && isAvailable(e, { equipment });
   const lift = liftFor(g, { library, can, settings, workouts });
   const goal = library.find((e) => e.id === g.exId);
@@ -89,18 +94,18 @@ function forGoal(g, { library, equipment, settings, prefs, known, workouts, shuf
   const rest = orderSession(xs.slice(1).map((e) => { const rr = repRest('general', e.type, e.id, settings); return { exId: e.id, muscle: e.primary, type: e.type, sets: 3, ...rr, restSec: Math.min(rr.restSec, 45) }; }));
   const heavy = usesWeight(xs[0]);
   const session = { kind: 'lift', name: quickName([...new Set(xs.map((e) => e.primary))]), minutes: MADE_MINUTES, warmupSec: heavy ? LIFT_WARMUP : warmupFor(MADE_MINUTES), warm: heavy, profileId: null, cardio: [], exercises: [lift, ...rest] };
-  for (const e of [...rest].reverse()) if (estimateSessionSec(session) > (MADE_MINUTES + 2) * 60) e.sets = 2;
+  fewerSets(session, pace);
   return session;
 }
 
 /**
  * Quick workouts ready to start: one for each goal, and others for what's rested, so there are always two or more.
- * args: {goals, workouts, library, equipment, settings, prefs, known: exercises in the plan, resting, away, lighter, today, shuffle}
+ * args: {goals, workouts, library, equipment, settings, prefs, known: exercises in the plan, resting, away, lighter, today, shuffle, pace}
  * Returns [{key, title, goal?, session, tired: {muscles, date}|null, hold: 'test'|'light'|null, fresh}], best first.
  * tired: trained today or yesterday. hold: a goal's test is this week, or the week is a lighter one. Both go last, never away.
  * `extra` on the session keeps it from taking a planned workout's turn (rotation.js).
  */
-export function readyMade({ goals = [], workouts, library, equipment, settings = {}, prefs: asked = {}, known = [], resting = [], away = [], lighter = false, today, shuffle = 0 }) {
+export function readyMade({ goals = [], workouts, library, equipment, settings = {}, prefs: asked = {}, known = [], resting = [], away = [], lighter = false, today, shuffle = 0, pace = 0 }) {
   const prefs = { ...asked, exclude: [...(asked.exclude || []), ...notYet({ goals, workouts, known })] };
   const last = lastWorked(workouts, library, today);
   const from = addDays(today, 1 - TIRED_DAYS);
@@ -115,7 +120,7 @@ export function readyMade({ goals = [], workouts, library, equipment, settings =
   const done = (key, title, session, more = {}) => ({ key, title, session: { ...session, goal: 'general', extra: true }, tired: tiredOf(musclesOf(session)), hold: null, fresh: false, ...more });
 
   const mine = activeGoals(goals).filter((g) => pausedNow(g, { resting, away, today }) !== 'resting').flatMap((g) => {
-    const s = forGoal(g, { library, equipment, settings, prefs, known, workouts, shuffle });
+    const s = forGoal(g, { library, equipment, settings, prefs, known, workouts, shuffle, pace });
     return s ? [done(`goal:${g.id}`, null, s, { goal: g, hold: isTestWeek(g, weekStart(today)) ? 'test' : lighter ? 'light' : null })] : [];
   });
   const ready = mine.filter((x) => !x.tired && !x.hold);
@@ -126,7 +131,9 @@ export function readyMade({ goals = [], workouts, library, equipment, settings =
     const { session } = buildQuick({ minutes: MADE_MINUTES, muscles, equipment, library, settings, goal: 'general', shuffle, prefs: { ...prefs, favourite: [...(prefs.favourite || []), ...known] } });
     if (!session) return [];
     const warm = usesWeight(library.find((e) => e.id === session.exercises[0].exId));
-    return [done(id, title, { ...session, warm, warmupSec: warm ? LIFT_WARMUP : session.warmupSec, name: `Quick ${title.toLowerCase()}` })];
+    const made = { ...session, warm, warmupSec: warm ? LIFT_WARMUP : session.warmupSec, name: `Quick ${title.toLowerCase()}` };
+    if (pace > 0) fewerSets(made, pace);
+    return [done(id, title, made)];
   });
   const others = [];
   const used = new Set(mine.flatMap((x) => musclesOf(x.session)));

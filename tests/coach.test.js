@@ -4,7 +4,7 @@ import * as C from '../js/coach.js';
 import { withSampleData } from '../js/sample.js';
 import { defaults } from '../js/schema.js';
 import { LIBRARY } from '../js/data.js';
-import { estimateSessionSec, suggestAlternatives } from '../js/engine.js';
+import { estimateSessionSec, paceOf, suggestAlternatives } from '../js/engine.js';
 import { addDays, weekStart } from '../js/util.js';
 
 const today = '2026-03-11';
@@ -23,7 +23,7 @@ function tidy() {
   }
   return s;
 }
-const args = (st) => ({ st, today, library: LIBRARY, profiles: st.profiles, settings: st.settings, goal: 'general', focus: st.builder.focus, prefs: st.exercisePrefs, supersets: false, name });
+const args = (st) => ({ st, today, library: LIBRARY, profiles: st.profiles, settings: st.settings, goal: 'general', focus: st.builder.focus, prefs: st.exercisePrefs, supersets: false, pace: paceOf(st.workouts), name });
 const habits = (st) => C.suggest(args(st), C.HABITS);
 
 test('says nothing when the plan is being followed', () => assert.equal(habits(tidy()), null));
@@ -73,6 +73,10 @@ test('workouts that run long offer a trim or more time', () => {
   });
   assert.ok(r.options[0].minutes < 0);
   assert.equal(C.applyEdits(s.routine, r.options[1].edits, args(s)).sessions[0].minutes, 75);
+  // Either answer settles it: at this pace, both now fit.
+  const pace = paceOf(s.workouts);
+  for (const d of trimmed.sessions) assert.ok(estimateSessionSec(d, pace) <= d.minutes * 60);
+  for (const o of r.options) assert.equal(habits({ ...s, routine: C.applyEdits(s.routine, o.edits, args(s)) }), null);
   // An app left open overnight says nothing about the plan.
   for (const w of s.workouts) w.durationSec = 9 * 3600;
   assert.equal(habits(s), null);

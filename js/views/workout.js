@@ -125,7 +125,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   }
   const found = sessionId ? findSession(st, sessionId) : { plan: null, session: null };
   const plan = found.plan;
-  const session = quick || (found.session && minutes ? E.shortenSession(found.session, minutes, plan.focus) : found.session);
+  const session = quick || (found.session && minutes ? E.shortenSession(found.session, minutes, plan.focus, E.paceOf(st.workouts)) : found.session);
   const deload = !!plan?.deload;
   // A quick workout with a place's kit is done at that place.
   const kit = (xs) => STRENGTH_EQUIPMENT.filter((t) => t !== 'bodyweight' && xs.includes(t)).join();

@@ -2,12 +2,12 @@
 import { h, sheet, segmented, toast, chipScroll } from '../ui.js';
 import * as store from '../store.js';
 import * as Q from '../quick.js';
-import { estimateSessionSec } from '../engine.js';
+import { paceOf } from '../engine.js';
 import { list as L } from '../routine.js';
 import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, EQUIPMENT_LABEL } from '../data.js';
 import { rangeText } from '../units.js';
 import { today as todayFn, clone, weekStart } from '../util.js';
-import { goalLine, library, exById, exIcon, exName, bodyFig, sessionLevels, icon, muscleText, profileOf, supersetLabels, howBtn, prefsOf } from './common.js';
+import { aboutTime, goalLine, library, exById, exIcon, exName, bodyFig, sessionLevels, icon, muscleText, profileOf, supersetLabels, howBtn, prefsOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, swapPicker } from './edit.js';
 import { quickCardio, startWorkout } from './workout.js';
 
@@ -24,14 +24,13 @@ export function quickSheet() {
   // Where the ready-made ones are for: where the plan is, until another place is picked.
   let place = profileOf(st, st.routine?.sessions[0]?.profileId) || st.profiles[0];
   const top = () => body.closest('.sheet-body')?.scrollTo(0, 0);
-  const minutesOf = (session) => Math.max(1, Math.round(estimateSessionSec(session) / 60));
   const chip = (label, on, onclick) => h('button.chip', { type: 'button', 'aria-pressed': String(on), onclick }, label);
   const section = (title, ...kids) => h('div.stack.tight', h('h3', title), ...kids);
 
   const ready = (shuffle = 0) => {
     const s = store.get();
     const today = todayFn();
-    return Q.readyMade({ goals: s.liftGoals, workouts: s.workouts, library: library(s), equipment: kitOf(place), settings: s.settings, prefs: prefsOf(s), today, shuffle,
+    return Q.readyMade({ goals: s.liftGoals, workouts: s.workouts, library: library(s), equipment: kitOf(place), settings: s.settings, prefs: prefsOf(s), today, shuffle, pace: paceOf(s.workouts),
       known: (s.routine?.sessions || []).flatMap((x) => x.exercises.map((e) => e.exId)), resting: s.resting, away: s.away, lighter: !!s.plans[weekStart(today)]?.deload });
   };
   /** Why it's here, or why it's last. */
@@ -47,7 +46,7 @@ export function quickSheet() {
       s.profiles.length > 1 ? segmented({ label: 'Place', value: place.id, options: s.profiles.map((p) => ({ value: p.id, label: p.name })), onChange: (v) => { place = s.profiles.find((p) => p.id === v); offer(); } }) : null,
       h('div.stack.tight', ready().map((x) => h('button.swap-row', { type: 'button', onclick: () => preview(x.session, [], { made: x.key }) },
         bodyFig(sessionLevels(s, x.session), '.small-fig'),
-        h('span.grow', h('span.small', why(x) ? [h(good(x) ? 'b.tip-now' : 'span', why(x)), ' · '] : null, h('span.muted', `${why(x) ? 'about' : 'About'} ${minutesOf(x.session)} min`)),
+        h('span.grow', h('span.small', why(x) ? [h(good(x) ? 'b.tip-now' : 'span', why(x)), ' · '] : null, h('span.muted', `${why(x) ? 'about' : 'About'} ${sessionMinutes(x.session)} min`)),
           h('b', x.goal ? `Goal: ${exName(s, x.goal.exId)}` : x.title),
           h('span.small.muted', x.session.exercises.map((e) => exName(s, e.exId)).join(', '))), icon('chev_r'))),
       h('button.swap-row', { type: 'button', onclick: () => { ask(); top(); } }, h('span.own-ic', icon('edit')), h('span.grow', h('b', 'Choose my own'), h('span.small.muted', 'Time, muscles and equipment')), icon('chev_r'))),
@@ -75,7 +74,7 @@ export function quickSheet() {
 
   const build = () => {
     const s = store.get();
-    const { session, warnings } = Q.buildQuick({ ...d, library: library(s), settings: s.settings, prefs: prefsOf(s) });
+    const { session, warnings } = Q.buildQuick({ ...d, library: library(s), settings: s.settings, prefs: prefsOf(s), pace: paceOf(s.workouts) });
     if (!session) { toast(warnings[0]); return; }
     store.commit((x) => { x.quick = { minutes: d.minutes, muscles: [...d.muscles], equipment: [...d.equipment], goal: d.goal, supersets: d.supersets }; }, { silent: true });
     session.goal = d.goal;
@@ -89,7 +88,7 @@ export function quickSheet() {
     const kit = made ? kitOf(place) : d.equipment;
     body.replaceChildren(h('div.stack',
       h('div.quick-top', bodyFig(sessionLevels(s, session), '.mid', 'Muscles worked'),
-        h('div', h('h2', session.name), h('div.muted', `About ${minutesOf(session)} min`), h('div.muted', `${session.exercises.length} exercise${session.exercises.length > 1 ? 's' : ''} · ${session.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
+        h('div', h('h2', session.name), h('div.muted', aboutTime(session)), h('div.muted', `${session.exercises.length} exercise${session.exercises.length > 1 ? 's' : ''} · ${session.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
       warnings.map((w) => h('div.small.warn', w)),
       h('div', session.exercises.map((e, i) => h('div.ex-line.tall',
         howBtn(s, e.exId),
@@ -110,7 +109,7 @@ export function quickSheet() {
     const time = h('p.small.muted');
     const done = h('button.btn.primary.block.big', { type: 'button', onclick: () => preview({ ...session, exercises: xs }, warnings, { made }) }, 'Done');
     const list = exerciseListEditor({ get: () => xs, set: (v) => { xs = v; }, profile: made ? place : { equipment: d.equipment }, goal: session.goal,
-      onDraw: () => { time.textContent = xs.length ? `About ${minutesOf({ ...session, exercises: xs })} min` : 'Add at least one exercise.'; done.disabled = !xs.length; } });
+      onDraw: () => { time.textContent = xs.length ? `About ${sessionMinutes({ ...session, exercises: xs })} min` : 'Add at least one exercise.'; done.disabled = !xs.length; } });
     body.replaceChildren(h('div.stack', h('h2', session.name), time, list, h('div.sheet-foot', done)));
     top();
   };

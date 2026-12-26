@@ -99,7 +99,7 @@ export function exerciseIdeas(day, others, ctx, { workouts = [], keep = [], turn
   const muscles = [...new Set(mine.map((e) => e.primary))];
   const setsOf = (m) => day.exercises.reduce((a, e) => a + (e.muscle === m ? e.sets : 0), 0);
   const room = (ex) => day.exercises.length < maxExercises(day.minutes, ctx.supersets) && setsOf(ex.primary) + 3 <= dayCap(1 + others.filter((d) => d.muscles?.includes(ex.primary)).length)
-    && estimateSessionSec({ exercises: addTo(day.exercises, ex, ctx) }) <= day.minutes * 60;
+    && estimateSessionSec({ exercises: addTo(day.exercises, ex, ctx) }, ctx.pace) <= day.minutes * 60;
   const out = [];
   const say = (ex, instead, why) => {
     if (ex && out.length < max && !out.some((x) => x.exId === ex.id || (instead && x.instead === instead.id) || byId(x.exId).primary === ex.primary)) out.push({ exId: ex.id, instead: instead?.id || null, why });

@@ -219,6 +219,9 @@ function fitIn(cards, day, load, goal) {
 
 // ---------- What's wrong, and putting it right ----------
 
+/** Seconds a workout may take: its time, and what it already runs over by when that's only someone's own pace. Learning that never cuts a plan by itself. */
+const timeFor = (d, pace) => d.minutes * 60 + Math.max(0, estimateSessionSec(d, pace) - Math.max(d.minutes * 60, estimateSessionSec(d)));
+
 /** This far from the usual size, both as a share and in sets, is too much or too little. */
 const [TOO_MUCH, TOO_LITTLE, BY] = [1.35, 0.6, 6];
 /** Hidden this long after "Not now". */
@@ -239,7 +242,8 @@ export function problems(routine, args) {
   const usual = sum(days, (d) => setsOf(d.exercises)) / sum(days, (d) => d.minutes);
   for (const d of days) {
     const [n, mean] = [setsOf(d.exercises), usual * d.minutes];
-    if (estimateSessionSec(d) > d.minutes * 66 || (n > mean * TOO_MUCH && n - mean >= BY)) out.push({ key: `long:${d.id}`, type: 'long', day: d.id });
+    // One that only runs over at someone's own pace isn't a bad plan: the coach asks whether to trim it or allow longer.
+    if (estimateSessionSec(d, Math.min(0, args.pace || 0)) > d.minutes * 66 || (n > mean * TOO_MUCH && n - mean >= BY)) out.push({ key: `long:${d.id}`, type: 'long', day: d.id });
     else if (n < mean * TOO_LITTLE && mean - n >= BY) out.push({ key: `thin:${d.id}`, type: 'thin', day: d.id });
   }
   // Work that helps counts for half, as squats do for glutes. Nobody needs telling about calves or core.
@@ -338,7 +342,7 @@ function evenOut(routine, args) {
 /** One go at evening out the exercises. */
 function once({ st, today, ...rest }) {
   const ctx = { ...rest, st, today, workouts: st.workouts, prefs: rest.prefs || {} };
-  const { library, profiles, goal, focus, settings, prefs, supersets } = ctx;
+  const { library, profiles, goal, focus, settings, prefs, supersets, pace } = ctx;
   const was = clone(st.routine);
   const byId = (id) => library.find((e) => e.id === id) || findExercise(id);
   const no = new Set(prefs.exclude || []);
@@ -361,11 +365,12 @@ function once({ st, today, ...rest }) {
   const place = Object.fromEntries(was.sessions.map((d) => [d.id, profiles.find((p) => p.id === d.profileId) || profiles[0]]));
   const pool = Object.fromEntries(was.sessions.map((d) => [d.id, library.filter((e) => isAvailable(e, place[d.id]) && !no.has(e.id) && !hard.includes(e.id))]));
   const slots = (d) => maxExercises(d.minutes, supersets);
+  const limit = Object.fromEntries(was.sessions.map((d) => [d.id, timeFor(d, pace)]));
 
   // How big each workout should be: the same share of what the plan has now, but enough for every muscle and no more than fits.
   const rests = was.sessions.flatMap((d) => d.exercises.map((e) => e.restSec)).sort((a, b) => a - b);
   const rest1 = rests[Math.floor(rests.length / 2)] || 60;
-  const fits = (d) => Math.min(slots(d) * 3.5, (d.minutes * 60 - WARMUP_SEC) / (SEC_PER_SET + rest1 + CHANGEOVER_SEC / 3.5));
+  const fits = (d) => Math.min(slots(d) * 3.5, (limit[d.id] - WARMUP_SEC) / (SEC_PER_SET + (pace || 0) + rest1 + CHANGEOVER_SEC / 3.5));
   const there = MUSCLES.filter((m) => was.sessions.some((d) => d.exercises.some((e) => e.muscle === m)));
   const enough = Math.max(sum(start.routine.sessions, (d) => setsOf(d.exercises)) / was.sessions.length, sum(there, (m) => need[m].min) / weekly);
   const usual = sum(was.sessions, (d) => d.minutes) / was.sessions.length;
@@ -389,7 +394,7 @@ function once({ st, today, ...rest }) {
     for (const d of days) {
       const n = setsOf(d.exercises);
       c += 0.15 * Math.max(0, Math.abs(n - size[d.id]) - EVEN) ** 2;
-      c += Math.max(0, estimateSessionSec(d) / 60 - d.minutes) * 1.5 + Math.max(0, d.exercises.length - slots(d)) * 6 + Math.max(0, 3 - d.exercises.length) * 4;
+      c += Math.max(0, estimateSessionSec(d, pace) - limit[d.id]) / 40 + Math.max(0, d.exercises.length - slots(d)) * 6 + Math.max(0, 3 - d.exercises.length) * 4;
       const by = {};
       for (const e of d.exercises) {
         by[e.muscle] = (by[e.muscle] || 0) + e.sets;
@@ -496,7 +501,7 @@ const LONGER = 15;
  * plan that needs a tweak.
  */
 export function topUp(args) {
-  const { st, library, profiles, goal, focus, settings, supersets, longer = LONGER } = args;
+  const { st, library, profiles, goal, focus, settings, supersets, pace, longer = LONGER } = args;
   const prefs = args.prefs || {};
   if (!st.routine?.sessions?.length) return null;
   const need = weeklyTargets(goal, focus);
@@ -513,9 +518,9 @@ export function topUp(args) {
   const wrong = (r) => problems(r, args).filter((p) => !['light', 'missing'].includes(p.type)).map((p) => p.key);
   const was = new Set(wrong(st.routine));
   let extra = 0;
-  const room = (d) => { const most = orig(d.id).minutes + extra; return d.exercises.length <= maxExercises(most, supersets) + 1 && estimateSessionSec(d) <= most * 60; };
+  const room = (d) => { const o = orig(d.id); return d.exercises.length <= maxExercises(o.minutes + extra, supersets) + 1 && estimateSessionSec(d, pace) <= timeFor(o, pace) + extra * 60; };
   /** The time it's given goes up with it, in quarters of an hour. */
-  const timed = (d) => (estimateSessionSec(d) > d.minutes * 60 ? { ...d, minutes: Math.ceil(estimateSessionSec(d) / 900) * 15 } : d);
+  const timed = (d) => { const sec = estimateSessionSec(d, pace); return sec > timeFor(orig(d.id), pace) ? { ...d, minutes: Math.ceil(sec / 900) * 15 } : d; };
   const missingSets = (r) => { const got = weekSets(r, args); return sum(MUSCLES, (m) => Math.max(0, need[m].min - 0.5 - got[m])); };
   const swapIn = (r, d) => ({ ...r, sessions: r.sessions.map((x) => (x.id === d.id ? d : x)) });
 
@@ -558,7 +563,7 @@ export function topUp(args) {
     const best = under(now).flatMap((m) => ways(now, m)).flatMap((w) => eased(now, w.d, w.exId).flatMap((e) => {
       const next = swapIn(now, timed(e.d));
       const gain = start - missingSets(next);
-      return gain > 0.01 ? [{ next, worth: gain / (w.price + e.cuts / 2) - estimateSessionSec(e.d) / 1e5 }] : [];
+      return gain > 0.01 ? [{ next, worth: gain / (w.price + e.cuts / 2) - estimateSessionSec(e.d, pace) / 1e5 }] : [];
     })).sort((a, b) => b.worth - a.worth).find(({ next }) => wrong(next).every((k) => was.has(k)));
     if (best) now = best.next;
     else if (extra < longer && under(now).length) extra = longer;

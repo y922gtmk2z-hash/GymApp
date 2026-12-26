@@ -14,7 +14,7 @@ import { availableExercises, estimateSessionSec, repRest, pairSupersets, orderSe
  * Returns { exercises, warnings }.
  */
 export function fillSession({ minutes, muscles, equipment, goal = 'general', supersets = false, library, settings = {}, prefs = {}, shuffle = 0,
-  focus = {}, load = {}, avoid = [], capOf = () => Infinity, slots = 8, maxSets = 5, restCap = Infinity, warmupSec }) {
+  focus = {}, load = {}, avoid = [], capOf = () => Infinity, slots = 8, maxSets = 5, restCap = Infinity, warmupSec, pace = 0 }) {
   const warnings = [];
   const exclude = new Set(prefs.exclude || []);
   const fav = new Set(prefs.favourite || []);
@@ -54,7 +54,7 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
     return { exId: ex.id, muscle: ex.primary, type: ex.type, sets: Math.min(3, capOf(ex.primary)), ...rr, restSec: Math.min(rr.restSec, restCap) };
   });
   const arrange = (list) => (supersets ? pairSupersets(orderSession(list), goal) : orderSession(list));
-  const est = (list) => estimateSessionSec({ warmupSec, exercises: arrange(list) });
+  const est = (list) => estimateSessionSec({ warmupSec, exercises: arrange(list) }, pace);
   const budget = minutes * 60;
   // Too long: fewer sets first, then fewer exercises (last picked goes first).
   while (est(xs) > budget) {

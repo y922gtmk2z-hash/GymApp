@@ -2,7 +2,7 @@
 // Every suggestion shows its evidence, and nothing changes until it's accepted. At most one a week.
 // st.coach = { log: [{key, date, answer}], trials: [...] }
 import { MUSCLE_LABEL, inSeconds, isTimed } from './data.js';
-import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, suggestAlternatives, weeklyTargets } from './engine.js';
+import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, roomSec, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
 import { isLight, takingItEasy } from './day.js';
@@ -37,10 +37,10 @@ export function normalWeeks(st, today, max = 8) {
 // ---------- Changes to the plan ----------
 
 /** Take sets, then spare exercises, out of a day until it fits. Small lifts give way first; no muscle is lost. */
-export function trimDay(day, sec, focus = {}, keep = null) {
+export function trimDay(day, sec, focus = {}, keep = null, pace = 0) {
   const d = { ...day, exercises: clone(day.exercises) };
   const rank = (e) => (focus[e.muscle] === 'priority' ? -100 : 0) + (e.type === 'compound' ? 0 : 20) + MUSCLE_PRIORITY.indexOf(e.muscle);
-  while (estimateSessionSec(d) > sec) {
+  while (estimateSessionSec(d, pace) > sec) {
     const byLeast = d.exercises.filter((e) => e.exId !== keep).sort((a, b) => rank(b) - rank(a));
     const big = byLeast.filter((e) => e.sets > 2).sort((a, b) => b.sets - a.sets)[0];
     const spare = byLeast.find((e) => d.exercises.filter((x) => x.muscle === e.muscle).length > 1);
@@ -117,7 +117,7 @@ export function describe(before, after, name) {
 }
 
 /** Minutes the plan grows (or shrinks) by, once through every workout. */
-export const minutesChange = (before, after) => Math.round((after.sessions.reduce((a, d) => a + estimateSessionSec(d), 0) - before.sessions.reduce((a, d) => a + estimateSessionSec(d), 0)) / 60);
+export const minutesChange = (before, after, pace = 0) => { const all = (r) => r.sessions.reduce((a, d) => a + estimateSessionSec(d, pace), 0); return Math.round((all(after) - all(before)) / 60); };
 
 // ---------- Habits ----------
 
@@ -144,23 +144,24 @@ function aimTooLow({ st, weeks, today }) {
     act: `Aim for ${to}`, options: [{ label: `Aim for ${to}`, aim: to }] };
 }
 
-/** Workouts that keep running over the time set aside for them. */
-function longWorkouts({ st, weeks }) {
+/** Workouts that keep running over the time set aside for them, when the plan as it is now still would. */
+function longWorkouts({ st, weeks, focus, pace }) {
   const runs = [];
   for (const w of weeks) for (const x of [...w.workouts].reverse()) {
     const s = w.plan.sessions.find((y) => y.id === x.sessionId && y.kind !== 'cardio');
     const mins = (x.durationSec || 0) / 60;
     // Far too long means the app was left open, not a long workout.
-    if (s && mins > 5 && mins < s.minutes * 2.2) runs.push({ over: mins - s.minutes, ratio: mins / s.minutes });
+    if (s && mins > 5 && mins < s.minutes * 2.2) runs.push({ over: mins - s.minutes });
   }
   const last = runs.slice(0, 6);
   if (last.length < 5 || last.filter((r) => r.over >= 10).length < 4) return null;
   const over = Math.round(median(last.map((r) => r.over)));
-  const ratio = median(last.map((r) => r.ratio));
   const days = st.routine.sessions;
+  const late = (d) => estimateSessionSec(d, pace) - d.minutes * 60;
+  if (!days.some((d) => late(d) >= 300)) return null;
   return { key: 'long', kind: 'time', title: 'Workouts are running long', evidence: `Your last ${last.length} ran about ${over} minutes over the time you set.`,
     options: [
-      { label: 'Trim my plan to fit', edits: days.map((d) => ({ type: 'trim', dayId: d.id, sec: Math.min(estimateSessionSec(d), d.minutes * 60) / ratio })) },
+      { label: 'Trim my plan to fit', edits: days.filter((d) => late(d) > 0).map((d) => ({ type: 'trim', dayId: d.id, sec: estimateSessionSec(trimDay(d, d.minutes * 60, focus, null, pace)) })) },
       { label: `Plan for ${over} more minutes`, edits: days.map((d) => ({ type: 'minutes', dayId: d.id, to: Math.min(120, Math.ceil((d.minutes + over) / 5) * 5) })) },
     ] };
 }
@@ -213,7 +214,7 @@ function moreOf(g, a) {
   if (days.reduce((n, d) => n + d.exercises.find((e) => e.exId === id).sets, 0) >= 10) return null;
   const edits = days.filter((d) => d.exercises.find((e) => e.exId === id).sets < 5).flatMap((d) => [{ type: 'sets', dayId: d.id, exId: id, by: 1 },
     // Same time as before: the set comes from muscles you're only maintaining.
-    { type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: id }]);
+    { type: 'trim', dayId: d.id, sec: roomSec(d, a.pace), keep: id }]);
   return edits.length ? { label: 'Add a set each time', title: `one more set of ${it}`, edits, watch: [id] } : null;
 }
 
@@ -499,7 +500,7 @@ export function suggest(args, rules = RULES) {
     const options = s.options.map((o) => {
       if (!o.edits) return o;
       const after = applyEdits(st.routine, o.edits, args);
-      return { ...o, lines: describe(st.routine, after, name), minutes: minutesChange(st.routine, after) };
+      return { ...o, lines: describe(st.routine, after, name), minutes: minutesChange(st.routine, after, args.pace) };
     }).filter((o) => !o.edits || o.lines.length);
     if (options.length) return { ...s, options };
   }

@@ -42,7 +42,7 @@ export const dayCap = (appearances) => (appearances <= 1 ? 12 : Math.max(3, Math
 
 /**
  * Exercises for one day from its muscles, time and place.
- * others: the plan's other days. ctx: {goal, focus, supersets, library, profiles, settings, prefs}
+ * others: the plan's other days. ctx: {goal, focus, supersets, library, profiles, settings, prefs, pace}
  */
 export function fillDay(day, others, ctx) {
   const profile = ctx.profiles.find((p) => p.id === day.profileId) || ctx.profiles[0];
@@ -86,7 +86,7 @@ export function setMuscles(day, muscles, others, ctx) {
   const added = next.muscles.filter((m) => !kept.some((e) => e.muscle === m));
   let exercises = kept;
   if (added.length) {
-    const left = Math.max(5 * added.length, day.minutes - Math.round(estimateSessionSec({ exercises: kept }) / 60));
+    const left = Math.max(5 * added.length, day.minutes - Math.round(estimateSessionSec({ exercises: kept }, ctx.pace) / 60));
     exercises = orderSession([...kept, ...fillDay({ ...next, muscles: added, minutes: left + 5 }, others, ctx).day.exercises]);
   }
   return { ...next, exercises };

@@ -2,7 +2,7 @@
 import { stalledLifts } from './trends.js';
 import { MUSCLES, findExercise, inSeconds, isMain, isTimed } from './data.js';
 import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
-import { addDays, daysBetween, weekStart as weekOf, clone } from './util.js';
+import { addDays, clamp, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
 
 // ---------- Tables ----------
@@ -76,10 +76,11 @@ export const worthwhile = (list) => list.filter((e) => !e.noKit || !list.some((x
 
 // ---------- Time budget ----------
 
-export function estimateSessionSec(session) {
+/** pace: this person's extra seconds per set (paceOf()), or nothing for the standard time. Left out where one plan is only compared with another. */
+export function estimateSessionSec(session, pace = 0) {
   if (session.kind === 'cardio') return sumCardio(session) * 60;
   const exs = session.exercises || [];
-  let t = (session.warmupSec ?? WARMUP_SEC) + exs.length * CHANGEOVER_SEC;
+  let t = (session.warmupSec ?? WARMUP_SEC) + exs.length * CHANGEOVER_SEC + (pace || 0) * setsIn(exs);
   const groups = {};
   for (const e of exs) {
     if (e.group) (groups[e.group] ||= []).push(e);
@@ -92,6 +93,39 @@ export function estimateSessionSec(session) {
   }
   return t;
 }
+
+const setsIn = (exs) => exs.reduce((a, e) => a + e.sets, 0);
+
+/** How many workouts to learn someone's pace from, and how many it takes to start. */
+const PACE_LAST = 8;
+const PACE_MIN = 3;
+/**
+ * How much longer each set takes this person than the standard time: seconds, less than nothing for someone quick, or null until there's enough to go by.
+ * By the set, so it holds for a long workout and a short one, and still does when the rests are changed. The middle one of the last few, so one odd day doesn't move it.
+ */
+export function paceOf(workouts) {
+  const by = [];
+  const latest = [...workouts].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.endedAt || 0) - (a.endedAt || 0)));
+  for (const w of latest) {
+    if (by.length === PACE_LAST) break;
+    const exercises = (w.exercises || []).map((e) => ({ ...e, sets: workingSets(e).length })).filter((e) => e.sets);
+    const n = setsIn(exercises);
+    // Quick ones have a shorter warm-up, and in a handful of sets that's most of the difference.
+    if (w.extra || n < 6 || !(w.durationSec > 0) || exercises.some((e) => !(e.restSec >= 0))) continue;
+    const took = w.durationSec - sumCardio(w) * 60;
+    const usual = estimateSessionSec({ exercises });
+    // Far too long is an app left open. Far too short was logged all at once.
+    if (took > usual * 2.5 || took < usual * 0.4) continue;
+    by.push((took - usual) / n);
+  }
+  if (by.length < PACE_MIN) return null;
+  by.sort((a, b) => a - b);
+  const mid = by.length / 2;
+  return Math.round(clamp(by.length % 2 ? by[Math.floor(mid)] : (by[mid - 1] + by[mid]) / 2, -30, 150));
+}
+
+/** A workout's time in standard seconds: what a trim may leave in it, or its size now when it's already over. */
+export const roomSec = (day, pace = 0) => Math.max(estimateSessionSec(day), day.minutes * 60 - (pace || 0) * setsIn(day.exercises));
 
 /** Drop group labels that no longer have two members. */
 export function cleanGroups(exercises) {
@@ -203,14 +237,14 @@ export const MUSCLE_PRIORITY = ['quads', 'back', 'chest', 'hamstrings', 'shoulde
  * Shorten one session for a tight day. Keeps focus muscles first, then compound lifts, then the
  * biggest muscles. Shorter rests first, then fewer sets, then fewer exercises.
  */
-export function shortenSession(session, minutes, focus = {}) {
+export function shortenSession(session, minutes, focus = {}, pace = 0) {
   const s = clone(session);
   Object.assign(s, { minutes, warmupSec: minutes <= 15 ? 60 : minutes <= 30 ? 120 : WARMUP_SEC });
   const restCap = minutes <= 15 ? 45 : minutes <= 20 ? 60 : minutes <= 30 ? 90 : Infinity;
   for (const e of s.exercises) e.restSec = Math.min(e.restSec, restCap);
   const focusRank = { priority: 0, maintain: 1, minimal: 2 };
   const score = (e) => (focusRank[focus?.[e.muscle]] ?? 1) * 100 + (typeOf(e) === 'compound' ? 0 : 20) + MUSCLE_PRIORITY.indexOf(e.muscle);
-  while (estimateSessionSec(s) > minutes * 60) {
+  while (estimateSessionSec(s, pace) > minutes * 60) {
     const least = [...s.exercises].sort((a, b) => score(b) - score(a));
     const trim = least.find((e) => e.sets > MIN_SETS_PER_EXERCISE);
     if (trim) trim.sets -= 1;

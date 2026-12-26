@@ -22,7 +22,7 @@ import { winOf, winState } from '../win.js';
 import { loadText, rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
+import { aboutTime, agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -164,7 +164,7 @@ function lookSheet(ctx, id, { where = 'Next in your plan', ahead = false, edit =
     const labels = supersetLabels(s.exercises);
     const acts = sessionActs(ctx, s, { before: close, moved: () => { draw(); body.querySelector('.act:last-child')?.focus(); }, edited: () => lookSheet(ctx, id, { where, ahead, edit }), ahead });
     body.replaceChildren(h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'),
-      h('div', h('b', where), h('div.muted', `About ${sessionMinutes(s)} min`), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
+      h('div', h('b', where), h('div.muted', aboutTime(s)), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`))),
     edit ? h('div.acts.plain-acts', acts) : null,
     h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
       h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId))))),

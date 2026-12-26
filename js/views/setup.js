@@ -3,14 +3,13 @@ import { h, sheet, segmented, field, toast, chipScroll } from '../ui.js';
 import { MUSCLES } from '../data.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
-import { estimateSessionSec } from '../engine.js';
 import * as I from '../ideas.js';
 import { arrange, cardsNow, newPlan, upNext } from '../rotation.js';
 import { madeWell } from '../balance.js';
 import { cardsOf, mostDays, newCard } from '../schedule.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone, lower } from '../util.js';
-import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf } from './common.js';
+import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 
 const MINUTES = [30, 45, 60, 90];
@@ -129,7 +128,7 @@ export function editDay(id, card = null) {
   const body = h('div');
   const head = () => {
     const n = d.exercises.length;
-    const m = Math.round(estimateSessionSec(d) / 60);
+    const m = sessionMinutes(d);
     time.textContent = n ? `${n} exercise${n > 1 ? 's' : ''} · about ${m} min${m > d.minutes ? `, over your ${d.minutes} min` : ''}` : 'Pick at least one muscle.';
     time.className = `small ${!n || m > d.minutes ? 'warn' : 'muted'}`;
     drawIdeas();

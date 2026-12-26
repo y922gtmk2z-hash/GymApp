@@ -10,7 +10,7 @@ import * as store from '../store.js';
 import { streakState } from '../streak.js';
 import { MUSCLE_LABEL, muscleGroups, EQUIPMENT_LABEL, allExercises, allActivities, findExercise, findActivity, isTimed } from '../data.js';
 import { countText, fmtWeight } from '../units.js';
-import { estimateSessionSec } from '../engine.js';
+import { estimateSessionSec, paceOf } from '../engine.js';
 import { restingIds } from '../away.js';
 import { quietIds } from '../ideas.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, listed, weekday, WEEKDAY_SHORT, weekStart } from '../util.js';
@@ -35,7 +35,7 @@ export function prefsOf(st) {
 }
 
 /** What filling a day needs to know about this person. */
-export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets,
+export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builder.focus, supersets: !!st.builder.supersets, pace: paceOf(st.workouts),
   library: library(st), profiles: st.profiles, settings: st.settings, prefs: prefsOf(st) });
 
 // ---------- Goals ----------
@@ -139,9 +139,10 @@ export const dragGrip = (name, i, n, onStep) => h('button.grip', { type: 'button
 
 export const streakOf = (st, today) => streakState({ workouts: st.workouts, goals: st.game.goals, away: st.away, today });
 
-export function sessionMinutes(s) {
-  return Math.round(estimateSessionSec(s) / 60);
-}
+/** How long a workout takes, in minutes, at the pace of the last few. */
+export const sessionMinutes = (s) => Math.max(1, Math.round(estimateSessionSec(s, paceOf(store.get().workouts)) / 60));
+/** 'About 52 min', and whose pace that is once it's known. */
+export const aboutTime = (s) => `About ${sessionMinutes(s)} min${paceOf(store.get().workouts) === null ? '' : ' at your pace'}`;
 
 /**
  * Days in a row that scroll sideways, opening on today. Tapping one shows what's in it underneath, and tapping that opens the lot. Tapping the day again only closes it.

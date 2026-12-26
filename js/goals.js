@@ -5,7 +5,7 @@ import { fromKg, loadKind, roundDownToIncrement, toKg } from './units.js';
 import { LEGS } from './data.js';
 import { cardsOf, daysApart } from './schedule.js';
 import { buildWith, isBodyLift, readyFor } from './ready.js';
-import { estimateSessionSec, isAvailable, orderSession, repRest, repStep } from './engine.js';
+import { isAvailable, orderSession, repRest, repStep, roomSec } from './engine.js';
 import { e1rmSeries, isBodyweightOnly, repsSeries, isWorking } from './stats.js';
 import { isAway, isAwayWeek } from './away.js';
 import { addDays, clone, daysBetween, weekStart } from './util.js';
@@ -350,10 +350,10 @@ export function asSet(value, ex, units, reps = 5) {
  * Changes that make the weekly plan work towards a goal: the lift first, twice a week, in heavier sets. For applyEdits().
  * Before the first full rep, the closest lift with a weight goes in instead (buildEdits()), and stays when the lift itself joins it.
  */
-export function goalEdits(routine, g, { library, profiles, settings = {}, st = null, workouts = st?.workouts || [] }) {
+export function goalEdits(routine, g, { library, profiles, settings = {}, pace = 0, st = null, workouts = st?.workouts || [] }) {
   const ex = library.find((e) => e.id === g.exId);
   if (!ex || !routine?.sessions.length) return [];
-  if (fromNone(g, workouts)) return buildEdits(routine, ex, { library, profiles, settings, blocked: blockedBy(g, workouts) });
+  if (fromNone(g, workouts)) return buildEdits(routine, ex, { library, profiles, settings, pace, blocked: blockedBy(g, workouts) });
   const has = routine.sessions.filter((d) => d.exercises.some((e) => e.exId === g.exId));
   const can = routine.sessions.filter((d) => !has.includes(d) && isAvailable(ex, profiles.find((p) => p.id === d.profileId)));
   const rr = repRest(g.kind === 'kg' ? 'strength' : 'general', ex.type, ex.id, settings);
@@ -366,7 +366,7 @@ export function goalEdits(routine, g, { library, profiles, settings = {}, st = n
     const reps = few ? SMALL : heavy ? { repMin: rr.repMin, repMax: rr.repMax } : was ? { repMin: was.repMin, repMax: was.repMax } : { repMin: rr.repMin, repMax: rr.repMax };
     if (add.includes(d)) {
       edits.push({ type: 'add', dayId: d.id, exId: ex.id, item: { exId: ex.id, muscle: ex.primary, type: ex.type, sets: few ? 4 : 3, restSec: rr.restSec, ...reps } });
-      edits.push({ type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: ex.id });
+      edits.push({ type: 'trim', dayId: d.id, sec: roomSec(d, pace), keep: ex.id });
       continue;
     }
     if (d.exercises[0].exId !== ex.id) edits.push({ type: 'first', dayId: d.id, exId: ex.id });
@@ -424,7 +424,7 @@ export function endEdits(routine, g, ctx) {
 }
 
 /** Up to the first full rep: out comes what can't be done yet, and the closest lift goes first in two workouts. */
-function buildEdits(routine, ex, { library, profiles, settings, blocked = [ex.id] }) {
+function buildEdits(routine, ex, { library, profiles, settings, pace, blocked = [ex.id] }) {
   const edits = [];
   const at = routine.sessions.map((d) => {
     const place = profiles.find((p) => p.id === d.profileId);
@@ -441,7 +441,7 @@ function buildEdits(routine, ex, { library, profiles, settings, blocked = [ex.id
     const was = d.exercises.find((e) => e.exId === by.id);
     if (add) {
       edits.push({ type: 'add', dayId: d.id, exId: by.id, item: { exId: by.id, muscle: by.primary, type: by.type, sets: 3, restSec: repRest('general', by.type, by.id, settings).restSec, ...BUILD } });
-      edits.push({ type: 'trim', dayId: d.id, sec: Math.max(d.minutes * 60, estimateSessionSec(d)), keep: by.id });
+      edits.push({ type: 'trim', dayId: d.id, sec: roomSec(d, pace), keep: by.id });
       continue;
     }
     if (d.exercises[0].exId !== (was ? by.id : swapped)) edits.push({ type: 'first', dayId: d.id, exId: by.id });
