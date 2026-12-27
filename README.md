@@ -30,7 +30,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
 - **Rest:** 30 seconds to start with. Tap the countdown to change it for that exercise or all of them.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a countdown.
-- **How to:** pictures, steps and what to avoid, for every built-in exercise.
+- **How to:** a moving picture at the speed to lift, steps and what to avoid, for every built-in exercise.
 - **Something hurts?** Tap **…** > **This hurts** to swap that exercise for a few weeks.
 - **How long it takes:** after three workouts, times go by your own pace, so they get closer to what your workouts really take.
 - **Short on time?** Tap **Shorten**, or **Quick workout** for one of about 15 minutes. Quick ones are extra: your plan carries on where it was.

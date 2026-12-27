@@ -31,7 +31,7 @@ Every place that asks one of these uses the same function. Never work one out a 
 - Three tabs: Home, Plan, Progress. Don't add one. Settings sit behind the gear, and Back returns to the tab it was opened from (`ctx.lastTab`).
 - `js/app.js` boots the store, router and service worker. In `js/views/`: `today`, `plan`, `progress`, `settings`, `history` (inside Progress), `workout` (overlay), `insight` and `banners` (the card on Home), `goals`, `coach`, `setup` (making and editing a plan), `edit` (picker and exercise lists), `quick`, `common` (helpers).
 - Muscle pictures come from `bodymap.js`, drawn from `primary`/`secondary` muscles.
-- How-tos are in `js/howto.js`, drawn by `js/figure.js`; a new library exercise needs one. Show exercises with `howBtn()` or `exerciseInfo()`, so it's always one tap away.
+- How-tos are in `js/howto.js`, drawn by `js/figure.js`; a new library exercise needs one. They move: `between()` fills in the frames from the two poses, and `movesOf()` has the words and seconds for each half of a rep (lowering 2, lifting 1). Look at a new one part-way, not just at its ends. Two still pictures with Reduce Motion on. Show exercises with `howBtn()` or `exerciseInfo()`, so it's always one tap away.
 
 ## Exercises and weights
 - Flags in `js/data.js`: `seldom` is found by search but never suggested until done, planned, a goal or a favourite (`quietIds()`, through `prefsOf()`). `noKit` is never suggested where the muscle has a weight (`worthwhile()`). Put new exercises after the staples: order is preference. Home starts with no equipment, so every muscle needs a `BW` option.

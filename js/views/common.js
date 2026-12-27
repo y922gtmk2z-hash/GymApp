@@ -3,8 +3,8 @@ import { countHelp } from '../counting.js';
 import { h, sheet, icon, bar } from '../ui.js';
 import { iconSvg } from '../icons.js';
 import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap.js';
-import { poseSvg, cropFor } from '../figure.js';
-import { howTo, cardioHowTo } from '../howto.js';
+import { between, cropFor, poseSvg } from '../figure.js';
+import { howTo, cardioHowTo, movesOf, repAt } from '../howto.js';
 import { goalRole } from '../goals.js';
 import * as store from '../store.js';
 import { streakState } from '../streak.js';
@@ -94,10 +94,11 @@ export function exerciseInfo(st, exId, { action = null } = {}) {
   const ex = exById(st, exId);
   if (!ex) return;
   const how = howTo(exId);
+  const moves = movesOf(exId);
   const note = st.exerciseNotes?.[exId];
   const counts = countHelp(ex, { settings: st.settings });
   sheet(ex.name, (close) => h('div.stack',
-    how ? h('div.pose', { class: how.frames.length > 1 ? '' : 'one', role: 'img', 'aria-label': `${ex.name}: ${how.frames.map(([l]) => l.toLowerCase()).join(', then ')}` }, poseFrames(ex, how)) : null,
+    how ? moves && !matchMedia('(prefers-reduced-motion: reduce)').matches ? movingPose(ex, how, moves) : h('div.pose', { class: how.frames.length > 1 ? '' : 'one', role: 'img', 'aria-label': `${ex.name}: ${how.frames.map(([l]) => l.toLowerCase()).join(', then ')}` }, poseFrames(ex, how)) : null,
     how?.note ? h('p.tiny.muted.center', how.note) : null,
     goalNote(st, exId),
     how ? h('ol.steps-list', how.steps.map((t) => h('li', h('span', t)))) : h('p.muted', 'This is your own exercise, so there are no instructions. You can keep setup notes for it during a workout.'),
@@ -111,6 +112,40 @@ export function exerciseInfo(st, exId, { action = null } = {}) {
         h('div.small', h('b', 'Equipment'), ' ', h('span.muted', equipText(ex.equip))))),
     infoExtras.map((f) => f(st, exId, close)),
     action ? h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); action.run(); } }, action.label)) : null));
+}
+
+/** One rep, over and over, at the speed to do it. Tap to pause. It stops for good once the sheet has gone. */
+function movingPose(ex, how, moves) {
+  const [a, b] = how.frames.map(([, p]) => p);
+  const levels = exerciseLevels(ex);
+  // An arm that swings out reaches further than it does at either end.
+  const box = cropFor([0, 0.25, 0.5, 0.75, 1].map((k) => between(a, b, k)), how.gear);
+  const pic = h('div');
+  const word = h('span');
+  const mark = h('span.pose-mark', icon('pause'));
+  let sec = 0, last = null, paused = false;
+  const draw = () => {
+    const { k, move } = repAt(moves, sec);
+    const { label, sec: takes } = moves[move];
+    pic.innerHTML = poseSvg(between(a, b, k), how.gear, levels, box);
+    const text = takes >= 2 ? `${label}, ${takes} seconds` : label;
+    if (word.textContent !== text) word.textContent = text;
+  };
+  const tick = (now) => {
+    if (paused || !el.isConnected) return;
+    // 30 a second is plenty. After a gap, such as the phone being locked, it carries on from where it was.
+    if (last === null || now - last >= 30) { sec += last === null ? 0 : Math.min(now - last, 100) / 1000; last = now; draw(); }
+    requestAnimationFrame(tick);
+  };
+  const start = () => { last = null; requestAnimationFrame(tick); };
+  const el = h('button.pose.moving', { type: 'button', 'aria-label': `${ex.name}, moving: ${moves.map((m) => m.label.toLowerCase()).join(', then ')}. Pause or play`, onclick: () => {
+    paused = !paused;
+    mark.replaceChildren(icon(paused ? 'play' : 'pause'));
+    if (!paused) start();
+  } }, pic, word, mark);
+  draw();
+  start();
+  return el;
 }
 
 function poseFrames(ex, how) {

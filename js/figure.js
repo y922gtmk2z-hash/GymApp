@@ -39,16 +39,82 @@ export function joints(pose) {
   const el = pose.bend || -1;
   [j.elbow, j.hand] = limb(j.sh, pose.hand, pose.arm, LEN.arm, LEN.fore, el);
   [j.knee, j.foot] = limb(j.hip, pose.foot, pose.leg, LEN.thigh, LEN.shin, 1);
-  const far = (p, x) => [p[0] + x, p[1] - 0.8];
+  const behind = (p, x) => [p[0] + x, p[1] - 0.8];
   const armFar = pose.hand2 || pose.arm2, legFar = pose.foot2 || pose.leg2;
   if (armFar) [j.elbow2, j.hand2] = limb(j.sh, pose.hand2, pose.arm2, LEN.arm, LEN.fore, el);
-  else [j.elbow2, j.hand2] = [far(j.elbow, 2), far(j.hand, 2)];
+  else [j.elbow2, j.hand2] = [behind(j.elbow, 2), behind(j.hand, 2)];
   if (legFar) [j.knee2, j.foot2] = limb(j.hip, pose.foot2, pose.leg2, LEN.thigh, LEN.shin, 1);
-  else [j.knee2, j.foot2] = [far(j.knee, 2.4), far(j.foot, 2.4)];
+  else [j.knee2, j.foot2] = [behind(j.knee, 2.4), behind(j.foot, 2.4)];
   const toe = (given, leg) => given ?? (leg ? leg[1] + 90 : 90);
   j.toe = go(j.foot, toe(pose.toe, pose.leg), 6.5);
   j.toe2 = go(j.foot2, legFar ? toe(pose.toe2, pose.leg2) : toe(pose.toe, pose.leg), 6.5);
   return j;
+}
+
+const mix = (a, b, k) => (Array.isArray(a) ? a.map((x, i) => mix(x, b[i], k)) : a + (b - a) * k);
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const angle = (a, b) => (Math.atan2(b[0] - a[0], b[1] - a[1]) * 180) / Math.PI;
+/** From one angle to another, the short way round. */
+const swing = (a, b, k) => a + ((((b - a + 540) % 360) + 360) % 360 - 180) * k;
+
+/**
+ * The pose part of the way from one frame to the next, k from 0 to 1. A hand or foot that stays put stays put. One that's pushed or pulled goes
+ * in a straight line, and one that swings, as in a curl or a raise, goes round its joint, so no limb ever changes length on the way.
+ * A foot that takes a step is picked up and put down.
+ */
+export function between(a, b, k) {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  const ja = joints(a), jb = joints(b);
+  const has = (key) => key in a || key in b;
+  const both = (key, d) => mix(a[key] ?? d, b[key] ?? d, k);
+  const out = { hip: both('hip'), t: both('t', 0) };
+  for (const key of ['front', 'back']) if (a[key]) out[key] = true;
+  if (has('turn')) out.turn = both('turn');
+  // One bone of a limb: from the joint above, by its angle and length.
+  const bone = (from, p, q) => go(from, swing(angle(ja[p], ja[q]), angle(jb[p], jb[q]), k), mix(far(ja[p], ja[q]), far(jb[p], jb[q]), k));
+  const still = (key) => far(ja[key], jb[key]) < 1.5;
+  if (a.front) {
+    out.long = both('long', LEN.torso);
+    if (has('head')) out.head = mix(ja.head, jb.head, k);
+    const at = frontJoints(out);
+    // Two hands on one handle stay on it.
+    const held = [ja, jb].every((j) => far(j.hand, j.handL) < 8);
+    for (const s of ['', 'L']) for (const [root, mid, end] of [['sh' + s, 'elbow' + s, 'hand' + s], [s ? 'hipL' : 'hipR', 'knee' + s, 'foot' + s]]) {
+      const line = still(end) || (held && end.startsWith('hand'));
+      out[mid] = line ? mix(ja[mid], jb[mid], k) : bone(at[root], root, mid);
+      out[end] = line ? mix(ja[end], jb[end], k) : bone(out[mid], mid, end);
+    }
+    return out;
+  }
+  out.nod = both('nod', 0);
+  out.curl = both('curl', 0);
+  const turns = (root, mid, end) => [[root, mid], [mid, end]].map(([p, q]) => swing(angle(ja[p], ja[q]), angle(jb[p], jb[q]), k));
+  for (const n of ['', '2']) {
+    const [hand, arm, elbow, foot, leg, knee, toe] = ['hand', 'arm', 'elbow', 'foot', 'leg', 'knee', 'toe'].map((x) => x + n);
+    if (!n || has(hand) || has(arm)) {
+      // The upper arm hardly turns in a curl, and the hand keeps its distance in a raise.
+      const round = Math.abs(swing(angle(ja.sh, ja[elbow]), angle(jb.sh, jb[elbow]), 1) - angle(ja.sh, ja[elbow])) < 25 || Math.abs(far(ja.sh, ja[hand]) - far(jb.sh, jb[hand])) < 3;
+      if (!still(hand) && (a[arm] || b[arm] || a.bend !== b.bend || round)) out[arm] = turns('sh', elbow, hand);
+      else { out[hand] = mix(ja[hand], jb[hand], k); if (a.bend) out.bend = a.bend; }
+    }
+    if (!n || has(foot) || has(leg)) {
+      const round = !still(foot) && still(n ? 'foot' : 'foot2') && Math.abs(far(ja.hip, ja[foot]) - far(jb.hip, jb[foot])) < 1.5;
+      if (a[leg] || b[leg] || round) out[leg] = turns('hip', knee, foot);
+      else {
+        out[foot] = mix(ja[foot], jb[foot], k);
+        const other = n ? 'foot' : 'foot2';
+        const step = has('foot2') && far(ja[other], jb[other]) < 6 && Math.abs(ja[foot][0] - jb[foot][0]) > 8;
+        if (step) {
+          const rise = Math.abs(ja[foot][1] - jb[foot][1]);
+          out[foot][1] -= Math.sin(k * Math.PI) * (4 + rise * 0.4);
+          if (rise > 8) out[foot][0] = mix(ja[foot][0], jb[foot][0], k * k); // up first, then over the edge
+        }
+      }
+      out[toe] = swing(angle(ja[foot], ja[toe]), angle(jb[foot], jb[toe]), k);
+    }
+  }
+  return out;
 }
 
 function frontJoints(p) {
@@ -124,6 +190,7 @@ function trunk(j, curl, lv) {
 function gear(item, j, pose) {
   const [type, ...a] = item;
   const pt = (s) => {
+    if (s === 'grip') return lerp(j.handL, j.hand, 0.5); // the middle of a bar held in both hands
     if (typeof s === 'string') return j[s] || pose[s];
     if (typeof s[0] === 'string') { const q = pt(s[0]); return [q[0] + s[1], q[1] + s[2]]; }
     return s;

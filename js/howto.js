@@ -107,7 +107,7 @@ add('chinup', ['Hang', 'Pull'], [{ hip: [62, 47], t: 0, foot: [55, 80], toe: 30,
   'Pull your shoulders down, then bend your elbows to pull up.',
   'Keep going until your chin is over the bar.',
   'Lower slowly until your arms are straight.'], 'Stopping halfway down. Full range builds more strength.');
-add('lat_pulldown', ['Start', 'Pull'], [{ ...FS, back: true, elbow: [77, 27.5], hand: [80, 15] }, { ...FS, back: true, elbow: [81, 48], hand: [80, 35] }], [['seat', 'one'], ['cable', [60, -10], ['hand', -20, 0], 'one'], ['line', 'hand', ['hand', -20, 0], 'eq-bar']], [
+add('lat_pulldown', ['Start', 'Pull'], [{ ...FS, back: true, elbow: [77, 27.5], hand: [80, 15] }, { ...FS, back: true, elbow: [81, 48], hand: [80, 35] }], [['seat', 'one'], ['cable', [60, -10], 'grip', 'one'], ['line', 'hand', 'handL', 'eq-bar', 'one']], [
   'Set the thigh pad so it holds you down. Grip the bar wider than your shoulders.',
   'Sit tall with a slight lean back.',
   'Pull the bar to the top of your chest, driving your elbows down.',
@@ -348,7 +348,8 @@ add('split_squat_db', ['Start', 'Lower'], [{ hip: [55, 54], t: 6, foot: [64, 87]
   'Lower straight down until your back knee is just above the floor.',
   'Push up through your front foot. Finish one side, then switch.'], 'Standing too close to the bench. Your front heel should stay down.');
 const lunge = { hip: [53, 68], t: 4, foot: [70, 87], foot2: [32, 82], toe2: 35 };
-add('lunge_db', ['Start', 'Step and lower'], [{ ...stand, arm: [0, 0] }, { ...lunge, arm: [0, 0] }], [DB2()], [
+// The back foot stays where it was, and the front one steps.
+add('lunge_db', ['Start', 'Step and lower'], [{ hip: [31, 52.3], t: 0, foot: [30.5, 87], foot2: [29.5, 86.2], arm: [0, 0] }, { ...lunge, arm: [0, 0] }], [DB2()], [
   'Stand tall with a dumbbell in each hand.',
   'Take a long step forward.',
   'Lower until both knees are at about 90°, back knee just above the floor.',
@@ -379,7 +380,7 @@ add('squat_bw', ['Start', 'Lower'], [{ ...stand, arm: [6, 14] }, { hip: [41, 71]
   'Sit down and back, raising your arms in front for balance.',
   'Stop when your thighs are about level with the floor.',
   'Drive up through your whole foot.'], 'Knees caving in, or heels lifting. Sit to a chair if you need to.');
-add('lunge_rev_bw', ['Start', 'Step back'], [{ ...stand, hand: [57, 50.5] }, { ...lunge, hand: [56, 64.5] }], [], [
+add('lunge_rev_bw', ['Start', 'Step back'], [{ hip: [71, 52.3], t: 0, foot: [70, 87], foot2: [72.4, 86.2], hand: [72, 50.5] }, { ...lunge, hand: [56, 64.5] }], [], [
   'Stand tall with your hands on your hips.',
   'Take a long step back with one foot.',
   'Lower until both knees are at about 90°, back knee just above the floor.',
@@ -591,6 +592,37 @@ add('hollow_hold', ['Hold'], [{ hip: [58, 83.5], t: -76, curl: 3, leg: [102, 100
 
 /** Steps and diagram for a built-in exercise, or null for custom ones. */
 export const howTo = (id) => (Object.hasOwn(G, id) ? G[id] : null);
+
+// ---------- How it moves ----------
+
+const LIFT = 1, LOWER = 2, PAUSE = 0.4;
+/** Where the first move is the slow one, and what the way back is called. */
+const DOWN_FIRST = { Lower: 'Push back up', Open: 'Bring back together', Hinge: 'Stand back up', 'Step and lower': 'Push back up', 'Step back': 'Push back up', 'Slide out': 'Pull back in', Reach: 'Bring back in' };
+/** The way back when it goes down. Anything else is 'Slowly back'. */
+const GOES_DOWN = ['Raise', 'Lift', 'Stand up', 'Step up', 'Curl', 'Curl up', 'Press'];
+const LOWERED = ['pullup', 'chinup', 'assisted_pullup', 'row_bb', 'row_db', 'cs_row_db', 'tbar_row', 'backpack_row', 'inverted_row'];
+/** Where the words above don't fit: [there, back] in seconds, and the way back. */
+const OWN = {
+  rear_delt_m: [LIFT, LOWER, 'Slowly back'], nordic_curl: [LOWER, LIFT, 'Pull back up'], back_ext: [LOWER, LIFT, 'Lift back up'], leg_press: [LOWER, LIFT, 'Push away'],
+  seated_leg_curl: [LIFT, LOWER, 'Slowly back'], chest_press_m: [LIFT, LOWER, 'Slowly back'], kb_swing: [0.8, 0.8, 'Let it swing back'], band_walk: [LIFT, LIFT, 'Bring your feet in'],
+};
+
+/** The two moves of a rep: [{label, sec}, {label, sec}], there and back. Null for holds. Lowering takes 2 seconds, lifting 1. */
+export function movesOf(id) {
+  const [, second] = howTo(id)?.frames || [];
+  if (!second) return null;
+  const down = DOWN_FIRST[second[0]];
+  const [there, back, word] = OWN[id] || (down ? [LOWER, LIFT, down] : [LIFT, LOWER, GOES_DOWN.includes(second[0]) || LOWERED.includes(id) ? 'Lower slowly' : 'Slowly back']);
+  return [{ label: second[0], sec: there }, { label: word, sec: back }];
+}
+
+/** Where a rep is after `sec` seconds, over and over, with a short stop at each end: {k, move}. k: 0 at the first frame, 1 at the second. */
+export function repAt(moves, sec) {
+  const [there, back] = moves.map((m) => m.sec);
+  const t = sec % (there + back + 2 * PAUSE);
+  const ease = (x) => { const c = Math.min(1, x); return c * c * (3 - 2 * c); };
+  return t < there + PAUSE ? { k: ease(t / there), move: 0 } : { k: 1 - ease((t - there - PAUSE) / back), move: 1 };
+}
 
 const EASY = 'You should be able to talk in full sentences.';
 /** Steps for cardio activities. They have an icon instead of a diagram. */

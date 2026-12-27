@@ -4,6 +4,7 @@ const P = {
   plan: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8.500 3v4M15.500 3v4M8 14h3M8 17h6"/>',
   progress: '<path d="M4 19V5M4 19h16M8 15l4-4 3 2 5-6"/>',
   more: '<circle cx="6" cy="12" r="1.300"/><circle cx="12" cy="12" r="1.300"/><circle cx="18" cy="12" r="1.300"/>',
+  pause: '<path d="M7.500 5.500h3v13h-3zM13.500 5.500h3v13h-3z" fill="currentColor"/>',
   play: '<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>',
   bolt: '<path d="M13 3L5.500 13.500H11L10 21l8-11h-5.500z"/>',
   flame: '<path d="M12 3c.5 3.500 5.500 5.500 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .3 1.500 1 2.300 2 2.500C11.500 8.500 10.500 6 12 3z"/>',

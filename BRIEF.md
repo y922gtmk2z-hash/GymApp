@@ -49,7 +49,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
 - It says what each number means: with the bar, for one dumbbell, for one side.
 - Bodyweight exercises ask for reps. Holds are timed.
-- Every built-in exercise has a picture, steps and what to avoid. Hard moves, such as pull-ups, aren't suggested until they've been done or chosen.
+- Every built-in exercise has a moving picture, steps and what to avoid. Hard moves, such as pull-ups, aren't suggested until they've been done or chosen.
 - **Quick workout:** about 15 minutes, ready-made for your goals and for what's rested, or choose your own.
 
 ### Goals
