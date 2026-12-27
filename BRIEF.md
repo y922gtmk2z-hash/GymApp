@@ -35,7 +35,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **A schedule of cards,** workouts and rest days, that repeats from the top. Cards can be moved, added and taken out. No weekdays: miss a day and the same workout is still next.
 - **Workouts are built from muscles,** to fit the time and equipment. How long they take is learned from the last few. Exercises can be swapped, shuffled, reordered or picked by hand.
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work.
-- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it. Only muscles short of their target are listed, and one button shows what would get them there.
+- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it, and it says what it couldn't fix. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
@@ -47,6 +47,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Weights and reps are filled in.** Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
+- **A number that can't be right is asked about** before it's saved, such as 525 kg after 50.
 - It says what each number means: with the bar, for one dumbbell, for one side.
 - Bodyweight exercises ask for reps. Holds are timed.
 - Every built-in exercise has a moving picture, steps and what to avoid. Hard moves, such as pull-ups, aren't suggested until they've been done or chosen.
@@ -60,7 +61,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - When a goal ends, it says what stays in the plan.
 
 ### Progress
-- **How much stronger you are overall,** as one percentage, and a graph in kg of what you could lift once. Both can be narrowed to one area of the body.
+- **How much stronger you are overall,** as one percentage since the first session, and a graph in kg of what you could lift once. Both can be narrowed to one area of the body.
 - **Strength level:** Weak, Capable, Strong or Powerful for your weight, with the lifts behind it.
 - **One list of exercises:** best set, how far it's come, and whether it's stuck. Each has its own page: what was really lifted first, then the estimated max, as a guide.
 - Records say what was lifted and what it beat. They start from an exercise's third session.

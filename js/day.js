@@ -1,9 +1,45 @@
 // Adjusting to the day: a light workout or a harder one, a new weight when a set surprises, and why each number is what it is. Pure.
 import { addIncrement, easeWeight, fewerReps, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
-import { isMain } from './data.js';
-import { isWorking } from './stats.js';
+import { inSeconds, isAssisted, isMain } from './data.js';
+import { BASELINE, isWorking, worth } from './stats.js';
 import { easingBack } from './engine.js';
 import { clone, daysBetween, weekStart } from './util.js';
+
+// ---------- Typing slips ----------
+
+/** Nobody starts heavier than this without knowing it (kg). Only a first time is judged by it. */
+const FIRST_MAX = { barbell: 200, dumbbell: 60, kettlebell: 48, cable: 150, machine: 300 };
+/** How far past the best is hard to believe: with a few sessions behind it, and while still finding the weight. */
+const [FAR, FAR_EARLY] = [1.5, 2.5];
+
+/**
+ * Is a set more likely a typing slip than something lifted? {what: 'kg'|'reps', best, guess}, or null when it's believable. A missed decimal point is the
+ * usual one: 525 for 52.5. best: the set it's far beyond, or null the first time. guess: the number probably meant, or null.
+ * It's always asked and never corrected. sure: sets from this workout already known to be right.
+ */
+export function doubt(ex, { kg, reps }, workouts, { timed = false, sure = [] } = {}) {
+  const past = workouts.map((w) => (w.exercises || []).filter((e) => e.exId === ex.id && inSeconds(e) === timed).flatMap((e) => e.sets.filter(isWorking))).filter((s) => s.length);
+  const sets = [...past.flat(), ...sure];
+  const by = (f) => sets.reduce((a, s) => (!a || f(s) > f(a) ? s : a), null);
+  if (kg > 0 && !isAssisted(ex.id)) {
+    const top = by((s) => worth(s.kg || 0, s.reps || 1));
+    const lifted = past.filter((s) => s.some((x) => x.kg > 0)).length;
+    const slip = kg / 10;
+    if (!lifted) {
+      // Building up from the bar on the first day is as it should be, however big the steps.
+      if (kg >= (FIRST_MAX[loadKind(ex)] || 100) && !(top?.kg * FAR >= kg)) return { what: 'kg', best: null, guess: slip };
+    } else if (kg - top.kg > 5 && worth(kg, reps || 1) > worth(top.kg, top.reps || 1) * (lifted < BASELINE ? FAR_EARLY : FAR)) {
+      return { what: 'kg', best: top, guess: slip >= top.kg * 0.5 && slip <= top.kg * FAR ? slip : null };
+    }
+  }
+  const most = by((s) => s.reps || 0);
+  if (reps > (most ? Math.max(timed ? 180 : 30, most.reps * (timed ? 3 : 2)) : timed ? 300 : 50)) {
+    const [a, ...rest] = String(reps);
+    const slip = reps % 10 === 0 ? reps / 10 : rest.every((c) => c === a) ? Number(a) : null;
+    return { what: 'reps', best: most, guess: slip && (!most || slip <= most.reps * FAR) ? slip : null };
+  }
+  return null;
+}
 
 /** Was it a light workout? 'rough' is what it was called at first. */
 export const isLight = (feel) => feel === 'light' || feel === 'rough';

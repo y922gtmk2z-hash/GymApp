@@ -262,7 +262,7 @@ function overallCard(ctx, all, today) {
   const from = C.rangeStart(ui.range, today, first);
   const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12, area: true }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
-    h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started')),
+    h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', `${pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started'}${all.lifts && Object.keys(all.lifts).length > 1 ? `, over ${Object.keys(all.lifts).length} exercises` : ''}`)),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
     h('p.small.muted', what),
     chartBox(chart),
@@ -277,7 +277,7 @@ const areaOf = (ex) => AREAS.find(([, muscles]) => muscles.includes(ex?.primary)
 /** Exercises not done for this long wait behind a tap. */
 const LATELY = 42;
 
-/** How far an exercise has come since its first two sessions: '+12%', '+3 reps', '−10 kg help'. Null until there's something to compare. */
+/** How far an exercise has come since its first session: '+12%', '+3 reps', '−10 kg help'. Null until there's something to compare. */
 function comeOn(st, id, all) {
   if (Object.hasOwn(all.lifts, id)) { const n = Math.round(all.lifts[id]); return { n, text: signed(n) }; }
   const help = isAssisted(id);
@@ -285,7 +285,7 @@ function comeOn(st, id, all) {
   const ys = (help ? S.helpSeries : S.repsSeries)(id, st.workouts).map((p) => p.y);
   if (ys.length < START) return null;
   const best = help ? Math.min : Math.max;
-  const n = best(...ys.slice(-2)) - best(...ys.slice(0, 2));
+  const n = best(...ys.slice(-2)) - ys[0];
   if (help) { const v = round(fromKg(n, st.settings.units), 1); return { n: -n, text: signed(v, ` ${st.settings.units} help`) }; }
   return { n, text: signed(n, isTimed(id) ? ' sec' : Math.abs(n) === 1 ? ' rep' : ' reps') };
 }

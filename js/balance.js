@@ -260,7 +260,7 @@ export function problems(routine, args) {
  * A plan that needs a change, put right: {routine, fixes, days, goals, schedule, short}. Null when it's fine, there's nothing to be done, or it
  * was all put off lately (dismissed['balance:<key>']). args are the coach's: planCtx(st) with st, today.
  * fixes: the problems it solves. A goal only trained once that's now trained twice is one too, but never on its own.
- * Every change that isn't needed to solve them is left out.
+ * Every change that isn't needed to solve them is left out. left: what it couldn't solve, to be said and never passed off as fixed.
  */
 export function planCheck(args) {
   const { st, today } = args;
@@ -272,14 +272,15 @@ export function planCheck(args) {
   const wrong = problems(start, args);
   if (wrong.every(quiet)) return null;
   const goals = goalsOf(st, ctx.prefs, args.library);
-  const score = (r) => 10 * problems(r, args).length - sum(goals, (g) => Math.min(2, timesOn(g, r, ctx)));
+  // A workout that doesn't fit its time matters more than a muscle or two left just under target, so it's never kept to fill one.
+  const score = (r) => sum(problems(r, args), (p) => (p.type === 'long' ? 25 : 10)) - sum(goals, (g) => Math.min(2, timesOn(g, r, ctx)));
 
   let now = start;
   const orig = (id) => old.sessions.find((d) => d.id === id);
   const changed = () => changes(old.sessions, now.sessions).filter((d) => d.before && d.lines.length);
   // Making room can open up a place for something else, so look again until it settles: a plan put right stays right.
   for (let n = 0; n < 4; n++) {
-    const next = evenOut(now, args);
+    const next = toTime(evenOut(now, args), args, ctx);
     const best = score(next);
     if (best > score(now) - (n ? 10 : 0)) break;
     now = next;
@@ -310,7 +311,26 @@ export function planCheck(args) {
   const same = now.cards.length === start.cards.length && now.cards.every((c, i) => c === start.cards[i]);
   return { routine: same ? { ...now, cards: old.cards } : now, fixes: [...fixes, ...twice], days: changes(old.sessions, now.sessions),
     goals: goals.map((g) => { const on = now.sessions.filter((d) => d.exercises.some((e) => e.exId === liftIn(g, d, ctx)?.exId)); return { goal: g, exId: on[0] ? liftIn(g, on[0], ctx).exId : null, days: on.map((d) => d.id), times: timesOn(g, now, ctx) }; }),
-    schedule: { before: start.cards, after: now.cards, changed: !same, moved: movedIn(start.cards.filter((c) => now.cards.includes(c)), now.cards) }, left: still.filter((p) => p.type === 'close' || p.type === 'light') };
+    schedule: { before: start.cards, after: now.cards, changed: !same, moved: movedIn(start.cards.filter((c) => now.cards.includes(c)), now.cards) }, left: still.filter((p) => ['close', 'long', 'light'].includes(p.type)) };
+}
+
+/** Evening out can stop just short of the time. The last of it comes off a set at a time, from what there's most of and what comes last. Goals are never cut. */
+function toTime(routine, args, ctx) {
+  const mine = goalsOf(args.st, ctx.prefs, args.library);
+  let r = routine;
+  for (let n = 0; n < 12; n++) {
+    const long = problems(r, args).filter((p) => p.type === 'long').map((p) => p.day);
+    if (!long.length) break;
+    const cut = (d) => {
+      const goals = mine.map((g) => liftIn(g, d, ctx)?.exId);
+      const i = d.exercises.reduce((a, e, k) => (e.sets > 2 && !goals.includes(e.exId) && (a < 0 || e.sets >= d.exercises[a].sets) ? k : a), -1);
+      if (i >= 0) return { ...d, exercises: L.patch(d.exercises, i, { sets: d.exercises[i].sets - 1 }) };
+      const last = d.exercises.findLastIndex((e) => !goals.includes(e.exId));
+      return d.exercises.length > 3 && last >= 0 ? { ...d, exercises: L.remove(d.exercises, last) } : d;
+    };
+    r = { ...r, sessions: r.sessions.map((d) => (long.includes(d.id) ? cut(d) : d)) };
+  }
+  return r;
 }
 
 /** The plan as even as it gets, with its schedule seen to. */

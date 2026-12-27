@@ -568,7 +568,7 @@ function dockBody(st, w, next) {
       fix ? null : h('button.btn.icon.small', { type: 'button', 'aria-label': 'Machine taken? Swap exercise', onclick: () => swapSheet(i) }, icon('swap'))),
     steps('', { kg: s.kg, reps }, (v) => setKg(i, j, v), (v) => setReps(i, j, v)),
     then ? [h('div.small.muted.then-line', 'Then straight on, without a rest'), steps('then-', then, (v) => setThen(i, j, 'kg', v), (v) => setThen(i, j, 'reps', v))] : null,
-    fix ? [h('button.done-btn.save', { type: 'button', onclick: () => { picked = null; scrollToNext = true; render(); } }, 'Save'),
+    fix ? [h('button.done-btn.save', { type: 'button', onclick: () => saveSet(i, j) }, 'Save'),
       canDrop(st, w, e, j) && !s.drop && !e.sets[j + 1]?.drop ? h('button.link-btn.no-timer', { type: 'button', onclick: () => addDrop(i, j) }, 'Add a drop set') : null]
       : e.timed ? [h('button.done-btn.start', { type: 'button', 'aria-label': `Start the timer for ${label.toLowerCase()}`, onclick: () => startHold(i, j) }, icon('play'), doneText),
         h('button.link-btn.no-timer', { type: 'button', onclick: () => pressDone(i, j) }, 'Log it without the timer')]
@@ -578,6 +578,14 @@ function dockBody(st, w, next) {
 
 /** What the panel shows for set j, or for its drop set. */
 const numbers = (w, i, j, on) => { const e = w.exercises[i]; return on ? thenOf(e, j) || {} : { kg: e.sets[j].kg, reps: e.sets[j].reps ?? targetReps(e, j) }; };
+
+/** A set put right in the panel. */
+function saveSet(i, j) {
+  if (slip(i, j, () => saveSet(i, j))) return;
+  picked = null;
+  scrollToNext = true;
+  render();
+}
 
 /** The set in the panel was logged by mistake: it's there to do again. */
 function notDone() {
@@ -724,8 +732,86 @@ function pressDone(i, j) {
     toast('Enter your weight, then tap done');
     return;
   }
+  if (ex && slip(i, j, () => pressDone(i, j))) return;
   lastDoneAt = Date.now();
   toggleDone(i, j);
+}
+
+// ---------- Typing slips ----------
+
+/** What was said to be right about a set, so it's asked once and a later change is asked about again. */
+const claim = (s) => [s.kg, s.reps, s.then?.kg, s.then?.reps].join('|');
+
+/** 525 for 52.5: ask about a set nobody would believe, then carry on. True while it's being asked. */
+function slip(i, j, go) {
+  const w = aw();
+  const e = w.exercises[i];
+  const s = e.sets[j];
+  if (s.warmup || s.sure === claim(s)) return false;
+  const st = store.get();
+  const ex = exById(st, e.exId);
+  const sure = e.sets.filter((x, k) => k !== j && x.done && isMain(x));
+  const then = thenOf(e, j);
+  for (const [on, x] of [[false, { kg: s.kg, reps: s.reps ?? targetReps(e, j) }], ...(then ? [[true, then]] : [])]) {
+    const d = D.doubt(ex, x, st.workouts, { timed: !!e.timed, sure });
+    if (!d) continue;
+    askSlip(st, ex, x, d, !!e.timed).then((r) => {
+      if (r === null) { [...root().querySelectorAll('.dock input')].find((el) => el.dataset.k === `${i}:${j}:${on ? 'then-' : ''}${d.what}`)?.focus(); return; }
+      if (r === 'right') commitAW((a) => { const y = a.exercises[i].sets[j]; y.sure = claim(y); });
+      else if (on) setThen(i, j, d.what, d.guess);
+      else if (d.what === 'kg') setKg(i, j, d.guess);
+      else setReps(i, j, d.guess);
+      go();
+    });
+    return true;
+  }
+  return false;
+}
+
+/** 'right', 'fix' for the number probably meant, or null to change it by hand. */
+function askSlip(st, ex, s, d, timed) {
+  const u = units();
+  const say = (x) => (d.what === 'kg' ? fmtWeight(x, u) : countText(x, timed));
+  const typed = say(s[d.what]);
+  const name = ex.name.toLowerCase();
+  return new Promise((resolve) => {
+    let done = null;
+    sheet(`${typed}?`, (close) => {
+      const end = (r) => () => { done = r; close(); };
+      return h('div.stack',
+        h('p', d.best ? `Your best on ${name} so far is ${setText(d.best, u, timed)}.` : `That's a lot for a first time on ${name}.`),
+        d.guess ? h('button.btn.primary.big', { type: 'button', onclick: end('fix') }, `Use ${say(d.guess)}`) : h('button.btn.primary.big', { type: 'button', onclick: end(null) }, 'Change it'),
+        h('button.btn', { type: 'button', onclick: end('right') }, `${typed} is right`),
+        d.guess ? h('button.btn.ghost', { type: 'button', onclick: end(null) }, 'Change it') : null);
+    }, { onClose: () => resolve(done) });
+  });
+}
+
+/** The same for a whole workout before it's saved: ones added or changed afterwards, or ticked all at once. ids: [[i, j]]. False when there's something to change first. */
+async function settle(sets) {
+  const w = aw();
+  const st = store.get();
+  const others = st.workouts.filter((x) => x.id !== w.editingId);
+  const was = st.workouts.find((x) => x.id === w.editingId);
+  const left = [...sets];
+  while (left.length) {
+    const [i, j] = left[0];
+    const e = aw().exercises[i];
+    const s = e.sets[j];
+    const ex = exById(st, e.exId);
+    if (!ex || !isMain(s) || s.sure === claim(s)) { left.shift(); continue; }
+    // During a workout, sets were asked about one at a time, so a different one speaks for it too.
+    const known = (x) => x !== s && (x.sure === claim(x) || (!w.editingId && x.done && x.kg !== s.kg));
+    const sure = [...(was?.exercises || []).filter((x) => x.exId === e.exId).flatMap((x) => x.sets), ...e.sets.filter(known)].filter(isMain);
+    const d = D.doubt(ex, s, others, { timed: !!e.timed, sure });
+    if (!d) { left.shift(); continue; }
+    const r = await askSlip(st, ex, s, d, !!e.timed);
+    if (r === null) return false;
+    // The same number in the sets around it is the same slip.
+    const typed = s[d.what];
+    commitAW((a) => { for (const x of a.exercises[i].sets) if (isMain(x) && x[d.what] === typed) { if (r === 'fix') x[d.what] = d.guess; else x.sure = claim(x); } }, { rerender: true });
+  }
+  return true;
 }
 
 function undoLast() {
@@ -1447,12 +1533,16 @@ function endOf(w, now) {
 async function finish() {
   let w = aw();
   const end = endOf(w, Date.now()); // before any that weren't ticked are
-  const pending = w.exercises.flatMap((e) => e.sets.filter((s) => !s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup)).length;
+  const open = (s) => !s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup;
+  const where = (f) => w.exercises.flatMap((e, i) => e.sets.flatMap((s, j) => (f(s) ? [[i, j]] : [])));
+  const pending = where(open).length;
   if (pending && !w.editingId) {
     const r = await askUnticked(pending);
     if (r === 'cancel') return;
-    if (r === 'tick') commitAW((a) => { for (const e of a.exercises) for (let j = e.sets.length - 1; j >= 0; j--) { const s = e.sets[j]; if (!s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup) logSet(e, j); } });
+    if (r === 'tick' && !await settle(where(open))) return;
+    if (r === 'tick') commitAW((a) => { for (const e of a.exercises) for (let j = e.sets.length - 1; j >= 0; j--) { const s = e.sets[j]; if (open(s)) logSet(e, j); } });
   }
+  if (!await settle(where((s) => s.done && s.reps > 0))) return;
   const st = store.get();
   w = aw();
   const now = Date.now();

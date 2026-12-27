@@ -5,6 +5,8 @@ import { retarget } from '../js/routine.js';
 import { setText, setsText, usesWeight } from '../js/units.js';
 import { exerciseHistory, reasonText, REASON_TEXT, suggestNext } from '../js/engine.js';
 import { LIBRARY } from '../js/data.js';
+import { withSampleData } from '../js/sample.js';
+import { defaults } from '../js/schema.js';
 
 const ex = LIBRARY.find((e) => e.equip[0]?.includes('barbell') && e.type === 'compound');
 const exOf = (id) => LIBRARY.find((e) => e.id === id);
@@ -113,4 +115,38 @@ test('changing the style of the plan leaves a goal lift\'s reps alone', () => {
   const r = { active: true, sessions: [{ id: 'a', exercises: [ex('bench_bb'), ex('incline_bb')] }] };
   const [bench, incline] = retarget(r, 'strength', 'general', {}, ['bench_bb']).sessions[0].exercises;
   assert.deepEqual([bench.repMin, bench.repMax, incline.repMin, incline.repMax], [3, 6, 8, 12]);
+});
+
+test('a typing slip is asked about, and an honest jump never is', () => {
+  const by = (id) => LIBRARY.find((e) => e.id === id);
+  const did = (exId, ...days) => days.map((sets, i) => ({ date: `2026-01-${10 + i}`, exercises: [{ exId, sets: sets.map(([kg, reps]) => ({ kg, reps, done: true })) }] }));
+  const bench = did('bench_bb', [[50, 5]], [[50, 5]], [[50, 6]]);
+  const ask = (kg, reps, past = bench, id = 'bench_bb', o) => D.doubt(by(id), { kg, reps }, past, o);
+  assert.deepEqual([ask(525, 5).what, ask(525, 5).guess, ask(525, 5).best.kg], ['kg', 52.5, 50]);
+  assert.equal(ask(550, 5).guess, 55);
+  assert.equal(ask(80, 5).guess, null, 'nothing likely to have been meant');
+  for (const [kg, reps] of [[52.5, 5], [60, 5], [70, 1], [40, 15], [50, 12]]) assert.equal(ask(kg, reps), null, `${kg} x ${reps}`);
+  // Reps, and holds.
+  assert.deepEqual([ask(50, 60).what, ask(50, 60).guess, ask(50, 55).guess], ['reps', 6, 5]);
+  assert.equal(ask(0, 25, did('pushup', [[0, 20]]), 'pushup'), null);
+  assert.equal(ask(0, 100, did('pushup', [[0, 10]]), 'pushup').guess, 10);
+  assert.equal(ask(0, 90, [], 'plank', { timed: true }), null);
+  // The first time there's only common sense, and building up from the bar is fine.
+  assert.equal(ask(455, 5, []).guess, 45.5);
+  assert.equal(ask(60, 5, []), null);
+  assert.equal(ask(60, 5, [], 'bench_bb', { sure: [{ kg: 20, reps: 10 }] }), null);
+  assert.equal(ask(320, 5, [], 'leg_press', { sure: [{ kg: 310, reps: 5 }] }), null, 'one was already said to be right');
+  assert.equal(ask(40, 5, did('bench_bb', [[20, 10]])), null, 'still finding the weight');
+  // Light weights jump by a lot, and help on a machine isn't a weight.
+  assert.equal(ask(10, 10, did('lat_raise_cable', [[5, 10]], [[5, 10]], [[5, 10]]), 'lat_raise_cable'), null);
+  assert.equal(ask(60, 5, did('assisted_pullup', [[20, 5]], [[20, 5]], [[20, 5]]), 'assisted_pullup'), null);
+});
+
+test('nothing in the example is taken for a typing slip', () => {
+  const { workouts } = withSampleData(defaults(), '2026-12-24');
+  for (const w of workouts) for (const e of w.exercises) {
+    const x = exOf(e.exId);
+    const before = workouts.filter((o) => o.date < w.date);
+    for (const s of e.sets) if (!s.warmup && !s.drop) assert.equal(D.doubt(x, s, before, { timed: !!e.timed }), null, `${w.date} ${e.exId} ${s.kg} x ${s.reps}`);
+  }
 });
