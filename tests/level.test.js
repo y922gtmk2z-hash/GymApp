@@ -69,6 +69,17 @@ test('a lighter day changes nothing, a test day counts, and a long break starts 
   assert.equal(of(run([...squat, ...done('bench_bb', [80, 80, 80], { last: 100 }), bad]), 'push').sessions, 1);
 });
 
+test('a similar lift stands in, says so, and gives way to the real one', () => {
+  const at = (...ws) => of(run(ws.flat()), 'push');
+  const near = at(done('incline_db', [20, 20]), done('bench_bb', [60]));
+  assert.deepEqual([near.exId, near.sessions, near.finding, near.rough], ['incline_db', 2, true, true]);
+  assert.equal(at(done('incline_db', [20, 20, 20]), done('bench_bb', [60, 60])).rough, true);
+  const real = at(done('incline_db', [20, 20, 20]), done('bench_bb', [60, 60, 60]));
+  assert.deepEqual([real.exId, real.rough], ['bench_bb', false]);
+  assert.equal(at(done('bench_bb', [60])).rough, false);
+  assert.equal(at([]).rough, false);
+});
+
 test('the lift itself comes before anything converted, and dumbbells count as a pair', () => {
   const squat = done('squat_bb', [80, 80, 80]);
   const db = done('bench_db', [40, 40, 40]);

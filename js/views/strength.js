@@ -122,16 +122,17 @@ const each = (st, m) => (isPair(exById(st, m.exId)) ? ' each' : '');
 const labelOf = (m) => MOVEMENTS.find((x) => x.id === m.id);
 
 function moveRow(st, m) {
-  const { label, name } = labelOf(m);
+  const { label, name, lifts } = labelOf(m);
+  const takes = m.rough ? ` ${exName(st, lifts[0])} takes over once you've done it ${BASELINE} times.` : '';
   if (m.finding) {
     const left = BASELINE - m.sessions;
     return h('div.level-row', h('div.level-top', h('b', label), h('span.small.muted', 'Finding your level')),
-      h('div.small.muted', m.exId ? `${exName(st, m.exId)}: ${left} more session${left > 1 ? 's' : ''} to go.` : `Needs ${BASELINE} sessions of ${name}.`));
+      h('div.small.muted', m.exId ? `${exName(st, m.exId)}: ${left} more session${left > 1 ? 's' : ''} to go.${takes}` : `Needs ${BASELINE} sessions of ${name}.`));
   }
   const next = m.level < LEVELS.length ? `${LEVELS[m.level]} starts at about ${near(st, m.targets[m.level - 1])}${each(st, m)}.` : 'Top level.';
   const did = m.body ? `${m.reps ? `${countText(m.reps)}, ` : ''}like ${near(st, m.kg)} on a pulldown` : `about ${near(st, m.kg)}${each(st, m)}`;
   return h('div.level-row', h('div.level-top', h('b', label), h('b', LEVELS[m.level - 1])), levelBar(m.score),
-    h('div.small', `${exName(st, m.exId)}: ${did}. `, h('span.muted', next)));
+    h('div.small', `${exName(st, m.exId)}: ${did}. `, h('span.muted', next + takes)));
 }
 
 /** Whose levels they are: the weight is theirs, and says where it came from. */

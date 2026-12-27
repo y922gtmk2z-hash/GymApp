@@ -91,11 +91,11 @@ function pick(m, { workouts, library, weightKg, today }) {
   return { on: known(real) || known(near), next: [...real, ...near].sort((a, b) => b.sessions - a.sessions)[0] };
 }
 
-/** One movement: {id, exId, kg, reps, times, sessions, finding, score, level, targets}. kg is on the lift itself, and so are targets. For pull-ups (`body`) both are what it's worth on a pulldown. */
+/** One movement: {id, exId, kg, reps, times, sessions, finding, rough, score, level, targets}. rough: it's standing in for the real lift. kg is on the lift itself, and so are targets. For pull-ups (`body`) both are what it's worth on a pulldown. */
 function move(m, args) {
   const t = targets(m.id, args.standards, args.weightKg);
   const { on, next } = pick(m, args);
-  if (!on) return { id: m.id, finding: true, exId: next?.exId || null, sessions: next?.sessions || 0 };
+  if (!on) return { id: m.id, finding: true, exId: next?.exId || null, sessions: next?.sessions || 0, rough: !!next && next.times !== 1 };
   const score = scoreOf(on.kg * on.times, t);
   return { id: m.id, finding: false, ...on, rough: on.times !== 1, body: BODY.includes(on.exId), score, level: levelAt(score), targets: t.map((x) => x / on.times) };
 }
