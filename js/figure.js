@@ -36,12 +36,11 @@ export function joints(pose) {
     j.miss = Math.max(j.miss, miss);
     return [m, e];
   };
-  const el = pose.bend || -1;
-  [j.elbow, j.hand] = limb(j.sh, pose.hand, pose.arm, LEN.arm, LEN.fore, el);
+  [j.elbow, j.hand] = limb(j.sh, pose.hand, pose.arm, LEN.arm, LEN.fore, -1);
   [j.knee, j.foot] = limb(j.hip, pose.foot, pose.leg, LEN.thigh, LEN.shin, 1);
   const behind = (p, x) => [p[0] + x, p[1] - 0.8];
   const armFar = pose.hand2 || pose.arm2, legFar = pose.foot2 || pose.leg2;
-  if (armFar) [j.elbow2, j.hand2] = limb(j.sh, pose.hand2, pose.arm2, LEN.arm, LEN.fore, el);
+  if (armFar) [j.elbow2, j.hand2] = limb(j.sh, pose.hand2, pose.arm2, LEN.arm, LEN.fore, -1);
   else [j.elbow2, j.hand2] = [behind(j.elbow, 2), behind(j.hand, 2)];
   if (legFar) [j.knee2, j.foot2] = limb(j.hip, pose.foot2, pose.leg2, LEN.thigh, LEN.shin, 1);
   else [j.knee2, j.foot2] = [behind(j.knee, 2.4), behind(j.foot, 2.4)];
@@ -61,6 +60,7 @@ const swing = (a, b, k) => a + ((((b - a + 540) % 360) + 360) % 360 - 180) * k;
  * The pose part of the way from one frame to the next, k from 0 to 1. A hand or foot that stays put stays put. One that's pushed or pulled goes
  * in a straight line, and one that swings, as in a curl or a raise, goes round its joint, so no limb ever changes length on the way.
  * A foot that takes a step is picked up and put down.
+ * `sweep`: arms that come towards you look shorter on the way, so they go straight across. `clear`: a bar goes up past the face, then back over the head.
  */
 export function between(a, b, k) {
   if (k <= 0) return a;
@@ -81,7 +81,7 @@ export function between(a, b, k) {
     // Two hands on one handle stay on it.
     const held = [ja, jb].every((j) => far(j.hand, j.handL) < 8);
     for (const s of ['', 'L']) for (const [root, mid, end] of [['sh' + s, 'elbow' + s, 'hand' + s], [s ? 'hipL' : 'hipR', 'knee' + s, 'foot' + s]]) {
-      const line = still(end) || (held && end.startsWith('hand'));
+      const line = still(end) || ((held || a.sweep) && end.startsWith('hand'));
       out[mid] = line ? mix(ja[mid], jb[mid], k) : bone(at[root], root, mid);
       out[end] = line ? mix(ja[end], jb[end], k) : bone(out[mid], mid, end);
     }
@@ -95,20 +95,21 @@ export function between(a, b, k) {
     if (!n || has(hand) || has(arm)) {
       // The upper arm hardly turns in a curl, and the hand keeps its distance in a raise.
       const round = Math.abs(swing(angle(ja.sh, ja[elbow]), angle(jb.sh, jb[elbow]), 1) - angle(ja.sh, ja[elbow])) < 25 || Math.abs(far(ja.sh, ja[hand]) - far(jb.sh, jb[hand])) < 3;
-      if (!still(hand) && (a[arm] || b[arm] || a.bend !== b.bend || round)) out[arm] = turns('sh', elbow, hand);
-      else { out[hand] = mix(ja[hand], jb[hand], k); if (a.bend) out.bend = a.bend; }
+      if (!still(hand) && (a[arm] || b[arm] || round)) out[arm] = turns('sh', elbow, hand);
+      else { out[hand] = mix(ja[hand], jb[hand], k); if (a.clear) out[hand][0] = mix(ja[hand][0], jb[hand][0], k ** 3); }
     }
     if (!n || has(foot) || has(leg)) {
-      const round = !still(foot) && still(n ? 'foot' : 'foot2') && Math.abs(far(ja.hip, ja[foot]) - far(jb.hip, jb[foot])) < 1.5;
+      const up = n && has(foot) && ja[foot][1] - jb[foot][1] > 8 && Math.abs(jb[foot][1] - jb.foot[1]) < 6 && still('foot'); // onto a box
+      const round = !up && !still(foot) && still(n ? 'foot' : 'foot2') && Math.abs(far(ja.hip, ja[foot]) - far(jb.hip, jb[foot])) < 1.5;
       if (a[leg] || b[leg] || round) out[leg] = turns('hip', knee, foot);
       else {
         out[foot] = mix(ja[foot], jb[foot], k);
         const other = n ? 'foot' : 'foot2';
         const step = has('foot2') && far(ja[other], jb[other]) < 6 && Math.abs(ja[foot][0] - jb[foot][0]) > 8;
         if (step) {
-          const rise = Math.abs(ja[foot][1] - jb[foot][1]);
-          out[foot][1] -= Math.sin(k * Math.PI) * (4 + rise * 0.4);
-          if (rise > 8) out[foot][0] = mix(ja[foot][0], jb[foot][0], k * k); // up first, then over the edge
+          // Up first, then over the edge.
+          if (up) out[foot] = [mix(ja[foot][0], jb[foot][0], k * k), mix(ja[foot][1], jb[foot][1], Math.sin(Math.min(1, k * 2) * Math.PI / 2))];
+          out[foot][1] -= Math.sin(k * Math.PI) * 4;
         }
       }
       out[toe] = swing(angle(ja[foot], ja[toe]), angle(jb[foot], jb[toe]), k);
