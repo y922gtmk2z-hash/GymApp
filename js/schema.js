@@ -10,8 +10,10 @@ import { addDays, uid } from './util.js';
 
 export const VERSION = 16;
 
-/** Rest between sets, in seconds, until someone changes it. */
-export const DEFAULT_REST = 30;
+/** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
+export const DEFAULT_REST = { compound: 90, isolation: 60 };
+/** For more sets in less time. Everyone started on it once, so setup offers it, and nobody who has it is moved off it. */
+export const SHORT_REST = 30;
 
 export const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 
@@ -26,7 +28,7 @@ export function defaults() {
     settings: {
       units: 'kg',
       theme: 'dark',
-      restDefaults: { compound: DEFAULT_REST, isolation: DEFAULT_REST },
+      restDefaults: { ...DEFAULT_REST },
       restOverrides: {},
       autoWarmups: true,
       barKg: 20,
@@ -131,7 +133,7 @@ MIGRATIONS[4] = (s) => {
   const BY_GOAL = { muscle: { compound: 120, isolation: 75 }, strength: { compound: 180, isolation: 90 }, general: { compound: 90, isolation: 60 } };
   const out = JSON.parse(JSON.stringify({ ...s, version: 5 }));
   const chosen = s.settings?.restDefaults || {};
-  const now = { compound: chosen.compound ?? DEFAULT_REST, isolation: chosen.isolation ?? DEFAULT_REST };
+  const now = { compound: chosen.compound ?? SHORT_REST, isolation: chosen.isolation ?? SHORT_REST };
   out.settings = { ...out.settings, restDefaults: now };
   const fix = (xs, goal) => {
     for (const e of xs || []) {

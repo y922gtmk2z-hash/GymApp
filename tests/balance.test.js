@@ -19,6 +19,7 @@ const day = (id, xs, o = {}) => {
 /** 2 on, 1 off, 2 on, 1 off. */
 const stateOf = (days, goals = []) => {
   const st = { ...defaults(), onboarded: true, liftGoals: goals };
+  st.settings.restDefaults = { compound: 30, isolation: 30 }; // as the workouts here have
   st.game.goals = [{ from: '2026-01-05', n: 4 }];
   st.routine = { active: true, sessions: days, cards: days.flatMap((d, i) => [{ id: `c${i}`, day: d.id }, ...(i % 2 ? [{ id: `r${i}`, rest: true }] : [])]) };
   return st;

@@ -1,6 +1,6 @@
 // When the weight goes up: a line on each lift in Progress, and what a workout has earned on the finish screen. Rules are in js/steps.js.
 import { h, sheet } from '../ui.js';
-import { earned, lighterSoon, stepFor, NEAR } from '../steps.js';
+import { earned, fellShort, lighterSoon, stepFor, NEAR } from '../steps.js';
 import { BASELINE } from '../stats.js';
 import { winState } from '../win.js';
 import { whyWeight } from '../day.js';
@@ -71,6 +71,22 @@ export function winResult(st, w, win, today) {
   if (r.state === 'got') return h('p.win-line.good', h('b', win.kind === 'near' ? `You got it. ${name} goes ${isAssisted(win.exId) ? 'down' : 'up'} to ${to}.` : `You got it. ${to} on ${name.toLowerCase()}.`), win.kind === 'near' && lighterSoon(st, today) === 'next' ? h('span.small.muted', ` ${LIGHTER.next}`) : null);
   if (win.kind === 'new' || !r.toGo) return null;
   return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo)} to go on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
+}
+
+/** Finish screen: what was too heavy, said plainly, with what happens about it. */
+export function shortCard(st, w, today, { win = null } = {}) {
+  if (w.date !== today) return null;
+  const u = st.settings.units;
+  const list = fellShort(st, w, library(st), today).filter((s) => win?.kind !== 'near' || s.exId !== win.exId); // that one has its own line
+  if (!list.length) return null;
+  const says = (s) => {
+    const ex = exById(st, s.exId);
+    const to = loadText(s.next.kg, ex, u);
+    return `${setsText(s.low, u)}, under the ${s.min} asked for. ${s.next.kg === s.low[0].kg ? `Next time ${to} again, for ${countText(s.next.reps[0])}` : `Next time ${to}`}.`;
+  };
+  return h('div.card.flat', h('div.row', icon('dumbbell'), h('h3', 'Harder than planned')),
+    list.slice(0, 2).map((s) => h('div.ex-line', exIcon(exById(st, s.exId), '.sm'), h('span.grow', h('span.ex-name.block', exName(st, s.exId)), h('span.small.muted.num.block', says(s))))),
+    list.length > 2 ? h('p.small.muted', `And ${list.length - 2} more.`) : null);
 }
 
 function upCard(st, up, today, also) {

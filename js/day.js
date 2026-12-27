@@ -107,7 +107,7 @@ export function pushedInRow(workouts, today) {
  */
 export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {}) {
   const s = entry.sets[j];
-  if (!s || entry.test || entry.asked || !isWorking(s) || !s.kg || !ex) return null;
+  if (!s || entry.test || entry.asked || !isMain(s) || !s.done || !Number.isFinite(s.reps) || !s.kg || !ex) return null;
   const left = entry.sets.filter((x, k) => k > j && !x.done && isMain(x));
   if (!left.length || !left.some((x) => x.kg === s.kg)) return null;
   const kind = loadKind(ex);
@@ -118,19 +118,35 @@ export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {
     const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units, grid));
     return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
   }
-  if (s.reps <= entry.repMin - 2) {
+  // Below the range is too heavy, by however little. One rep under isn't worth a big step down, though.
+  if (s.reps < entry.repMin) {
     // Pushed too far: back to the usual weight, not below it.
     const { reason, usual } = entry.suggestion || {};
     const kg = reason === 'push' && isHarder(s.kg, usual, kind) ? usual : easeWeight(s.kg, 0.1, kind, units, grid);
+    if (s.reps === entry.repMin - 1 && kind !== 'assisted' && reason !== 'push' && kg < s.kg * 0.85) return null;
     return kg > 0 && isHarder(s.kg, kg, kind) ? { dir: 'down', kg, reps: entry.repMin, diff: entry.repMin - s.reps } : null;
   }
   return null;
 }
 
+/**
+ * Fewer reps than were filled in: the sets still to do at that weight start from what was really done, never from a number just missed. Worked out
+ * afresh from the sets that are done, so undoing or correcting one puts the rest right. `was` is what the plan filled in.
+ */
+export function follow(entry) {
+  if (entry.test || entry.timed) return;
+  const { sets } = entry;
+  for (const x of sets) if (!x.done && x.was) { x.reps = x.was; delete x.was; }
+  sets.forEach((s, j) => {
+    if (!s.done || !isMain(s) || !(s.reps > 0)) return;
+    for (const x of sets.slice(j + 1)) if (!x.done && isMain(x) && (x.kg ?? null) === (s.kg ?? null) && x.reps > s.reps) { x.was ??= x.reps; x.reps = s.reps; }
+  });
+}
+
 /** Use a new weight for the sets still to do. */
 export function retune(entry, j, { kg, reps }) {
   const e = clone(entry);
-  e.sets = e.sets.map((s, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps, aim: reps } : s));
+  e.sets = e.sets.map(({ was, ...s }, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps, aim: reps } : was ? { ...s, was } : s));
   return { ...e, asked: true };
 }
 

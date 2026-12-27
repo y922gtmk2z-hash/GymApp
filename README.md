@@ -7,8 +7,8 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 ## Using it
 
-1. **Set up my plan:** choose a training style, how often and how long you train, and the muscles for each workout. The app fills in the exercises. Had the app before? Tap **Restore backup** instead.
-2. **Start workout:** weights and reps are filled in. Tap **Done** after each set to log it and start the rest timer. Every set after the first starts from the reps you just did.
+1. **Set up my plan:** choose a training style, how often and how long you train, your rests, and the muscles for each workout. The app fills in the exercises. Had the app before? Tap **Restore backup** instead.
+2. **Start workout:** weights and reps are filled in. Tap **Done** after each set to log it and start the rest timer. If you get fewer than planned, the next set starts from what you just did.
    - **Drop set:** carrying on at a lighter weight? Tap **Drop set** beside **Done**, set the second weight and reps, then tap **Done** once for both. It starts from the weight you dropped to last time. Forgot one? Tap the set in the list, then **Add a drop set**.
 3. **Progress:** how much stronger you are, every exercise, your goals, past workouts and weight.
 
@@ -27,9 +27,10 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **What to enter:** barbells are the total with the bar. Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
 - **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
 - **Typed it wrong?** A weight or reps far beyond your best is checked with you before it's saved.
+- **Too heavy?** As soon as a set falls below its reps, the app offers a lighter weight for the rest. The finish screen says what happens next time.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
 - **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
-- **Rest:** 30 seconds to start with. Tap the countdown to change it for that exercise or all of them.
+- **Rest:** 90 seconds after big lifts and 60 after small ones, or 30 seconds for everything if you pick it in setup. Tap the countdown to change it for that exercise or all of them, or use Settings > During a workout.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a countdown.
 - **How to:** a moving picture at the speed to lift, steps and what to avoid, for every built-in exercise.
 - **Something hurts?** Tap **…** > **This hurts** to swap that exercise for a few weeks.

@@ -12,7 +12,7 @@ import { keepAwake, allowSleep } from '../wakelock.js';
 import { attempts, activeGoals, fromNone } from '../goals.js';
 import { moreReps, nearLifts } from '../ready.js';
 import { lighterSoon, maxKgAt, nextFor, soon, wentLight } from '../steps.js';
-import { earnedCard, winResult } from './steps.js';
+import { earnedCard, shortCard, winResult } from './steps.js';
 import { firstTry, winOf, winSet, winState } from '../win.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
@@ -76,7 +76,7 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   }
   return {
     exId: ex.id, muscle: ex.primary, repMin: rr.repMin, repMax: rr.repMax, group: planned.group || null,
-    restSec: rr.restSec ?? st.settings.restOverrides?.[ex.id] ?? st.settings.restDefaults?.[ex.type] ?? DEFAULT_REST,
+    restSec: rr.restSec ?? st.settings.restOverrides?.[ex.id] ?? st.settings.restDefaults?.[ex.type] ?? DEFAULT_REST[ex.type],
     note: '', suggestion: sug, sets, ...(isTimed(ex.id) ? { timed: true } : {}), ...(planned.test ? { test: planned.test } : {}), ...(deload ? { eased: true } : {}),
     ...(planned.was ? { was: planned.was.exId } : {}),
   };
@@ -349,7 +349,10 @@ function render() {
       const row = cur.querySelector('.set-line.next')?.getBoundingClientRect();
       const top = cur.getBoundingClientRect().top - box.top + el.scrollTop - head.offsetHeight - 12;
       const need = row && dockEl ? row.bottom - box.top + el.scrollTop - (box.height - dockEl.offsetHeight) + 14 : 0;
-      el.scrollTo({ top: Math.max(0, top, need), behavior: 'smooth' });
+      // Something to answer comes first: the panel says which set it is anyway.
+      const ask = cur.querySelector('.banner');
+      const seen = ask ? ask.getBoundingClientRect().top - box.top + el.scrollTop - head.offsetHeight - 12 : Infinity;
+      el.scrollTo({ top: Math.max(0, top, Math.min(need, seen)), behavior: 'smooth' });
     });
   }
   tick();
@@ -424,7 +427,7 @@ function surpriseCard(st, w, e, i, ex) {
   const to = loadText(r.kg, ex, units());
   const help = isAssisted(e.exId);
   return h('div.banner.info', { role: 'status' }, h('strong', r.dir === 'up' ? 'That looked easy' : 'Tougher than planned'),
-    h('span.small', `${e.sets[j].reps} reps at ${now}, and you were aiming for ${e.repMin === e.repMax ? e.repMin : `${e.repMin}–${e.repMax}`}. ${help ? (r.dir === 'up' ? 'Use less help' : 'Use more help') : r.dir === 'up' ? 'Go heavier' : 'Go lighter'} for the sets left?`),
+    h('span.small', `${e.sets[j].reps} reps at ${now}, and you were aiming for ${e.repMin === e.repMax ? e.repMin : `${e.repMin} to ${e.repMax}`}. ${help ? (r.dir === 'up' ? 'Use less help' : 'Use more help') : r.dir === 'up' ? 'Go heavier' : 'Go lighter'} for the sets left?`),
     h('div.row', h('button.btn.small.primary', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i] = D.retune(a.exercises[i], j, r); }, { rerender: true }) }, `Use ${to}`),
       h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].asked = true; }, { rerender: true }) }, `Stay at ${now}`)));
 }
@@ -582,6 +585,7 @@ const numbers = (w, i, j, on) => { const e = w.exercises[i]; return on ? thenOf(
 /** A set put right in the panel. */
 function saveSet(i, j) {
   if (slip(i, j, () => saveSet(i, j))) return;
+  commitAW((a) => D.follow(a.exercises[i]));
   picked = null;
   scrollToNext = true;
   render();
@@ -591,7 +595,7 @@ function saveSet(i, j) {
 function notDone() {
   if (!pickedSet(aw())) return;
   const { i, j } = picked;
-  commitAW((a, st) => { unlog(a.exercises[i].sets, j); if (lastLogged?.[0] === i && lastLogged[1] === j) st.timer = null; });
+  commitAW((a, st) => { unlog(a.exercises[i], j); if (lastLogged?.[0] === i && lastLogged[1] === j) st.timer = null; });
   if (lastLogged?.[0] === i && lastLogged[1] === j) lastLogged = null;
   render();
 }
@@ -678,9 +682,11 @@ function setKg(i, j, kg) {
   commitAW((a) => {
     const sets = a.exercises[i].sets;
     const old = sets[j].kg ?? null;
-    sets[j].kg = kg;
+    // At another weight it's the plan's reps again.
+    const put = (x) => { x.kg = kg; if (x.was) { x.reps = x.was; delete x.was; } };
+    put(sets[j]);
     if (!isMain(sets[j])) return;
-    for (let k = j + 1; k < sets.length; k++) if (!sets[k].done && isMain(sets[k]) && (sets[k].kg ?? null) === old) sets[k].kg = kg;
+    for (let k = j + 1; k < sets.length; k++) if (!sets[k].done && isMain(sets[k]) && (sets[k].kg ?? null) === old) put(sets[k]);
   });
 }
 
@@ -692,7 +698,8 @@ function setThen(i, j, key, v) {
 function setReps(i, j, n) {
   commitAW((a) => {
     const s = a.exercises[i].sets[j];
-    s.aim ??= s.reps ?? targetReps(a.exercises[i], j); // what was filled in, to know what's missing
+    s.aim ??= s.was ?? s.reps ?? targetReps(a.exercises[i], j); // what was filled in, to know what's missing
+    delete s.was;
     s.reps = n === null ? null : Math.round(n);
   });
 }
@@ -819,7 +826,7 @@ function undoLast() {
   const [i, j] = lastLogged;
   lastLogged = null;
   picked = null;
-  commitAW((a, st) => { const s = a.exercises[i]?.sets[j]; if (s) unlog(a.exercises[i].sets, j); if (s && heldFor && a.exercises[i].timed) s.reps = heldFor; st.timer = null; });
+  commitAW((a, st) => { const s = a.exercises[i]?.sets[j]; if (s) unlog(a.exercises[i], j); if (s && heldFor && a.exercises[i].timed) s.reps = heldFor; st.timer = null; });
   focusEx = i;
   lastDoneAt = 0;
   heldFor = null;
@@ -856,14 +863,17 @@ function logSet(e, j) {
   s.at = Date.now();
   delete s.then;
   if (drop?.reps > 0) e.sets.splice(j + 1, 0, { ...drop, done: true, warmup: false, drop: true });
+  D.follow(e);
 }
 
 /** Take back a logged set. Its drop set goes back to being switched on. */
-function unlog(sets, j) {
+function unlog(e, j) {
+  const { sets } = e;
   const s = sets[j];
   s.done = false;
   if (sets[j + 1]?.drop) s.then = { kg: sets[j + 1].kg, reps: sets[j + 1].reps };
   while (sets[j + 1]?.drop) sets.splice(j + 1, 1);
+  D.follow(e);
 }
 
 /** For a set that's already logged. It's done, so it goes in like that and opens in the panel to put right. */
@@ -1624,6 +1634,7 @@ function summary(id, less, win, redraw, close) {
     h('p.muted', weekLine(st)),
     less.length ? lessCard(st, w, less, redraw) : null,
     less.length ? null : earnedCard(st, w, todayFn(), win), // what goes up depends on the answer
+    less.length ? null : shortCard(st, w, todayFn(), { win }),
     h('div.tiles',
       h('div.tile', h('div.v', fmtDuration(w.durationSec)), h('div.l', 'Duration')),
       sets ? h('div.tile', h('div.v', String(sets)), h('div.l', sets === 1 ? 'Set' : 'Sets')) : null,

@@ -79,7 +79,11 @@ test('a set far off the plan suggests a new weight for the rest', () => {
   const done = (reps, o) => entry({ sets: [set(100, reps, { done: true, ...o }), set(100, 8), set(100, 8)] });
   assert.deepEqual(D.surprise(done(12), 0, ex, 'kg'), { dir: 'up', kg: 102.5, reps: 6, diff: 2 });
   assert.deepEqual(D.surprise(done(4), 0, ex, 'kg'), { dir: 'down', kg: 90, reps: 6, diff: 2 });
-  for (const r of [5, 6, 8, 10, 11]) assert.equal(D.surprise(done(r), 0, ex, 'kg'), null, `${r} reps is close enough`);
+  assert.deepEqual(D.surprise(done(5), 0, ex, 'kg'), { dir: 'down', kg: 90, reps: 6, diff: 1 }, 'under the range is too heavy, by however little');
+  assert.equal(D.surprise(done(0), 0, ex, 'kg').kg, 90, 'and none at all is too');
+  const small = (reps) => D.surprise(entry({ exId: 'curl_db', suggestion: { kg: 6, reps: [8, 8] }, sets: [set(6, reps, { done: true }), set(6, 8)] }), 0, exOf('curl_db'), 'kg');
+  assert.deepEqual([small(5), small(4).kg], [null, 4], 'one rep under isn\'t worth a third less');
+  for (const r of [6, 8, 10, 11]) assert.equal(D.surprise(done(r), 0, ex, 'kg'), null, `${r} reps is close enough`);
   assert.equal(D.surprise({ ...done(12), asked: true }, 0, ex, 'kg'), null);
   assert.equal(D.surprise(done(12), 0, ex, 'kg', 100), null, 'nothing heavier to use');
   assert.equal(D.surprise(entry({ sets: [set(100, 12, { done: true })] }), 0, ex, 'kg'), null, 'no sets left');
@@ -149,4 +153,23 @@ test('nothing in the example is taken for a typing slip', () => {
     const before = workouts.filter((o) => o.date < w.date);
     for (const s of e.sets) if (!s.warmup && !s.drop) assert.equal(D.doubt(x, s, before, { timed: !!e.timed }), null, `${w.date} ${e.exId} ${s.kg} x ${s.reps}`);
   }
+});
+
+test('after a set that fell short, the next ones start from what was really done', () => {
+  const e = entry({ sets: [set(50, 5, { warmup: true, done: true }), set(100, 2, { done: true }), set(100, 6), set(100, 6), set(90, 6)] });
+  const reps = () => e.sets.slice(1).map((s) => s.reps);
+  D.follow(e);
+  assert.deepEqual(reps(), [2, 2, 2, 6], 'another weight keeps the plan\'s');
+  Object.assign(e.sets[1], { reps: 4 });
+  D.follow(e);
+  assert.deepEqual(reps(), [4, 4, 4, 6], 'corrected');
+  Object.assign(e.sets[2], { done: true, reps: 8 });
+  D.follow(e);
+  assert.deepEqual(reps(), [4, 8, 4, 6], 'never more than the plan or the worst set');
+  Object.assign(e.sets[1], { done: false });
+  D.follow(e);
+  assert.deepEqual(reps(), [4, 8, 6, 6], 'undone');
+  Object.assign(e.sets[1], { done: true, reps: 2 });
+  D.follow(e);
+  assert.deepEqual(D.retune(e, 2, { kg: 90, reps: 6 }).sets.slice(3).map((s) => [s.kg, s.reps, s.was]), [[90, 6, undefined], [90, 6, undefined]], 'a lighter weight starts from the plan again');
 });
