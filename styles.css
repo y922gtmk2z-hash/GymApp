@@ -622,7 +622,9 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .home-line + .home-line { border-top: 1px solid var(--line); }
 .home-line > .ic:first-child { width: 1.25rem; height: 1.25rem; color: var(--muted); }
 .home-line b { white-space: nowrap; }
-.home-line.two .grow { min-width: 0; line-height: 1.25; }
+.home-line .grow { min-width: 0; }
+.home-line .grow > .clip { display: block; }
+.home-line.two .grow { line-height: 1.25; }
 .home-line.two .grow > span { display: block; }
 .home-lines .home-line:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .stack.home { --gap: 10px; }

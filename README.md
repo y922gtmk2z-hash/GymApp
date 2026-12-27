@@ -23,7 +23,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 ### In the gym
 - **Light, Normal or Push:** choose before the first set. Light has less weight and a set fewer, and doesn't count towards your strength. Push adds a set to your two main lifts and tries the next weight where you've nearly earned it.
-- **Weights:** reach the top of the reps on every set and the weight goes up next time. Where the next weight is a big jump, a few extra reps come first. Tap **Why?** to see how a weight was worked out.
+- **Weights:** reach the top of the reps on every set and the weight goes up next time. Where the next weight is a big jump, a few extra reps come first, and it says how many. Tap **Why?** to see how a weight was worked out.
 - **What to enter:** barbells are the total with the bar. Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
 - **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
 - **Typed it wrong?** A weight or reps far beyond your best is checked with you before it's saved.
@@ -34,7 +34,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **How to:** a moving picture at the speed to lift, steps and what to avoid, for every built-in exercise.
 - **Something hurts?** Tap **…** > **This hurts** to swap that exercise for a few weeks.
 - **How long it takes:** after three workouts, times go by your own pace, so they get closer to what your workouts really take.
-- **Short on time?** Tap **Shorten**, or **Quick workout** for one of about 15 minutes. Quick ones are extra: your plan carries on where it was.
+- **Short on time?** Tap **Shorten** for fewer sets, or **Quick workout** for one of about 15 minutes. Quick ones are extra: your plan carries on where it was.
 
 ### Goals and progress
 - **Goals:** Progress suggests some, or set your own, such as bench press 60 kg by June. The app trains it, plans lighter weeks and a test day, and says when you'll get there. Ahead or behind, it offers what to do about it. Lifts for a goal are marked.

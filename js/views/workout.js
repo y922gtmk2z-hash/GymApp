@@ -476,7 +476,7 @@ function whySheet(i) {
   ].filter(Boolean);
   const m = moreReps(ex, { ...st, library: library(st), today: todayFn() });
   sheet(e.suggestion ? `Why ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : e.suggestion.kg ? loadText(e.suggestion.kg, ex, u) : e.timed ? 'this long' : 'these reps'}?` : 'Why this?', (close) => h('div.stack',
-    h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex))),
+    h('p', D.whyWeight(e.suggestion, null, weighted(st, w, e, ex), u)),
     hist.length ? h('div', h('h3', 'Last times'), hist.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u, isTimed(e.exId)))))) : null,
     m ? liftsList(st, m.gain, 'Lifts for the same muscles') : null,
     h('div.stack.tight', h('h3', `Why ${ex.name.toLowerCase()}?`), h('p.small.muted', reasons.join(' '))),
@@ -968,7 +968,7 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`), goalLine(st, e.exId)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? loadText(sug.kg, ex, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug))) : h('div.muted', isAssisted(e.exId) ? 'First time: start with about half your weight as help, then change it to suit.' : kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? loadText(sug.kg, ex, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug, u))) : h('div.muted', isAssisted(e.exId) ? 'First time: start with about half your weight as help, then change it to suit.' : kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? countRow(st, w, e, i, ex) : null,

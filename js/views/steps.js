@@ -4,7 +4,7 @@ import { earned, lighterSoon, stepFor, NEAR } from '../steps.js';
 import { BASELINE } from '../stats.js';
 import { winState } from '../win.js';
 import { whyWeight } from '../day.js';
-import { countText, fmtWeight, loadText, setsText } from '../units.js';
+import { countText, fmtWeight, loadText, rangeText, setsText } from '../units.js';
 import { isAssisted } from '../data.js';
 import { fmtDate } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
@@ -19,7 +19,7 @@ function standing(s, u) {
   if (s.state === 'up') return path(s, u);
   if (s.finding) return `${wt(s, s.kg, u)} · finding your level`;
   if (s.state === 'max') return `${fmtWeight(s.kg, u)}, your heaviest`;
-  return `${path(s, u)} · ${{ hold: s.toGo ? `${countText(s.toGo)} to go` : 'once more first', range: 'new reps', down: 'easing back' }[s.state]}`;
+  return `${path(s, u)} · ${{ hold: !s.toGo ? 'once more first' : s.toGo <= NEAR ? `${countText(s.toGo)} to go` : `get ${s.repMax} on every set`, range: 'new reps', down: 'easing back' }[s.state]}`;
 }
 
 /** On a lift's page: its next weight and how close it is. Tap for why. Null when there's none to say. */
@@ -32,9 +32,17 @@ export function stepLine(st, today, exId) {
     h('span.grow.num', h('span.muted', 'Next: '), text), ready ? h('span.badge.good', 'Ready') : null, icon('chev_r', '.go'));
 }
 
+/** Every set in the range is what the plan asked for, so it's never put as falling short. */
+function asAsked(s) {
+  const [last] = s.last;
+  const reps = last.sets.filter((x) => (x.kg || 0) === s.kg).map((x) => x.reps);
+  if (!last.repMin || !reps.length) return '';
+  return reps.every((r) => r >= last.repMin) ? `You did what was asked last time: ${rangeText(last)} reps on ${['your set', 'both sets'][reps.length - 1] || `all ${reps.length} sets`}. ` : '';
+}
+
 function stepSheet(st, today, s) {
   const u = st.settings.units;
-  const text = s.state === 'hold' && s.toGo ? `Get ${countText(s.repMax)} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}. You were ${countText(s.toGo)} short in all last time.` : whyWeight(s.next);
+  const text = s.state === 'hold' && s.toGo ? `${asAsked(s)}Get ${countText(s.repMax)} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}.` : whyWeight(s.next, null, true, u);
   const lighter = lighterSoon(st, today);
   sheet(`${exName(st, s.exId)}: ${path(s, u)}`, h('div.stack',
     h('p', text),
@@ -62,7 +70,7 @@ export function winResult(st, w, win, today) {
   const to = r.to && loadText(r.to, exById(st, win.exId), st.settings.units);
   if (r.state === 'got') return h('p.win-line.good', h('b', win.kind === 'near' ? `You got it. ${name} goes ${isAssisted(win.exId) ? 'down' : 'up'} to ${to}.` : `You got it. ${to} on ${name.toLowerCase()}.`), win.kind === 'near' && lighterSoon(st, today) === 'next' ? h('span.small.muted', ` ${LIGHTER.next}`) : null);
   if (win.kind === 'new' || !r.toGo) return null;
-  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo)} short on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
+  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo)} to go on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
 }
 
 function upCard(st, up, today, also) {

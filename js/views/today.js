@@ -18,6 +18,7 @@ import { goalLine as homeGoal } from './goals.js';
 import { strengthBar } from './strength.js';
 import * as store from '../store.js';
 import { liftsUp } from '../steps.js';
+import { shortenSession } from '../engine.js';
 import { winOf, winState } from '../win.js';
 import { loadText, rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
@@ -289,9 +290,13 @@ function quickButtons(ctx) {
 /** Not enough time today: cut the session down, keep the most important work. */
 function shortSheet(ctx, s) {
   const full = sessionMinutes(s);
+  const times = [15, 20, 30, 45].filter((m) => m < full);
+  // Rests that are short already stay as they are.
+  const quick = times.filter((m) => shortenSession(s, m, ctx.state.builder.focus).exercises.some((e) => e.restSec < s.exercises.find((x) => x.exId === e.exId).restSec)).pop();
   sheet('Short on time?', (close) => h('div.stack',
-    h('p.muted', `${s.name} takes about ${full} minutes. Pick what you have and it keeps the most important lifts, with shorter rests. Your plan stays the same.`),
-    h('div.chip-grid.two', [15, 20, 30, 45].filter((m) => m < full).map((m) => h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
+    h('p.muted', `${s.name} takes about ${full} minutes. Pick what you have and it keeps the most important lifts, with fewer sets. Your plan stays the same.`),
+    quick ? h('p.small.muted', `For ${quick} minutes or less, the rests are shorter too.`) : null,
+    h('div.chip-grid.two', times.map((m) => h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
 }
 
 /** A workout to choose: what it trains, how long it takes and when it was last done. */

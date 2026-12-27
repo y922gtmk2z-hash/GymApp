@@ -1,5 +1,5 @@
 // Adjusting to the day: a light workout or a harder one, a new weight when a set surprises, and why each number is what it is. Pure.
-import { addIncrement, easeWeight, fewerReps, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
+import { addIncrement, easeWeight, fewerReps, fmtWeight, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
 import { inSeconds, isAssisted, isMain } from './data.js';
 import { BASELINE, isWorking, worth } from './stats.js';
 import { easingBack } from './engine.js';
@@ -197,7 +197,12 @@ const WHY_KEPT = {
 };
 
 /** Why the weight is what it is, in a sentence or two. */
-export function whyWeight(sug, days = null, weighted = true) {
+export function whyWeight(sug, days = null, weighted = true, units = 'kg') {
+  if (sug?.earn && sug.kg) {
+    const then = `${sug.earn.reps} reps on every set, then it goes to ${fmtWeight(sug.earn.kg, units)}`;
+    if (sug.reason === 'reps') return `Same weight, one more rep on each set. The next weight up is a big jump, so it's earned with a few more reps than usual: ${then}.`;
+    if (sug.reason === 'earn') return `You're at the top of your rep range, but the next weight up is a big jump. A few more reps here first: ${then}.`;
+  }
   if (sug?.kept && WHY_KEPT[sug.reason]) return WHY_KEPT[sug.reason];
   if (sug?.kept && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one. The next weight down is a big drop, so it's the same one with fewer reps.`;
   if (sug?.help && WHY_HELP[sug.reason]) return WHY_HELP[sug.reason];

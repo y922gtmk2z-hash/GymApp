@@ -356,6 +356,7 @@ function renderLift(root, ctx, id) {
   stack.append(h('section.card', { 'aria-label': exName(st, id) },
     h('div.lift-top', howBtn(st, id), h('div.grow', h('div.small.muted', muscleText([ex.primary])), goalLine(st, id))),
     stepLine(st, today, id),
+    dipped(st, id) ? h('p.small.muted', 'The weight went up last time, so the graph can dip for a session or two. That\'s normal: the reps come back.') : null,
     byReps ? h('div.tiles', tile(timed ? `${most} sec` : String(most), timed ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions'))
       : help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
         : h('div.tiles', { class: lifted.length > 2 ? 'three' : '' }, lifted),
@@ -370,6 +371,13 @@ function renderLift(root, ctx, id) {
       icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Best set ${fmtWeight(p.kg, units)} × ${p.reps}` : p.type === 'weight' ? `${help ? 'Least help' : 'Heaviest'} ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. They start from your third session.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
+}
+
+/** Did the last session go up in weight, and look weaker for it? */
+function dipped(st, id) {
+  if (isAssisted(id)) return false;
+  const [now, was] = E.exerciseHistory(id, st.workouts).map((x) => ({ kg: Math.max(...x.sets.map((s) => s.kg || 0)), y: Math.max(...x.sets.map((s) => S.worth(s.kg || 0, s.reps))) }));
+  return !!was && was.kg > 0 && now.kg > was.kg && now.y < was.y;
 }
 
 /** The path from where a goal started to its number, for the lift on show. */
