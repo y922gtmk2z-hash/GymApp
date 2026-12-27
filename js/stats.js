@@ -135,7 +135,7 @@ export function exerciseBests(exId, workouts) {
 /**
  * The best set ever for each exercise: [{exId, kg, reps, date, heaviest}], in the order they were first done. The first time it was done, if more than once.
  * Best is the same as for a record: worth the most for one rep; the least help on an assisted machine; the most reps, or seconds, without a weight.
- * heaviest: the most ever lifted when that was in another set, or null. Lighter sessions only count when there's nothing else.
+ * heaviest: {kg, reps}, the most ever lifted when that was in another set, or null. Lighter sessions only count when there's nothing else.
  */
 export function bestSets(workouts) {
   const by = new Map();
@@ -153,7 +153,7 @@ export function bestSets(workouts) {
     const top = (by) => sets.reduce((a, s) => { const [x, y] = [by(s), by(a)]; const i = x.findIndex((v, k) => Math.abs(v - y[k]) > 1e-9); return i >= 0 && x[i] > y[i] ? s : a; });
     const best = top(rank);
     const heavy = top((s) => [s.kg, s.reps]);
-    return { exId, ...best, heaviest: !help && !plain && heavy.kg > best.kg ? heavy.kg : null };
+    return { exId, ...best, heaviest: !help && !plain && heavy.kg > best.kg ? { kg: heavy.kg, reps: heavy.reps } : null };
   });
 }
 

@@ -154,7 +154,7 @@ test('the best set on every exercise', () => {
   ];
   ws[4].exercises[0].timed = true;
   const best = Object.fromEntries(S.bestSets(ws).map((b) => [b.exId, [b.kg, b.reps, b.date, b.heaviest]]));
-  assert.deepEqual(best.row_bb, [36, 10, '2026-11-01', 40], 'the strongest set, when it was first done, and the most ever lifted');
+  assert.deepEqual(best.row_bb, [36, 10, '2026-11-01', { kg: 40, reps: 3 }], 'the strongest set, when it was first done, and the most ever lifted');
   assert.deepEqual(best.curl_bb, [15, 15, '2026-11-04', null], 'the heavier of two long sets');
   assert.deepEqual(best.pushup, [0, 12, '2026-11-04', null]);
   assert.deepEqual(best.plank, [0, 60, '2026-11-05', null]);

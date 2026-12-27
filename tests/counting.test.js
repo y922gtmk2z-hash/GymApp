@@ -15,7 +15,7 @@ test('a barbell weight is the total, and adds up in words', () => {
   assert.equal(barText(100, kg).text, '100 kg in total: 20 kg bar + 25 + 15 each side.');
   assert.equal(barText(20, kg).text, '20 kg in total: just the bar.');
   assert.match(barText(null, kg).text, /bar included.*20 kg/);
-  assert.match(barText(61, kg).text, /0\.5 kg short/);
+  assert.match(barText(61, kg).text, /20 each side \(1 kg short\)/);
   assert.match(barText(21, kg).text, /no plates that fit/);
   assert.equal(barText(95 * LB, { ...kg, units: 'lb' }).text, '95 lb in total: 45 lb bar + 25 each side.');
   assert.match(countHelp(ex('squat_bb'), { settings: kg })[0][1], /20 kg bar with 10 kg on each side is 40 kg/);

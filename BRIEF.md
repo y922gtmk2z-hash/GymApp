@@ -62,7 +62,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 ### Progress
 - **How much stronger you are overall,** as one percentage, and a graph in kg of what you could lift once. Both can be narrowed to one area of the body.
 - **Strength level:** Weak, Capable, Strong or Powerful for your weight, with the lifts behind it.
-- **One list of exercises:** best set, how far it's come, and whether it's stuck.
+- **One list of exercises:** best set, how far it's come, and whether it's stuck. Each has its own page: what was really lifted first, then the estimated max, as a guide.
 - Records say what was lifted and what it beat. They start from an exercise's third session.
 - One weekly streak, based on a weekly goal that rest days don't break.
 

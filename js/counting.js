@@ -3,6 +3,7 @@
 import { displayWeight, loadKind, usesWeight } from './units.js';
 import { isAssisted, isTimed } from './data.js';
 import { loadingFor } from './loading.js';
+import { round } from './util.js';
 
 /** One in each hand (or a pulley on each side). */
 const PAIRS = ['bench_db', 'incline_db', 'db_fly', 'cs_row_db', 'ohp_db', 'arnold_press', 'lat_raise_db', 'rear_delt_fly', 'curl_db', 'incline_curl', 'hammer_curl',
@@ -46,7 +47,7 @@ export function barText(kg, settings) {
   if (Number(w) < l.bar) return { low: true, text: `${w} ${u} is less than your ${l.bar} ${u} bar. Did you count the bar?` };
   if (!l.perSide.length && !l.remainder) return { low: false, text: `${w} ${u} in total: just the bar.` };
   const plates = l.perSide.length ? `${l.perSide.join(' + ')} each side` : 'no plates that fit';
-  return { low: false, text: `${w} ${u} in total: ${l.bar} ${u} bar + ${plates}${l.remainder ? ` (${l.remainder} ${u} short)` : ''}.` };
+  return { low: false, text: `${w} ${u} in total: ${l.bar} ${u} bar + ${plates}${l.remainder ? ` (${round(l.remainder * 2, 2)} ${u} short)` : ''}.` };
 }
 
 /** What to enter, with an example: [['Weight', text], ['Reps', text]]. Nothing for what can only be counted one way. */
