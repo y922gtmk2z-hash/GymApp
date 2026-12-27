@@ -392,7 +392,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
 .tiles.three .tile .v { font-size: 1.15rem; }
 .tile.tap { position: relative; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; display: flex; flex-direction: column; }
 .tile.tap .go { position: absolute; top: 12px; right: 8px; }
-.tile .part { white-space: nowrap; }
+.part { white-space: nowrap; }
 .tile .l { font-size: .8rem; color: var(--muted); font-weight: 550; }
 
 /* ---------- Messages ---------- */

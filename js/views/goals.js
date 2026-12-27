@@ -121,25 +121,33 @@ export function renderGoals(stack, ctx) {
   if (add) stack.append(add);
 }
 const mainGoal = (gs) => gs.find((x) => x.plan) || gs[0];
-/** Where a goal is now, in whole numbers, because it's worked out. Never rounded up to a target that isn't reached. */
+/** Where a goal is now, in whole numbers, because it's worked out. Never rounded up to a target that isn't reached, or down from one that is. */
 function unitless(g, v, u) {
   if (g.kind === 'reps') return String(Math.round(v));
-  const n = Math.round(fromKg(v, u));
-  return v >= g.target ? fmtWeight(v, u).replace(` ${u}`, '') : String(n >= fromKg(g.target, u) ? Math.floor(fromKg(v, u)) : n);
+  const [now, to] = [fromKg(v, u), fromKg(g.target, u)];
+  const n = Math.round(now);
+  return v < g.target ? String(n >= to ? Math.floor(now) : n) : now - to < 0.5 ? fmtWeight(g.target, u, { unit: false }) : String(n);
+}
+/** A weight goal goes by an estimate until it's reached. Then it's what was really lifted. {about, value} */
+function standing(g, s, u) {
+  const got = g.kind === 'kg' && s.state === 'reached';
+  return { about: g.kind === 'kg' && !got, value: got ? fmtWeight(s.best, u, { unit: false }) : unitless(g, s.now, u), word: got ? 'lifted' : 'now' };
 }
 
 /** Where it is now, where it should be, where it's heading, and what to do about it. */
 function goalCard(st, g, today) {
   const u = st.settings.units;
   const s = goalStatus(st, g, today);
+  const at = standing(g, s, u);
   const span = g.target - g.start || 1;
   const mark = ['on_track', 'behind'].includes(s.state) && s.expected > g.start ? Math.min(100, ((s.expected - g.start) / span) * 100) : null;
   const unit = g.kind === 'reps' ? (isTimed(g.exId) ? 'sec' : Math.round(s.now) === 1 ? 'rep' : 'reps') : u;
   return h('section.card.goal-main', { 'aria-label': `Goal: ${goalTitle(st, g)}` },
     h('div.row.between.nowrap', h('h2', exName(st, g.exId)), stateBadge(st, g, s, today)),
-    h('div.goal-now', h('div', h('span.big.num', unitless(g, s.now, u)), h('b', ` ${unit} now`)), h('div.to', h('b.num', fmtGoal(g, g.target, u)), h('span.small.muted', `by ${farDate(g.by, today)}`))),
+    h('div.goal-now', h('div', at.about ? h('b', 'About ') : null, h('span.big.num', at.value), h('b', ` ${unit} ${at.word}`)), h('div.to', h('b.num', fmtGoal(g, g.target, u)), h('span.small.muted', `by ${farDate(g.by, today)}`))),
     h('div.stack.tight', bar(s.pct, 100, { cls: `.thick${s.state === 'behind' ? '.warn' : '.good'}`, mark, label: `Progress to ${goalTitle(st, g)}` }),
-      mark !== null ? h('p.tiny.muted', `The line is where the plan has you by now: ${fmtGoal(g, s.expected, u)}.`) : null),
+      mark !== null ? h('p.tiny.muted', `The line is where the plan has you by now: ${fmtGoal(g, s.expected, u)}.`) : null,
+      at.about ? h('p.tiny.muted', `Estimated from your sets. Reached when you lift ${fmtGoal(g, g.target, u)}.`) : null),
     heading(st, g, s, today),
     h('button.goal-open', { type: 'button', onclick: () => weeksSheet(g.id) }, h('span.grow.small', thisWeek(st, g, s, today) || 'Week by week'), icon('chev_r', '.go')));
 }
@@ -147,7 +155,8 @@ function goalCard(st, g, today) {
 function goalRow(st, g, today) {
   const u = st.settings.units;
   const s = goalStatus(st, g, today);
-  return h('button.nav-row', { type: 'button', onclick: () => weeksSheet(g.id) }, h('span.grow', h('b', exName(st, g.exId)), h('span.small.muted.num', `${unitless(g, s.now, u)} of ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by)}`)), stateBadge(st, g, s, today), icon('chev_r', '.go'));
+  const at = standing(g, s, u);
+  return h('button.nav-row', { type: 'button', onclick: () => weeksSheet(g.id) }, h('span.grow', h('b', exName(st, g.exId)), h('span.small.muted.num', `${at.about ? 'About ' : ''}${at.value} of ${fmtGoal(g, g.target, u)} `, h('span.part', `by ${fmtDate(g.by)}`))), stateBadge(st, g, s, today), icon('chev_r', '.go'));
 }
 
 const paused = (st, g, today) => !!G.pausedNow(g, { resting: st.resting, away: st.away, today });

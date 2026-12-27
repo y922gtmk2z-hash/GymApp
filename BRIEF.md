@@ -53,7 +53,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Quick workout:** about 15 minutes, ready-made for your goals and for what's rested, or choose your own.
 
 ### Goals
-- A goal is a number with a date, such as bench press 60 kg by June. Up to three at once.
+- A goal is a number with a date, such as bench press 60 kg by June. Up to three at once. It's reached when it's really done, never on an estimate.
 - The plan trains it, with a day between, lighter weeks and a test day. The app says where it's heading and what can be done about it.
 - It suggests goals from recent lifts, with a realistic number and date.
 - A bodyweight goal can start from none: it trains the closest lift until a first full rep is likely.
