@@ -578,6 +578,7 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .daystrip .d.today { color: var(--text); }
 .daystrip .d.day-plan strong { color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .daystrip .d.today strong { box-shadow: inset 0 0 0 2px var(--text); }
+.daystrip .d.spare strong { color: var(--muted); background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .daystrip .d.day-did strong { background: var(--good); color: var(--bg); box-shadow: none; }
 .daystrip .d.picked { background: var(--fill); border-radius: 14px; }
 .daystrip .ic { width: 1.15rem; height: 1.15rem; }
@@ -586,6 +587,7 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .day-exs { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .daystrip .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; width: 100%; padding: 0 2px; text-align: center; font-size: .7rem; line-height: 1.2; }
 .daystrip .d.day-plan .what { color: var(--text); }
+.daystrip .d.spare .what { color: var(--muted); }
 .dot.cardio.done { --c: var(--cardio); }
 
 .hero { --h: var(--accent); gap: 14px; border: 0; padding: 17px; background: radial-gradient(130% 110% at 100% 0%, color-mix(in srgb, var(--h) 30%, var(--card)), color-mix(in srgb, var(--h) 9%, var(--card)) 72%); }

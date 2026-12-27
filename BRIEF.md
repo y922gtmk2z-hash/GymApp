@@ -44,7 +44,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - One tap logs one set and starts the rest timer. Rest is 90 seconds after big lifts and 60 after small ones, or 30 seconds when that's chosen in setup or since.
 - Drop set, beside Done, adds more reps at a lighter weight to any set, and one tap logs both. It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
-- **Weights and reps are filled in.** Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
+- **Weights and reps are filled in** from the second time. The first time, barbell lifts start with the bar and build up. Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
 - **A set that falls short** brings an offer of less weight for the rest, and the finish screen says what happens next time.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
@@ -69,7 +69,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home
-One screen, no scrolling: how strong you are, at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. The dates ahead are a forecast. They move along when a day is missed.
+One screen, no scrolling: how strong you are, at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. Days past the weekly goal are faint, so three days a week never looks like six. The dates ahead are a forecast. They move along when a day is missed.
 
 ### Secondary
 Body weight, waist and cardio can be logged. They don't drive the plan.

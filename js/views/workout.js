@@ -17,7 +17,7 @@ import { firstTry, winOf, winSet, winState } from '../win.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, putWorkout, recomputeAllPRs, workoutVolume } from '../stats.js';
-import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
+import { LEGS, MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
 import { displayWeight, toKg, fmtWeight, fmtVolume, loadKind, loadText, gridOf, increment, nextRung, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
@@ -62,7 +62,7 @@ function findSession(st, sessionId) {
 /** Estimated one-rep best over the last six weeks. */
 const bestNow = (st, exId) => Math.max(0, ...e1rmSeries(exId, st.workouts).filter((p) => p.x > addDays(todayFn(), -42)).map((p) => p.y));
 
-function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false, today = todayFn() } = {}) {
+function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = false, today = todayFn(), past = false } = {}) {
   const goal = planned.goal || st.builder.goal;
   // A range in reps is no use for a hold.
   const fits = planned.repMin && (planned.test || !isTimed(ex.id) || planned.repMax >= 20);
@@ -70,7 +70,9 @@ function makeEntry(st, ex, planned, { deload = false, profile = null, warmups = 
   const nSets = planned.sets || 3;
   const tries = planned.test ? attempts(planned.test, bestNow(st, ex.id), ex, st.settings.units) : null;
   const sug = tries ? { kg: tries[tries.length - 1].kg, reps: tries.map((t) => t.reps), reason: planned.test.kind === 'reps' ? 'test_reps' : 'test' } : nextFor(st, ex, { sets: nSets, repMin: rr.repMin, repMax: rr.repMax }, { deload, profile, today });
-  const sets = Array.from({ length: nSets }, (_, i) => ({ kg: tries ? tries[i].kg : sug ? sug.kg : null, reps: sug ? sug.reps[i] : null, done: false, warmup: false }));
+  // The first time with a barbell starts at the bar and builds up. What was lifted on a past day isn't known.
+  const fromBar = !sug && !past && loadKind(ex) === 'barbell' && L.barOnly(st.settings) > 0;
+  const sets = Array.from({ length: nSets }, (_, i) => ({ kg: tries ? tries[i].kg : sug ? sug.kg : fromBar ? L.barOnly(st.settings) : null, reps: sug ? sug.reps[i] : fromBar ? rr.repMax : null, done: false, warmup: false }));
   if (warmups && sug) {
     sets.unshift(...L.warmupSets(sug.kg, loadKind(ex), st.settings.units, st.settings.barKg).map((w) => ({ ...w, done: false, warmup: true })));
   }
@@ -179,7 +181,7 @@ export function logPast(date, dayId = null) {
   const st = { ...now, workouts: now.workouts.filter((w) => w.date <= date) };
   const d = dayId && st.routine.sessions.find((x) => x.id === dayId);
   const id = uid();
-  const o = { profile: d ? profileOf(st, d.profileId) : null, deload: !!st.plans[weekStart(date)]?.deload, today: date };
+  const o = { profile: d ? profileOf(st, d.profileId) : null, deload: !!st.plans[weekStart(date)]?.deload, today: date, past: true };
   const exercises = (d?.exercises || []).filter((e) => exById(st, e.exId)).map((e) => makeEntry(st, exById(st, e.exId), { ...e, goal: st.builder.goal }, o));
   openEdit({ id, editingId: id, adding: true, date, sessionId: d ? pastId(now, d.id, date) : null, profileId: d?.profileId || null, place: d?.profileId || null, name: d?.name || 'Workout', note: '', cardio: [],
     exercises: exercises.map((e) => ({ ...e, suggestion: null, sets: e.sets.map((s) => ({ ...s, done: true })) })) });
@@ -415,6 +417,17 @@ function feelCard(st, w) {
 const PUSHES = 3;
 
 const easyNow = (st, w) => D.takingItEasy(st, w.date, w);
+
+/** The first time with a barbell: after each set that went fine, how much heavier to go. */
+function buildCard(st, w, e, i, ex) {
+  const next = nextSet(w);
+  if (e.suggestion || e.asked || e.test || !ex || loadKind(ex) !== 'barbell' || lastLogged?.[0] !== i || next?.[0] !== i) return null;
+  const s = e.sets[lastLogged[1]];
+  if (!isMain(s) || !(s.kg > 0) || s.reps < e.repMin || e.sets[next[1]].kg !== s.kg) return null;
+  return h('div.banner.info', { role: 'status' }, h('strong', 'Had plenty left?'), h('span.small', 'Go up for the next set. Stay when the last reps get hard.'),
+    h('div.row', L.buildSteps(s.kg, LEGS.includes(ex.primary) || ex.pattern === 'hinge', units()).map((kg) => h('button.btn.small', { type: 'button', onclick: () => { setKg(i, next[1], kg); render(); } }, fmtWeight(kg, units()))),
+      h('button.btn.small', { type: 'button', onclick: () => commitAW((a) => { a.exercises[i].asked = true; }, { rerender: true }) }, 'Stay')));
+}
 
 /** A set went far better or worse than planned: offer a new weight for the ones left. */
 function surpriseCard(st, w, e, i, ex) {
@@ -978,14 +991,14 @@ function exerciseCard(st, w, e, i, next, label) {
       h('div.grow', h('h2', label ? h('span.badge.accent', { style: { marginRight: '6px' } }, label) : null, ex?.name || e.exId),
         h('div.small.muted', `${MUSCLE_LABEL[e.muscle || ex?.primary] || ''} · ${target}${label ? ' · superset' : ''}`), goalLine(st, e.exId)),
       h('button.btn.icon.small', { type: 'button', 'aria-label': 'More actions', onclick: () => exerciseMenu(i) }, icon('dots'))),
-    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? loadText(sug.kg, ex, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug, u))) : h('div.muted', isAssisted(e.exId) ? 'First time: start with about half your weight as help, then change it to suit.' : kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
+    !w.editingId ? h('div.aim', icon('target'), h('div.grow', sug ? h('div', h('strong', `${e.test?.kind === 'kg' ? 'Build up to' : 'Aim for'} ${e.test?.kind === 'reps' ? countText(e.test.target, e.timed) : sug.kg ? loadText(sug.kg, ex, u) : aimReps(sug.reps, e.timed)}. `), h('span.muted', E.reasonText(sug, u))) : h('div.muted', isAssisted(e.exId) ? 'First time: start with about half your weight as help, then change it to suit.' : kg && loadKind(ex) === 'barbell' ? 'First time: start with just the bar, then go up until the last reps are hard.' : kg ? 'First time: enter a weight you can control for every rep.' : e.timed ? 'First time: hold it as long as your form stays good.' : 'First time: do as many good reps as you can.'),
       last ? h('div.muted', last) : null), h('button.link-btn.why', { type: 'button', 'aria-label': `Why this for ${ex?.name || 'this exercise'}?`, onclick: () => whySheet(i) }, 'Why?')) : last ? h('div.small.muted', last) : null,
     setup ? h('div.small.setup', icon('edit'), setup) : null,
     ex ? countRow(st, w, e, i, ex) : null,
     addedLine(st, w, e, i, ex),
     e.note ? h('div.small', { style: { fontStyle: 'italic' } }, e.note) : null,
     next?.[0] === i && !fixing ? tryCard(st, w, e, i) || moreCard(st, w, e, i, ex) : null,
-    !w.editingId && !fixing ? surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
+    !w.editingId && !fixing ? buildCard(st, w, e, i, ex) || surpriseCard(st, w, e, i, ex) || (next?.[0] === i ? heaviestCard(st, w, e, i, ex) : null) || (next?.[0] === i ? restTip(st, e, ex) : null) : null,
     w.editingId ? setTable(e, i, kg) : h('div.set-list', setLines(e, i, next)));
 }
 
