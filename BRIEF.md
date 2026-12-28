@@ -26,7 +26,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - No build step and no dependencies.
 - No server, accounts, keys, analytics or AI. Everything is fixed rules.
 - Works fully offline.
-- Data stays on the phone, with a backup file you can export and restore.
+- Data stays on the phone, with a backup file you can export and restore, and a readable one to give to an AI by hand.
 - No calorie counting, and no Apple Health connection. Units match Health, so numbers can be copied by hand.
 
 ## 4. What it does
@@ -75,7 +75,7 @@ One screen, no scrolling: how strong you are, at most one insight, the workout t
 Body weight, waist and cardio can be logged. They don't drive the plan.
 
 ## 5. Out of scope
-- **Never:** AI coaching, accounts or sync, calorie or food tracking, Apple Health, push notifications, social features, several people on one phone, progress photos.
+- **Never:** AI coaching in the app, accounts or sync, calorie or food tracking, Apple Health, push notifications, social features, several people on one phone, progress photos.
 - **Built, then removed. Don't bring back unasked:** the weight-loss phase with cardio and step targets, points, badges, quests and shields, monthly and yearly reviews, weekdays and start times, catching up on missed workouts, calendar export, and body measurements other than weight and waist. Anything already logged is kept in the data and exports.
 - **Considered and turned down:**
   - Schedule patterns, presets or a "days on, days off" setting: moving cards is simpler.

@@ -12,7 +12,7 @@ Offline-first gym PWA for iPhone. Read `BRIEF.md` (purpose, principles and what'
 - **No Apple Health integration.** Field names and units mirror Health for manual copying.
 
 ## Module rules
-- `js/engine.js`, `js/stats.js`, `js/schema.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/streak.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/rotation.js`, `js/schedule.js`, `js/away.js`, `js/place.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/figure.js`, `js/howto.js`, `js/ready.js`, `js/steps.js`, `js/win.js`, `js/counting.js`, `js/ideas.js`, `js/balance.js`, `js/level.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
+- `js/engine.js`, `js/stats.js`, `js/schema.js`, `js/charts.js`, `js/units.js`, `js/data.js`, `js/util.js`, `js/loading.js`, `js/csv.js`, `js/sample.js`, `js/bodymap.js`, `js/icons.js`, `js/streak.js`, `js/quick.js`, `js/routine.js`, `js/fill.js`, `js/rotation.js`, `js/schedule.js`, `js/away.js`, `js/place.js`, `js/coach.js`, `js/trends.js`, `js/goals.js`, `js/day.js`, `js/figure.js`, `js/howto.js`, `js/ready.js`, `js/steps.js`, `js/win.js`, `js/counting.js`, `js/ideas.js`, `js/balance.js`, `js/level.js`, `js/report.js` are **pure and DOM-free**. They take `today`/`now` as arguments, never read the clock or the store. Tested in Node.
 - Views (`js/views/*`) render with `h()` from `js/ui.js`, read `ctx.state`, and change state only via `ctx.commit(fn)`. Use `{ silent: true }` for keystroke-level edits so the view does not re-render under the cursor.
 - Dates are local `YYYY-MM-DD` strings. Never `new Date('YYYY-MM-DD')`; use `util.parseDate`.
 
@@ -117,6 +117,7 @@ Every place that asks one of these uses the same function. Never work one out a 
 - What was removed on purpose or turned down is in `BRIEF.md` 5: don't bring it back unasked. Its old values (`rir`, body measurements) stay in the data and the CSV exports: never strip them.
 - A finished workout stays in the journal until the database confirms it (`{ flush: true, finished: id }`). If the database fails, `db.js` saves to localStorage and reads that first next time. If saved data can't be opened, `store.init()` throws `DataUnavailable`: never start fresh over it. Upgrades keep the old document as `before:<userId>`.
 - Documents are `state:<userId>`, and `meta` says which is current (`js/db.js`). One person per device now, but keep the format. `store.replace()` keeps the current id.
+- **Export for Claude** (`report()`, `js/report.js`) is a text file, never a call to anything. It's read by something that's never seen the app: names, never ids, and `reading()` says what each number means, so a new way to log needs a line there.
 - `js/sample.js` builds the example on the first screen. Keep it valid.
 
 ## iPhone limits

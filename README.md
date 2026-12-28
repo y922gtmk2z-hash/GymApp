@@ -49,6 +49,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 ### Settings (the gear, top right)
 - **Equipment:** what each place has, and its heaviest dumbbell and kettlebell. Home starts with none.
 - **Exercises:** add your own, star favourites, and mark any you never want.
+- **Export for Claude** (in Backup): your goals, plan and every workout in one readable file. Attach it to a chat with Claude, or any other AI, to ask what's working and what to change. It has your weight and notes in it, and goes nowhere unless you share it.
 - **Spreadsheet export:** sets, cardio and check-ins as CSV files.
 
 Want to look around first? Tap **Example** on the first screen for 12 weeks of example data. **Settings > Erase all data** clears it, once you've typed ERASE in capitals.

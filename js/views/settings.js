@@ -10,6 +10,7 @@ import { muscleFilter } from './edit.js';
 import { setRest } from '../routine.js';
 import { beep, unlockAudio } from '../timer.js';
 import { openSessions } from '../rotation.js';
+import { report } from '../report.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug } from '../util.js';
@@ -189,6 +190,10 @@ function renderBackup(root, ctx) {
       h('p.muted.small', 'One file with everything: your plan, workouts, goals, weight and settings. Save it to iCloud Drive and it\'s there on your next phone too.'),
       h('p.small', last ? `Last backup: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Not backed up yet.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
       h('button.btn.primary.block', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup')),
+    h('div.card',
+      h('h2', 'For Claude'),
+      h('p.muted.small', 'Your goals, plan and every workout in one readable file, with questions to start from. Attach it to a chat with Claude to get ideas. It includes your weight and any notes. Not a backup.'),
+      h('button.btn.block', { type: 'button', onclick: () => saveFile(report(ctx.state, today()), `gym-for-claude-${isoDate()}.txt`, 'text/plain') }, 'Export for Claude')),
     h('div.card',
       h('h2', 'Spreadsheet export'),
       h('p.muted.small', 'Not a backup. These are for looking at your data in Numbers or Excel.'),
