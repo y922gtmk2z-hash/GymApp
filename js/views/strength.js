@@ -62,14 +62,14 @@ export function levelsFor(st, today, area) {
   };
 }
 
-/** What the graph shows: {points, what}, in kg for one rep on the main lifts. */
+/** What the graph shows: {points, what}, in kg on the main lifts. */
 export function strengthGraph(st, today, area, muscles) {
   const { lifts, points } = mainLifts({ workouts: st.workouts, metrics: st.metrics, library: library(st), today, area, muscles });
   const low = (x) => x.toLowerCase();
   const names = lifts.map((l) => exName(st, l.exId) + (l.body ? ' (as a pulldown)' : ''));
-  const what = lifts.length === 1 ? `${names[0]}: what you could lift once${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}`
-    : area ? `The graph is the average of your ${listed(names.map(low))}: what you could lift once` : `The graph is the average of your ${listed(lifts.map((l) => low(labelOf({ id: l.move }).label)))}: what you could lift once`;
-  return { what, points: points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units) })) };
+  const what = lifts.length === 1 ? `${names[0]}${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}`
+    : area ? `The average of your ${listed(names.map(low))}` : `The average of your ${listed(lifts.map((l) => low(labelOf({ id: l.move }).label)))}`;
+  return { what, points: points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units), est: fromKg(p.est, st.settings.units) })) };
 }
 
 /** The same for one area: the lift nearest to having enough sessions. */
@@ -161,6 +161,6 @@ export function strengthSheet() {
     h('div.stack.tight', h('h3', 'How it works'),
       h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks. You never need to test it. Your level is their average.`),
       h('p.small.muted', weightText(st, s.weightKg)),
-      h('p.small.muted', 'The levels on your graphs in Progress are where they start at that weight. Chest, back and legs have their own. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
+      h('p.small.muted', 'The levels on your graphs in Progress are where they start at that weight, for the top of the shaded part. Chest, back and legs have their own. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
       h('p.small.muted', `It's a guide: published standards differ.${known.some((m) => m.rough) ? ' Some of your lifts are converted from a similar exercise, so they\'re rougher.' : ''}`))));
 }

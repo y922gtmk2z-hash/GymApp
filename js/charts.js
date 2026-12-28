@@ -43,6 +43,33 @@ export function pathD(pts) {
   return pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
 }
 
+/**
+ * The same numbers without the ups and downs of single days: each is averaged with up to two on either side, nearer ones counting more.
+ * The first and last stay as they are, so where it started and where it is now are never blurred.
+ */
+export const smooth = (ys) => ys.map((_, i) => {
+  const n = Math.min(2, i, ys.length - 1 - i);
+  let [sum, weight] = [0, 0];
+  for (let k = -n; k <= n; k++) { const w = n + 1 - Math.abs(k); sum += w * ys[i + k]; weight += w; }
+  return sum / weight;
+});
+
+/** A curve through every point that never goes above or below the points either side of it. */
+export function curveD(pts) {
+  if (pts.length < 3) return pathD(pts);
+  const slope = pts.slice(1).map((p, i) => (p[1] - pts[i][1]) / (p[0] - pts[i][0] || 1));
+  const lean = pts.map((_, i) => {
+    if (!i || i === pts.length - 1) return slope[i ? i - 1 : 0];
+    const [a, b] = [slope[i - 1], slope[i]];
+    return a * b <= 0 ? 0 : Math.sign(a) * Math.min(Math.abs(a + b) / 2, 3 * Math.min(Math.abs(a), Math.abs(b)));
+  });
+  return pts.slice(1).reduce((d, [x, y], i) => {
+    const [px, py] = pts[i];
+    const t = (x - px) / 3;
+    return `${d}C${[px + t, py + lean[i] * t, x - t, y - lean[i + 1] * t, x, y].map((v) => v.toFixed(1)).join(',')}`;
+  }, `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`);
+}
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const PAD = { l: 34, r: 10, t: 10, b: 22 };
@@ -52,6 +79,7 @@ const CROSS = (height) => `<line class="cross" x1="0" x2="0" y1="${PAD.t}" y2="$
 /**
  * Line chart over dates.
  * series: [{points:[{x:'YYYY-MM-DD', y}], cls:'s0', line:true, dots:false}]
+ * A point with `est` has an estimate above it: evened out and shaded, down to the line of what was really done. Give all of a series' points one, or none.
  * target: number|null, goal: [{x,y},{x,y}]|null, from/to: date domain.
  * Returns { svg, hits: [{px, label, si}] } where hits are tap targets.
  */
@@ -61,7 +89,7 @@ const CROSS = (height) => `<line class="cross" x1="0" x2="0" y1="${PAD.t}" y2="$
  * otherwise `far` says where it is, at the top. Ones already passed show when they're in view.
  */
 export function lineChart({ series, target = null, goal = null, marks = [], unit = '', from, to, width = 340, height = 190, fmt = (v) => String(Math.round(v * 10) / 10), title = 'Chart' }) {
-  const all = series.flatMap((s) => s.points.map((p) => p.y));
+  const all = series.flatMap((s) => s.points.flatMap((p) => (p.est === undefined ? [p.y] : [p.y, p.est])));
   if (target !== null && target !== undefined) all.push(target);
   if (goal) {
     // Only the part of the goal line inside the dates on show.
@@ -105,12 +133,19 @@ export function lineChart({ series, target = null, goal = null, marks = [], unit
     if (m.y < min || m.y > max || (next && m.y > next.y) || m === far) continue;
     const y = ys(m.y);
     parts.push(`<line class="mark" x1="${PAD.l}" x2="${width - PAD.r}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`);
-    over.push(`<text class="mark-label" x="${PAD.l + 6}" y="${(y - 5 < PAD.t + 6 ? y + 13 : y - 5).toFixed(1)}">${esc(m.label)}</text>`);
+    const past = m !== next; // one that's behind you goes at the end, where the line has usually left it
+    over.push(`<text class="mark-label" x="${past ? width - PAD.r - 4 : PAD.l + 6}"${past ? ' text-anchor="end"' : ''} y="${(y - 5 < PAD.t + 6 ? y + 13 : y - 5).toFixed(1)}">${esc(m.label)}</text>`);
   }
   if (far) over.push(`<text class="mark-label" x="${PAD.l + 6}" y="${PAD.t + 14}">${esc(far.far)}</text>`);
   const hits = [];
   series.forEach((s, si) => {
     const pts = s.points.map((p) => [X(p.x), ys(p.y)]);
+    if (s.points[0]?.est !== undefined) {
+      const tops = smooth(s.points.map((p) => p.est)).map((y, i) => [pts[i][0], ys(Math.max(y, s.points[i].y))]);
+      const edge = curveD(tops);
+      if (pts.length > 1) parts.push(`<path class="est" d="${edge}${pathD([...pts].reverse()).replace('M', 'L')}Z"/><path class="est-edge" d="${edge}"/>`);
+      else parts.push(`<line class="est-edge" x1="${pts[0][0].toFixed(1)}" x2="${pts[0][0].toFixed(1)}" y1="${pts[0][1].toFixed(1)}" y2="${tops[0][1].toFixed(1)}"/>`);
+    }
     if (s.line !== false && pts.length > 1) {
       if (s.area) parts.push(`<path class="area" d="${pathD(pts)}L${pts[pts.length - 1][0].toFixed(1)},${height - PAD.b}L${pts[0][0].toFixed(1)},${height - PAD.b}Z"/>`);
       parts.push(`<path class="${s.cls || 's0'}" d="${pathD(pts)}"/>`);
@@ -118,7 +153,7 @@ export function lineChart({ series, target = null, goal = null, marks = [], unit
       if (s.area) parts.push(`<circle class="end" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.5"/>`);
     }
     if (s.dots || pts.length === 1) for (const [px, py] of pts) parts.push(`<circle class="pt${s.line === false ? '' : ' solid'}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${s.line === false ? 2.5 : 3}"/>`);
-    s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${unit}${s.name ? ' (' + s.name + ')' : ''}`, si }));
+    s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${unit}${p.est === undefined ? '' : `, could be about ${Math.round(p.est)}${unit}`}${s.name ? ' (' + s.name + ')' : ''}`, si }));
   });
   const svg = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${parts.join('')}${over.join('')}${CROSS(height)}<circle class="sel" r="0" cx="0" cy="0"/></svg>`;
   return { svg, hits };

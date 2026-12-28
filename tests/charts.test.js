@@ -75,3 +75,22 @@ test('levels on a line chart: the next one is drawn when it fits, and said when 
   assert.ok(!at([50, 55, 60], [10]).includes('class="mark"'), 'out of view below');
   assert.ok(!at([0, 1], []).includes('mark'));
 });
+
+test('an estimate is evened out, and never drawn under what was really lifted', () => {
+  assert.deepEqual(C.smooth([40, 60]), [40, 60], 'nothing to even out');
+  const s = C.smooth([40, 50, 42, 52, 44, 54]);
+  assert.deepEqual([s[0], s.at(-1)], [40, 54], 'where it started and where it is now stay as they are');
+  const swing = (ys) => ys.slice(1).reduce((a, y, i) => a + Math.abs(y - ys[i]), 0);
+  assert.ok(swing(s) < swing([40, 50, 42, 52, 44, 54]) / 2);
+  const day = (i) => `2026-11-0${i + 1}`;
+  const pts = [[40, 50], [45, 46], [40, 50]].map(([y, est], i) => ({ x: day(i), y, est }));
+  const { svg, hits } = C.lineChart({ series: [{ points: pts }], unit: ' kg', from: day(0), to: day(2) });
+  assert.match(svg, /class="est"/);
+  assert.equal(hits.length, 3);
+  assert.equal(hits[1].label, '2 Nov 2026: 45 kg, could be about 46 kg');
+  assert.match(C.lineChart({ series: [{ points: pts.slice(0, 1) }], from: day(0), to: day(0) }).svg, /est-edge/);
+  // The curve stays between its points.
+  const ctrl = C.curveD([[0, 10], [10, 50], [20, 50], [30, 20]]).match(/-?[\d.]+/g).map(Number).filter((_, i) => i % 2);
+  assert.ok(Math.min(...ctrl) >= 10 && Math.max(...ctrl) <= 50);
+  assert.doesNotMatch(C.lineChart({ series: [{ points: [{ x: day(0), y: 1 }, { x: day(1), y: 2 }] }], from: day(0), to: day(1) }).svg, /class="est/);
+});

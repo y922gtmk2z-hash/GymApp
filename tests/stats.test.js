@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as S from '../js/stats.js';
-import { recordText, usesWeight } from '../js/units.js';
+import { recordText, setLinesText, usesWeight } from '../js/units.js';
 import { LIBRARY, isAssisted, isTimed } from '../js/data.js';
 import * as T from '../js/timer.js';
 
@@ -172,4 +172,18 @@ test('a workout put in later goes where its date says, and the records after it 
   assert.deepEqual(more.map((w) => [w.id, w.prs.length > 0]), [['1', false], ['2', false], ['3', true], ['4', false]]);
   const moved = S.putWorkout(more, { ...more[2], date: '2026-11-10' });
   assert.deepEqual(moved.map((w) => [w.id, w.prs.length > 0]), [['1', false], ['2', false], ['4', true], ['3', true]]);
+});
+
+test('the history of an exercise: everything done, with the estimate the graph uses', () => {
+  const W = (id, date, sets, o = {}) => ({ id, date, endedAt: Number(id), place: 'gym', exercises: [{ exId: 'lat_pulldown', sets: sets.map(([kg, reps, x]) => ({ kg, reps, done: true, warmup: false, ...x })), ...o }] });
+  const ws = [W('1', '2026-12-24', [[20, 8, { warmup: true }], [32, 10], [32, 10], [32, 9]]), W('3', '2026-12-28', [[45, 10], [45, 8], [30, 5, { drop: true }]]), W('2', '2026-12-26', [[25, 10]], { eased: true }), W('4', '2026-12-28', [[40, 5]])];
+  const graph = S.liftedSeries('lat_pulldown', ws);
+  assert.deepEqual(graph.map((p) => [p.x, p.y, Math.round(p.est)]), [['2026-12-24', 32, 43], ['2026-12-28', 45, 60]], 'the heaviest really lifted, and the estimate');
+  const all = S.sessionsOf('lat_pulldown', ws);
+  assert.deepEqual(all.map((s) => s.id), ['4', '3', '2', '1'], 'newest first');
+  assert.deepEqual(all.map((s) => s.est && Math.round(s.est)), [null, 60, null, 43], 'only what the graph shows');
+  assert.deepEqual(all.filter((s) => s.est).map((s) => s.est).reverse(), graph.map((p) => p.est));
+  assert.deepEqual(setLinesText(all[1].sets, 'kg'), ['45 kg × 10, 8', 'drop 30 kg × 5']);
+  assert.deepEqual(setLinesText(all[3].sets, 'kg'), ['32 kg × 10, 10, 9'], 'warm-ups left out');
+  assert.deepEqual([setLinesText([{ kg: 0, reps: 12 }, { kg: null, reps: 9 }], 'kg'), setLinesText([{ kg: 24, reps: 45 }], 'kg', true), setLinesText([{ kg: 0, reps: 1 }], 'kg')], [['12, 9 reps'], ['24 kg × 45 sec'], ['1 rep']]);
 });

@@ -67,8 +67,29 @@ function daily(exId, workouts, valueOf, less = false) {
 }
 const setsOf = (e) => (e.sets || []).filter(isWorking);
 
+/**
+ * Every time an exercise was done, newest first: [{id, date, place, sets, eased, test, timed, y}]. Everything done, drop sets and lighter sessions too.
+ * est: about what could be lifted once, going by that day, or null when the graph leaves the day out.
+ */
+export function sessionsOf(exId, workouts) {
+  const at = new Map(e1rmSeries(exId, workouts, Infinity).map((p) => [p.x, p.y]));
+  return workouts.flatMap((w) => (w.exercises || []).filter((e) => e.exId === exId).map((e) => {
+    const est = entryE1rm(e, Infinity);
+    return { id: w.id, date: w.date, ended: w.endedAt || 0, place: w.place ?? null, sets: (e.sets || []).filter(lifted), eased: !!e.eased, test: !!e.test, timed: inSeconds(e), est: est && at.get(w.date) === est ? est : null };
+  })).filter((s) => s.sets.length).sort((a, b) => (a.date === b.date ? b.ended - a.ended : a.date < b.date ? 1 : -1));
+}
+
 /** e1RM series [{x: date, y}] for an exercise, one point per day. most: Infinity counts sets of any length, for how it's going rather than what could be lifted once. */
 export const e1rmSeries = (exId, workouts, most = E1RM_MAX_REPS) => daily(exId, workouts, (e) => entryE1rm(e, most));
+
+/** For a lift's graph: the heaviest weight really lifted each day, and about what could be lifted once: [{x, y, est}]. */
+export function liftedSeries(exId, workouts) {
+  return e1rmSeries(exId, workouts, Infinity).map(({ x, y: est }) => {
+    const all = workouts.filter((w) => w.date === x).flatMap((w) => (w.exercises || []).filter((e) => e.exId === exId));
+    const real = all.filter((e) => !e.eased);
+    return { x, y: Math.max(...(real.length ? real : all).flatMap(setsOf).map((s) => s.kg || 0)), est };
+  });
+}
 
 /** Least help used on an assisted machine, per workout date: [{x, y}]. */
 export const helpSeries = (exId, workouts) => daily(exId, workouts, (e) => Math.min(...setsOf(e).filter((s) => s.kg).map((s) => s.kg)), true);

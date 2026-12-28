@@ -5,11 +5,11 @@ import * as C from '../charts.js';
 import * as S from '../stats.js';
 import * as E from '../engine.js';
 import { LEGS, MUSCLES, MUSCLE_LABEL, isAssisted, isTimed, needsWork, setShares } from '../data.js';
-import { countText, fromKg, toKg, fmtWeight, setText } from '../units.js';
+import { countText, fromKg, toKg, fmtWeight, setLinesText, setText } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, goalLine, howBtn, icon, exIcon, goalTag, library, muscleText, volRow } from './common.js';
 import { goalSheet, goalTitle, renderGoals } from './goals.js';
-import { recentWorkouts, recordsSheet, renderHistory } from './history.js';
+import { recentWorkouts, recordsSheet, renderHistory, workoutSheet } from './history.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepLine } from './steps.js';
@@ -25,7 +25,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'strength', metric: 'weightKg', range: '3m', area: null, back: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allLifts: false };
+const ui = { tab: 'strength', metric: 'weightKg', range: '3m', area: null, back: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allTimes: false, allLifts: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -85,6 +85,9 @@ function chartBox(result, { legend = null } = {}) {
 }
 
 const moreButton = (ctx, key, label) => h('button.link-btn', { type: 'button', onclick: () => { ui[key] = !ui[key]; ctx.rerender(); } }, ui[key] ? 'Show fewer' : label);
+
+/** Under a graph of what was really lifted, with an estimate shaded above it. */
+const liftedKey = () => h('div.legend', h('span', h('i', { style: { background: 'var(--accent)' } }), 'Heaviest you lifted'), h('span', h('i.shade'), 'About what you could lift once'));
 
 const legend = (items) => h('div.legend', items.map(([cls, label]) => h('span', h('i', { style: { background: `var(--${cls})` } }), label)));
 
@@ -221,6 +224,7 @@ export function checkInSheet(id = null) {
 function showLift(ctx, id) {
   ui.back = window.scrollY;
   ui.allPrs = false;
+  ui.allTimes = false;
   ctx.navigate(`progress/lift/${encodeURIComponent(id)}`);
 }
 
@@ -260,12 +264,12 @@ function overallCard(ctx, all, today) {
   const { points, what } = strengthGraph(st, today, ui.area, AREAS.find(([name]) => name === ui.area)?.[1]);
   const first = points[0]?.x || today;
   const from = C.rangeStart(ui.range, today, first);
-  const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12, area: true }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
+  const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12 }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
     h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', `${pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started'}${all.lifts && Object.keys(all.lifts).length > 1 ? `, over ${Object.keys(all.lifts).length} exercises` : ''}`)),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
     h('p.small.muted', what),
-    chartBox(chart),
+    chartBox(chart, { legend: liftedKey() }),
     rangePicker(ctx, first),
     level.row);
 }
@@ -339,13 +343,14 @@ function renderLift(root, ctx, id) {
   const timed = isTimed(id);
   const byReps = S.isBodyweightOnly(id, st.workouts);
   const held = timed && !byReps; // a hold with a weight
-  const series = (byReps ? S.repsSeries : held ? S.heldSeries : help ? S.helpSeries : S.e1rmSeries)(id, st.workouts, Infinity);
+  const weights = !byReps && !held && !help;
+  const series = (byReps ? S.repsSeries : held ? S.heldSeries : help ? S.helpSeries : S.liftedSeries)(id, st.workouts);
   const show = (y) => (byReps ? y : fromKg(y, units));
   const from = C.rangeStart(ui.range, today, series[0]?.x);
   const target = st.targets[`lift:${id}:${byReps ? 'reps' : 'e1rm'}`];
-  const chart = C.lineChart({ series: [{ points: C.filterRange(series, from, today).map((p) => ({ x: p.x, y: show(p.y) })), cls: 's0', dots: true, area: true }],
+  const chart = C.lineChart({ series: [{ points: C.filterRange(series, from, today).map((p) => ({ x: p.x, y: show(p.y), ...(weights ? { est: show(p.est) } : {}) })), cls: 's0', dots: true, area: !weights }], unit: weights ? ` ${units}` : '',
     target: target !== undefined ? show(target) : null, from, to: today, fmt: (v) => String(round(v, byReps ? 0 : 1)),
-    title: byReps ? (timed ? 'Longest hold chart' : 'Best reps chart') : help ? 'Help used chart' : held ? 'Heaviest hold chart' : 'Estimated max chart', goal: goalPath(st, id, byReps ? 'reps' : 'kg') });
+    title: byReps ? (timed ? 'Longest hold chart' : 'Best reps chart') : help ? 'Help used chart' : held ? 'Heaviest hold chart' : 'Heaviest lifted and estimated max chart', goal: goalPath(st, id, byReps ? 'reps' : 'kg') });
   const bests = S.exerciseBests(id, st.workouts);
   const top = S.bestSets(st.workouts).find((b) => b.exId === id);
   const max = Math.max(0, ...S.e1rmSeries(id, st.workouts).map((p) => p.y));
@@ -357,14 +362,15 @@ function renderLift(root, ctx, id) {
   stack.append(h('section.card', { 'aria-label': exName(st, id) },
     h('div.lift-top', howBtn(st, id), h('div.grow', h('div.small.muted', muscleText([ex.primary])), goalLine(st, id))),
     stepLine(st, today, id),
-    dipped(st, id) ? h('p.small.muted', 'The weight went up last time, so the graph can dip for a session or two. That\'s normal: the reps come back.') : null,
+    dipped(st, id) ? h('p.small.muted', 'The weight went up last time, so the estimate can dip for a session or two. That\'s normal: the reps come back.') : null,
     byReps ? h('div.tiles', tile(timed ? `${most} sec` : String(most), timed ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions'))
       : help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
         : h('div.tiles', { class: lifted.length > 2 ? 'three' : '' }, lifted),
-    chartBox(chart),
+    chartBox(chart, { legend: weights ? liftedKey() : null }),
     rangePicker(ctx, series[0]?.x),
-    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : held ? 'The graph shows the heaviest you held each session.' : `${max ? 'Estimated max is a guide to what you could lift once, from sets of 12 reps or fewer. ' : ''}The graph is what your best set was worth each time. Lighter sessions are left out.`),
+    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : held ? 'The graph shows the heaviest you held each session.' : 'The line is your heaviest set each day, even for 1 rep. The estimate is a guide, worked out from your reps and evened out so one day doesn\'t swing it. Warm-ups, drop sets and lighter sessions are left out.'),
     help || held ? null : goalLink(st, id, target)));
+  stack.append(historyCard(ctx, id, weights));
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === id).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
   if (byReps && !prs.length) return;
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
@@ -372,6 +378,25 @@ function renderLift(root, ctx, id) {
       icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Best set ${fmtWeight(p.kg, units)} × ${p.reps}` : p.type === 'weight' ? `${help ? 'Least help' : 'Heaviest'} ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. They start from your third session.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
+}
+
+/** Every time it was done, newest first: the date, the sets, and with a weight what that day says could be lifted once. Tap one for the whole workout, to look or put it right. */
+function historyCard(ctx, id, weights) {
+  const st = ctx.state;
+  const units = st.settings.units;
+  const year = todayFn().slice(0, 4);
+  const all = S.sessionsOf(id, st.workouts);
+  const places = new Set(all.map((s) => s.place)).size > 1;
+  const row = (s) => h('button.time-row', { type: 'button', role: 'row', onclick: () => workoutSheet(ctx, s.id) },
+    h('span', { role: 'cell' }, h('b', fmtDate(s.date)), s.date.slice(0, 4) !== year ? h('span.small.muted', s.date.slice(0, 4)) : null,
+      places && s.place ? h('span.small.muted', st.profiles.find((p) => p.id === s.place)?.name) : null),
+    h('span', { role: 'cell' }, setLinesText(s.sets, units, s.timed).map((t) => h('span', t)), s.test || s.eased ? h('span.small.muted', s.test ? 'Test day' : 'Lighter on purpose') : null),
+    weights ? h('span', { role: 'cell' }, s.est ? fmtWeight(toKg(Math.round(fromKg(s.est, units)), units), units) : '–') : null, icon('chev_r', '.go'));
+  return h('section.card', { 'aria-label': 'History' }, h('div.card-head', h('h2', 'History'), h('span.small.muted', `${all.length} session${all.length === 1 ? '' : 's'}`)),
+    h('div.times', { role: 'table', 'aria-label': `${exName(st, id)} history`, class: weights ? '' : 'plain' },
+      h('div.time-row.small.muted', { role: 'row' }, ['Date', 'Sets', weights ? 'Estimate' : null].filter(Boolean).map((t) => h('span', { role: 'columnheader' }, t)), h('span', { 'aria-hidden': 'true' })),
+      all.slice(0, ui.allTimes ? all.length : 6).map(row)),
+    all.length > 6 ? moreButton(ctx, 'allTimes', `Show all ${all.length}`) : null);
 }
 
 /** Did the last session go up in weight, and look weaker for it? */

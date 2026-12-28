@@ -112,7 +112,15 @@ test('how far off each level is: all lifts going up by that much gets there, and
 });
 
 const graph = (workouts, area = null, muscles = null, metrics = [{ date: ago(3), weightKg: 80 }]) => L.mainLifts({ workouts, metrics, library: LIBRARY, today: TODAY, area, muscles });
-const ys = (g) => g.points.map((p) => Math.round(p.y * 10) / 10);
+const ys = (g) => g.points.map((p) => Math.round(p.est * 10) / 10);
+
+test('the graph\'s line is what was really lifted, never more than the estimate', () => {
+  const g = graph(done('bench_bb', [60, 65, 62.5], { reps: 5 }), 'Chest', ['chest']);
+  assert.deepEqual(g.points.map((p) => p.y), [60, 65, 62.5]);
+  const body = graph(done('pullup', [0, 0, 0], { reps: 1 }), 'Back', ['back']);
+  for (const p of [...g.points, ...body.points]) assert.ok(p.y > 0 && p.y <= p.est + 1e-9);
+  for (const p of body.points) assert.equal(p.y, p.est, 'one rep is no estimate');
+});
 
 test('the graph: real weights on the main lift, the one the level goes by', () => {
   const w = [...done('bench_bb', [50, 55, 52, 60]), ...done('cable_fly', [20, 20, 20, 20, 20])];

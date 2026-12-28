@@ -64,6 +64,17 @@ export function setsText(sets, units, timed = false) {
   return sets.map((s) => `${w(s)}${s.kg ? `${displayWeight(s.kg, units)}×${s.reps}${timed ? ' sec' : ''}` : countText(s.reps, timed)}`).join(', ');
 }
 
+/** The same, a line for each weight: ['45 kg × 10, 10, 8', 'drop 30 kg × 5']. */
+export function setLinesText(sets, units, timed = false) {
+  const runs = [];
+  for (const s of sets) {
+    const last = runs.at(-1);
+    if (last && (last.kg || 0) === (s.kg || 0) && !!last.drop === !!s.drop) last.reps.push(s.reps);
+    else runs.push({ kg: s.kg, drop: s.drop, reps: [s.reps] });
+  }
+  return runs.map(({ kg, drop, reps }) => `${drop ? 'drop ' : ''}${kg ? `${fmtWeight(kg, units)} × ` : ''}${reps.join(', ')}${timed ? ' sec' : kg ? '' : reps.length === 1 && reps[0] === 1 ? ' rep' : ' reps'}`);
+}
+
 /** '71.5 kg × 12', or '12 reps' without any weight. */
 export const setText = (s, units, timed = false) => (s.kg ? `${fmtWeight(s.kg, units)} × ${timed ? countText(s.reps, true) : s.reps}` : countText(s.reps, timed));
 
