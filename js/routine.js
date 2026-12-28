@@ -5,7 +5,7 @@
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.
 import { clone, weekday, uid } from './util.js';
 import { cleanGroups, repRest, applyDeload, maxExercises, orderSession, pairSupersets, estimateSessionSec, REP_REST } from './engine.js';
-import { MUSCLES, LEGS, dayName, muscleGroups, isTimed } from './data.js';
+import { MAIN_MUSCLES, MUSCLES, LEGS, dayName, muscleGroups, isTimed } from './data.js';
 import { fillSession } from './fill.js';
 
 /** Which workout in the plan a session is: stays the same every time it comes round. Very old ones only have a splitKey. */
@@ -168,7 +168,7 @@ export function setRest(st, sec, { all = false, exId = null, type = null }) {
 // ---------- Ready-made plans ----------
 
 const M = {
-  full: MUSCLES, upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], legs: LEGS, legsCore: [...LEGS, 'core'],
+  full: MAIN_MUSCLES, upper: ['chest', 'back', 'shoulders', 'biceps', 'triceps'], legs: LEGS, legsCore: [...LEGS, 'core'],
   chest: ['chest'], back: ['back'], shoulders: ['shoulders'], arms: ['biceps', 'triceps'], core: ['core'],
   chestTri: ['chest', 'triceps'], backBi: ['back', 'biceps'], legsShoulders: [...LEGS, 'shoulders'], chestLegs: ['chest', ...LEGS],
   shouldersCore: ['shoulders', 'core'], armsCore: ['biceps', 'triceps', 'core'],
@@ -197,8 +197,8 @@ export function templates(n) {
 /** A friendly note on what the plan leaves out. Advice only. */
 export function balance(days) {
   const all = new Set(days.flatMap((d) => d.muscles || []));
-  const missing = MUSCLES.filter((m) => !all.has(m));
-  if (!missing.length || missing.length === MUSCLES.length) return null;
+  const missing = MAIN_MUSCLES.filter((m) => !all.has(m));
+  if (!missing.length || missing.length === MAIN_MUSCLES.length) return null;
   const g = muscleGroups(missing).map((x) => x.toLowerCase());
   return `Not in your plan: ${g.length > 1 ? `${g.slice(0, -1).join(', ')} and ${g[g.length - 1]}` : g[0]}.`;
 }

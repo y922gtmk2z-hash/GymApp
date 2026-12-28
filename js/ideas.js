@@ -28,7 +28,7 @@ export const MOVES = {
   h_push: 'pressing', v_push: 'pressing overhead', h_pull: 'rowing', v_pull: 'pulling down', squat: 'squatting', hinge: 'bending at the hips', lunge: 'using one leg at a time',
   hip_ext: 'pushing your hips up', knee_flex: 'bending your knees', knee_ext: 'straightening your knees', elbow_flex: 'curling', elbow_ext: 'straightening your arms',
   lateral: 'lifting your arms out to the side', rear_delt: 'pulling your arms back', fly: 'bringing your arms together', calf: 'going up on your toes',
-  core_flex: 'curling up', core_anti: 'keeping your body still', hip_abd: 'pushing your legs apart',
+  core_flex: 'curling up', core_anti: 'keeping your body still', hip_abd: 'pushing your legs apart', wrist: 'bending your wrists', grip: 'gripping', shrug: 'lifting your shoulders',
 };
 
 /** Exercises not to change for someone: what their goals are built on, and whatever's being tried out. */

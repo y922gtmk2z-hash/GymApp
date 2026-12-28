@@ -34,7 +34,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 ### The plan
 - **A schedule of cards,** workouts and rest days, that repeats from the top. Cards can be moved, added and taken out. No weekdays: miss a day and the same workout is still next.
 - **Workouts are built from muscles,** to fit the time and equipment. How long they take is learned from the last few. Exercises can be swapped, shuffled, reordered or picked by hand.
-- **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work.
+- **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work. Forearms are there to pick, but never expected.
 - **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
@@ -47,7 +47,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Weights and reps are filled in.** Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
-- It says what each number means: with the bar, for one dumbbell, for one side.
+- It says what each number means: with the bar, for one dumbbell, for one side. For curls and the like, which can be done with a barbell or an EZ bar, it says what both weigh and never asks which one.
 - Bodyweight exercises ask for reps. Holds are timed.
 - Every built-in exercise has a moving picture, steps and what to avoid. Hard moves, such as pull-ups, aren't suggested until they've been done or chosen.
 - **Quick workout:** about 15 minutes, ready-made for your goals and for what's rested, or choose your own.

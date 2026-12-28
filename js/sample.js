@@ -26,7 +26,7 @@ export function withSampleData(base, today) {
   s.user.name = s.user.name || 'Sam';
   s.onboarded = true;
   s.builder = { supersets: false, weeks: 1, goal: 'general', focus: defaultFocus() };
-  const ctx = { goal: 'general', focus: s.builder.focus, library: LIBRARY, profiles: s.profiles, settings: s.settings, prefs: s.exercisePrefs };
+  const ctx = { goal: 'general', focus: s.builder.focus, library: LIBRARY, profiles: s.profiles, settings: s.settings, prefs: { ...s.exercisePrefs, exclude: LIBRARY.filter((e) => e.seldom).map((e) => e.id) } };
   s.routine = { active: true, sessions: fillAll(templates(3)[0].days.map((muscles) => newDay({ muscles })).map((d, i) => ({ ...d, id: `day${i + 1}` })), ctx) };
   s.plans = {};
   s.workouts = [];

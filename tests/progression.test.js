@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
 import * as Aw from '../js/away.js';
-import { LIBRARY, findExercise } from '../js/data.js';
+import { LIBRARY, eitherBar, findExercise, isTimed } from '../js/data.js';
 import { REASON_TEXT, exerciseHistory, reasonText, repRest, suggestNext } from '../js/engine.js';
 import { list } from '../js/routine.js';
 import { detectPRs, repsSeries } from '../js/stats.js';
@@ -167,7 +167,7 @@ test('planks go up in seconds, and old reps are never taken for seconds', () => 
 
 // ---------- Only weights there are ----------
 
-const LOADED = LIBRARY.filter((e) => usesWeight(e) && !['assisted'].includes(loadKind(e)));
+const LOADED = LIBRARY.filter((e) => usesWeight(e) && !isTimed(e.id) && !['assisted'].includes(loadKind(e)));
 /** Every weight from the lightest to about 120 kg. */
 const rack = (kind, units = 'kg') => { const g = gridOf(kind, units); const out = [g.low]; while (out.at(-1) < (kind === 'dumbbell' ? 40 : 120)) out.push(out.at(-1) + g.step); return units === 'lb' ? out.map((v) => v * 0.45359237) : out; };
 
@@ -177,7 +177,7 @@ test('a light day, a lighter week and time off take off what they say, on every 
     const by = (n) => (1 - n / kg) * 100;
     if (s.kept) assert.deepEqual([s.kg, s.reps[0]], [kg, 10], `${e.id} at ${kg}: fewer reps instead`);
     else assert.ok(by(s.kg) > 4 && by(s.kg) <= 20.01, `${e.id} at ${kg}: ${by(s.kg)}%`);
-    if (loadKind(e) === 'barbell') assert.ok(s.kg >= 20, 'never lighter than the bar');
+    if (loadKind(e) === 'barbell' && !eitherBar(e.id)) assert.ok(s.kg >= 20, 'never lighter than the bar');
     for (const [o, most] of [[{ deload: true }, 15], [{ today: addDays(today, 20) }, 15], [{ today: addDays(today, 40) }, 25], [{ today: addDays(today, 80) }, 35]]) {
       const n = next([on(3, e.id, x3(kg, 10))], e.id, o);
       if (n.kept) assert.deepEqual([n.kg, n.reps[0]], [kg, 8]);

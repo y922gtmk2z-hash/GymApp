@@ -1,6 +1,6 @@
 // Putting right a plan that needs it: too much one day, too little the next, the same muscles two days running, or a muscle or goal
 // nothing trains. planCheck() says nothing about a plan without one of those, and changes no more than it takes. Pure and deterministic.
-import { LEGS, MUSCLES, findExercise, setShares } from './data.js';
+import { LEGS, MUSCLES, findExercise, needsWork, setShares } from './data.js';
 import { cleanGroups, estimateSessionSec, isAvailable, maxExercises, weeklyTargets, worthwhile, WARMUP_SEC, SEC_PER_SET, CHANGEOVER_SEC } from './engine.js';
 import { cardsOf, daysApart, mostDays, mostOf, newCard } from './schedule.js';
 import { fillDay, newDay, setExercises, list as L } from './routine.js';
@@ -12,7 +12,7 @@ import { goalFor } from './streak.js';
 import { clone, daysBetween, weekStart } from './util.js';
 
 /** Muscles that go well together, so a workout stays about something. Core goes anywhere. */
-const WITH = { chest: ['shoulders', 'triceps'], back: ['biceps'], shoulders: ['chest', 'triceps'], biceps: ['back', 'triceps'], triceps: ['chest', 'shoulders', 'biceps'], core: MUSCLES,
+const WITH = { chest: ['shoulders', 'triceps'], back: ['biceps'], shoulders: ['chest', 'triceps'], biceps: ['back', 'triceps', 'forearms'], triceps: ['chest', 'shoulders', 'biceps', 'forearms'], forearms: ['back', 'biceps', 'triceps'], core: MUSCLES,
   ...Object.fromEntries(LEGS.map((m) => [m, LEGS])) };
 /** Better by less than this isn't worth changing a plan for. */
 const WORTH = 4;
@@ -87,7 +87,7 @@ function withGoals(routine, goals, ctx) {
 // ---------- The schedule ----------
 
 /** These recover quickly enough to train two days running. */
-const QUICK = ['core', 'calves'];
+const QUICK = ['core', 'calves', 'forearms'];
 /** Hard sets for a muscle, on both of two days running, before it's worth saying. */
 const CLOSE = 4;
 
@@ -161,7 +161,7 @@ export function spaced(routine, { st, today, library }) {
 function unsuited(routine, { st, focus, library, prefs }) {
   const wants = new Set(goalsOf(st, prefs, library).map((g) => library.find((e) => e.id === g.exId)?.primary));
   const suits = (m) => routine.sessions.some((d) => d.exercises.some((e) => e.muscle === m || WITH[m].includes(e.muscle)));
-  return MUSCLES.filter((m) => (focus?.[m] !== 'minimal' || wants.has(m)) && !suits(m));
+  return MUSCLES.filter((m) => ((needsWork(m, focus) && focus?.[m] !== 'minimal') || wants.has(m)) && !suits(m));
 }
 
 /** A workout for muscles nothing in the plan suits, such as legs when there's no leg day, or a goal with nowhere to go. Null when there's no need. */
@@ -246,7 +246,7 @@ export function problems(routine, args) {
     if (estimateSessionSec(d, Math.min(0, args.pace || 0)) > d.minutes * 66 || (n > mean * TOO_MUCH && n - mean >= BY)) out.push({ key: `long:${d.id}`, type: 'long', day: d.id });
     else if (n < mean * TOO_LITTLE && mean - n >= BY) out.push({ key: `thin:${d.id}`, type: 'thin', day: d.id });
   }
-  // Work that helps counts for half, as squats do for glutes. Nobody needs telling about calves or core.
+  // Work that helps counts for half, as squats do for glutes. Nobody needs telling about calves, core or forearms.
   const all = cardsOf(routine).filter((c) => c.day);
   const week = perWeek(routine, st, args.today) / all.length;
   const need = weeklyTargets(args.goal, focus);

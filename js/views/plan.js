@@ -117,12 +117,13 @@ function volumeCard(st, today, canFix) {
   const n = perWeek(st.routine, st, today);
   const targets = E.weeklyTargets(st.builder.goal, st.builder.focus);
   const planned = plannedSets(st.routine, { st, today, library: library(st) });
-  const max = Math.max(...MUSCLES.map((m) => Math.max(targets[m].max, planned[m] || 0)));
+  const shown = MUSCLES.filter((m) => targets[m].min || planned[m]); // an optional muscle only once there's something to say
+  const max = Math.max(...shown.map((m) => Math.max(targets[m].max, planned[m] || 0)));
   const short = MUSCLES.filter((m) => (planned[m] || 0) < targets[m].min);
-  const fine = MUSCLES.length - short.length;
+  const fine = shown.filter((m) => targets[m].min).length - short.length;
   const body = h('div.stack');
   const draw = () => {
-    const rows = everyMuscle ? MUSCLES : short;
+    const rows = everyMuscle ? shown : short;
     const text = everyMuscle ? 'Show less' : !short.length ? 'Every muscle is on target' : fine === 1 ? 'The other one is on target' : `The other ${fine} are on target`;
     body.replaceChildren(...[
       rows.length ? h('p.small.muted.sub', `In a week with ${n} workout${n > 1 ? 's' : ''}. The tick marks your target.`) : null,

@@ -1,6 +1,6 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { stalledLifts } from './trends.js';
-import { MUSCLES, findExercise, inSeconds, isMain, isTimed } from './data.js';
+import { MUSCLES, findExercise, needsWork, inSeconds, isMain, isTimed } from './data.js';
 import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
 import { addDays, clamp, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
@@ -46,7 +46,9 @@ export const ANTAGONIST = { chest: 'back', back: 'chest', biceps: 'triceps', tri
 export function weeklyTargets(goal, focus) {
   const t = SET_TARGETS[goal];
   if (!t) throw new RangeError(`Unknown goal ${goal}`);
-  return Object.fromEntries(MUSCLES.map((m) => [m, { ...t[focus?.[m] || 'maintain'] }]));
+  // An optional muscle has no target until it's picked, and then it's the usual one.
+  const usual = (m) => (needsWork(m, focus) ? { ...t.maintain } : { min: 0, max: 0 });
+  return Object.fromEntries(MUSCLES.map((m) => [m, needsWork(m) ? { ...t[focus?.[m] || 'maintain'] } : usual(m)]));
 }
 
 export function repRest(goal, type, exId, settings = {}) {
@@ -182,10 +184,11 @@ function typeOf(item) {
 const ORDER_RANK = (item) => {
   if (item.muscle === 'core') return 2;
   if (item.muscle === 'calves') return 3;
+  if (item.muscle === 'forearms') return 4; // a tired grip spoils everything after it
   return typeOf(item) === 'compound' ? 0 : 1;
 };
 
-/** Compounds, then isolations, then core, then calves. Stable. */
+/** Compounds, then isolations, then core, calves and forearms. Stable. */
 export function orderSession(exercises) {
   return exercises.map((e, i) => [e, i]).sort((a, b) => ORDER_RANK(a[0]) - ORDER_RANK(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
@@ -231,7 +234,7 @@ export function painAlternatives(exId, profile, library, prefs = {}, used = []) 
 }
 
 /** Biggest movers first: when time is short these are kept. */
-export const MUSCLE_PRIORITY = ['quads', 'back', 'chest', 'hamstrings', 'shoulders', 'glutes', 'core', 'triceps', 'biceps', 'calves'];
+export const MUSCLE_PRIORITY = ['quads', 'back', 'chest', 'hamstrings', 'shoulders', 'glutes', 'core', 'triceps', 'biceps', 'calves', 'forearms'];
 
 /**
  * Shorten one session for a tight day. Keeps focus muscles first, then compound lifts, then the
@@ -386,7 +389,7 @@ function forNewRange(kg, sets, repMin, units, grid) {
 export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null, barKg = undefined } = {}) {
   if (!fullHistory?.length) return null;
   const history = historyAt(fullHistory, place, loadKind(ex));
-  const grid = gridOf(loadKind(ex), units, history.flatMap((h) => h.sets.map((x) => x.kg || 0)), barKg);
+  const grid = gridOf(loadKind(ex), units, history.flatMap((h) => h.sets.map((x) => x.kg || 0)), barKg, ex.id);
   const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates, grid });
   if (s.kg) s.grid = grid;
   if (isTimed(ex.id)) s.timed = true;
@@ -523,6 +526,15 @@ const HOLD_TEXT = {
   rusty: 'A while since this one: shorter holds to start',
   short_rest: 'Shorter rests cost a few seconds at first: repeat these',
 };
+/** And with one, as in a farmer's hold. */
+const HELD_TEXT = {
+  reps: 'Same weight, 5 seconds more',
+  repeat: 'Same weight: 5 seconds more on the sets that fell short',
+  reps_only: 'Top of range: hold a little longer',
+  range: 'New times: weight changed to suit',
+  short_rest: 'Shorter rests cost a few seconds at first: repeat this weight',
+  max_weight: 'Heaviest weight you have: hold for longer instead',
+};
 /** The same weight on an easier day, because the next one down is far too light. */
 const KEPT_TEXT = {
   deload: 'Lighter week: same weight, fewer reps',
@@ -530,7 +542,9 @@ const KEPT_TEXT = {
   rusty: 'A while since this one: fewer reps to start',
   light: 'Light workout: fewer reps and a set less',
 };
-export const reasonText = (sug) => (sug.kept && KEPT_TEXT[sug.reason]) || (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && !sug.kg && HOLD_TEXT[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
+/** A hold is made easier by holding it for less time. */
+export const keptWords = (text, timed) => (timed ? text.replace('fewer reps', 'shorter holds') : text);
+export const reasonText = (sug) => (sug.kept && KEPT_TEXT[sug.reason] && keptWords(KEPT_TEXT[sug.reason], sug.timed)) || (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && (sug.kg ? HELD_TEXT : HOLD_TEXT)[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
 /** Consecutive calendar weeks with >=1 workout, ending this week or last, after the last deload. */
 export function trainingWeekStreak(workouts, today, lastDeloadWeek = null) {

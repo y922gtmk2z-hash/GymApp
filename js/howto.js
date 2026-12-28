@@ -1,6 +1,6 @@
 // How to do every built-in exercise: start and finish poses for figure.js, and short written steps. Pure data.
 // Poses are in figure.js units: floor at y 90, a standing hip at y 52, t = forward lean of the trunk in degrees.
-// On a first pose, `sweep` is arms that come towards you, and `clear` a bar that goes up past the face.
+// `palm`: which way a hand bends at the wrist. On a first pose, `sweep` is arms that come towards you, and `clear` a bar that goes up past the face.
 
 // ---------- Shared positions ----------
 const stand = { hip: [56, 52.3], t: 0, foot: [55, 87] };
@@ -118,6 +118,17 @@ add('cs_row_db', ['Start', 'Pull'], [{ hip: [44, 62], t: 52, foot: [34, 86], toe
   'Let the dumbbells hang from straight arms.',
   'Pull them to the sides of your ribs and squeeze your shoulder blades.',
   'Lower until your arms are straight.'], 'Lifting your chest off the bench to finish the rep.');
+add('row_ub', ['Start', 'Pull'], [{ hip: [47, 54], t: 48, foot: [54, 87], hand: [65.2, 62.2] }, { hip: [47, 54], t: 48, foot: [54, 87], hand: [56, 53.5] }], [['plate', 'hand']], [
+  'Hold the bar with palms facing forward, hands shoulder width.',
+  'Push your hips back and lean forward, back flat, arms straight.',
+  'Pull the bar to your stomach, keeping your elbows close.',
+  'Lower until your arms are straight.'], 'Standing up as you pull. If your back moves, use less weight.');
+const shrugging = (up) => ({ ...B, long: 24.5 + up, head: [60, 16.3], elbow: [72.4, 40.8 - up], hand: [73.5, 52.3 - up] });
+add('shrug_bb', ['Start', 'Shrug'], [shrugging(0), shrugging(3.6)], [['line', 'hand', 'handL', 'eq-bar', 'one'], ['line', 'hand', ['hand', 19, 0], 'eq-bar'], ['over', ['hand', 14, -7], ['hand', 14, 7], 'eq-pad']], [
+  'Stand tall with the bar at your thighs, hands just outside your legs.',
+  'Keep your arms straight.',
+  'Lift your shoulders straight up towards your ears and pause.',
+  'Lower slowly.'], 'Rolling your shoulders, or bending your arms to help.', 'Seen from behind.');
 add('row_db', ['Start', 'Pull'], [{ hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [68, 69.7] }, { hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [56, 55] }], [DB2()], [
   'Step one foot forward and lean over, with your free hand on your thigh or a bench.',
   'Let the dumbbell hang straight down, back flat.',
@@ -247,7 +258,7 @@ add('pike_pushup_up', ['Start', 'Lower'], [{ hip: [60.3, 44], t: 140, foot: [32,
 // ---------- Biceps ----------
 const curl = { ...stand, arm: [2, 12] }, curled = { ...stand, arm: [10, 142] };
 const curlSteps = (hold) => [hold, 'Keep your elbows close to your sides.', 'Curl up towards your shoulders without moving your upper arms.', 'Lower slowly until your arms are straight.'];
-add('curl_bb', ['Start', 'Curl'], [curl, curled], [['plate', 'hand', 5.5]], curlSteps('Stand tall and hold the bar at your thighs, palms forward, hands shoulder width.'), 'Swinging your hips to lift the bar.');
+add('curl_bb', ['Start', 'Curl'], [curl, curled], [['plate', 'hand', 5.5]], curlSteps('Stand tall and hold the bar at your thighs, palms forward, hands shoulder width. A straight bar or an EZ bar both work.'), 'Swinging your hips to lift the bar.');
 add('curl_db', ['Start', 'Curl'], [curl, curled], [['dbe', 'hand']], curlSteps('Stand tall with a dumbbell in each hand, palms forward.'), 'Letting your elbows drift forward.');
 add('incline_curl', ['Start', 'Curl'], [{ hip: [58, 67], t: -40, foot: [77, 87], arm: [0, 4] }, { hip: [58, 67], t: -40, foot: [77, 87], arm: [6, 138] }], [RAISED, ['dbe', 'hand']], [
   'Set the bench to about 50° and sit back with your arms hanging straight down.',
@@ -264,6 +275,12 @@ add('preacher_m', ['Start', 'Curl'], [{ hip: [42, 66], t: 10, foot: [58, 87], ar
 add('band_curl', ['Start', 'Curl'], [curl, curled], [['band', ['foot', 3, 2], 'hand']], curlSteps('Stand on the middle of the band and hold the ends, palms forward.'), 'Letting the band snap back down.');
 
 add('rope_curl', ['Start', 'Curl'], [curl, curled], [['cable', [102, 86], 'hand'], ['over', ['hand', -1, -5], ['hand', 1, 5], 'eq-bar']], curlSteps('Set the pulley at the bottom. Hold the rope with palms facing each other and step back.'), 'Leaning back as you curl.');
+add('preacher_curl', ['Start', 'Curl'], [{ hip: [42, 66], t: 10, foot: [58, 87], arm: [48, 52] }, { hip: [42, 66], t: 10, foot: [58, 87], arm: [48, 168] }], [['seat'], ['line', [61, 60], [61, 90]], ['pad', [53, 51], [65, 63]], ['plate', 'hand', 5]], [
+  'Set the seat so your upper arms rest flat on the pad. A straight bar or an EZ bar both work.',
+  'Hold the bar with palms up, hands shoulder width.',
+  'Curl up as far as you can, keeping your upper arms on the pad.',
+  'Lower slowly until your arms are almost straight.'], 'Dropping the weight at the bottom, where your elbows are most exposed.');
+add('reverse_curl', ['Start', 'Curl'], [curl, curled], [['plate', 'hand', 5.5]], curlSteps('Stand tall and hold the bar at your thighs, palms facing back. A straight bar or an EZ bar both work.'), 'Letting your wrists bend. Start lighter than your usual curl.');
 add('backpack_curl', ['Start', 'Curl'], [curl, curled], [['bag', 'hand']], curlSteps('Fill a backpack with books or bottles and hold it by the top with both hands, palms up.'), 'Swinging your hips. When it gets easy, add more books.');
 
 // ---------- Triceps ----------
@@ -278,7 +295,7 @@ add('bench_dip', ['Start', 'Lower'], [{ hip: [52, 58], t: 0, foot: [70, 87], han
   'Lower until your elbows are at about 90°, keeping your back close to the bench.',
   'Push up until your arms are straight.'], 'Going too deep. Stop if your shoulders pinch.');
 add('skull_bb', ['Start', 'Lower'], [{ ...flat, arm: [180, 180] }, { ...flat, arm: [192, 285] }], [BENCH, ['plate', 'hand', 5]], [
-  'Lie on a bench and hold the bar above your shoulders, hands shoulder width.',
+  'Lie on a bench and hold the bar above your shoulders, hands shoulder width. A straight bar or an EZ bar both work.',
   'Keep your upper arms still and bend only your elbows.',
   'Lower the bar towards the top of your forehead.',
   'Straighten your arms.'], 'Letting your elbows flare out. Start light.');
@@ -315,6 +332,37 @@ add('dips', ['Start', 'Lower'], [{ hip: [53, 49.6], t: 5, leg: [10, -75], hand: 
   'Lean forward slightly and bend your knees behind you.',
   'Lower until your elbows are at about 90°.',
   'Push back up until your arms are straight.'], 'Going too deep, or letting your shoulders rise to your ears.');
+
+// ---------- Forearms ----------
+// Sitting, forearms along the thighs, so only the wrists move.
+const rest = { hip: [50, 66], t: 32, foot: [66, 87], arm: [-19.4, 77] };
+const wristUp = [{ ...rest, palm: 20 }, { ...rest, palm: 150 }];
+const SEAT = ['seat'];
+add('wrist_curl', ['Start', 'Curl'], wristUp, [SEAT, ['plate', 'palm', 5.5]], [
+  'Sit on a bench with your forearms along your thighs and your hands past your knees, palms up. A straight bar or an EZ bar both work.',
+  'Let the bar pull your hands down.',
+  'Curl your wrists up as far as they go, keeping your forearms still.',
+  'Lower slowly.'], 'Lifting your forearms off your legs. Start light: these are small muscles.');
+add('reverse_wrist_curl', ['Start', 'Raise'], [{ ...rest, palm: 25 }, { ...rest, palm: 135 }], [SEAT, ['dbe', 'palm']], [
+  'Sit with a dumbbell in each hand, forearms along your thighs and hands past your knees, palms down.',
+  'Let your hands hang.',
+  'Raise the backs of your hands towards you, keeping your forearms still.',
+  'Lower slowly.'], 'Going too heavy. You can lift much less this way than palms up.');
+add('farmer_hold', ['Hold'], [{ ...F, elbow: [74.5, 40.5], hand: [76, 52] }], [['dbe', 'hand']], [
+  'Stand tall with a heavy dumbbell in each hand, arms by your sides.',
+  'Pull your shoulders back and tighten your stomach.',
+  'Grip hard and stand still, breathing normally.',
+  'Hold for the time shown, then put them down with a flat back.'], 'Letting your shoulders round, or waiting until your grip gives way.');
+add('dead_hang', ['Hold'], [{ ...hung(47.5), elbow: [72.6, 9.8], hand: [75, -2] }], [['line', [26, -2], [94, -2], 'eq-bar', 'one']], [
+  'Hang from the bar with palms facing away, hands just wider than your shoulders.',
+  'Pull your shoulders down a little, away from your ears.',
+  'Keep your body still and breathe.',
+  'Hold for the time shown, then step down. Rest your toes on something if it\'s too much.'], 'Dropping off the bar. Step down before your grip goes.', 'Seen from behind.');
+add('backpack_wrist_curl', ['Start', 'Curl'], wristUp, [SEAT, ['bag', 'palm']], [
+  'Fill a backpack with books or bottles. Sit with your forearms along your thighs and hold it by the top with both hands, palms up.',
+  'Let the bag pull your hands down.',
+  'Curl your wrists up as far as they go, keeping your forearms still.',
+  'Lower slowly.'], 'Lifting your forearms off your legs. When it gets easy, add more books.');
 
 // ---------- Quads ----------
 add('squat_bb', ['Start', 'Lower'], [{ ...stand, hip: [54, 52.5], t: 6, arm: [-30, 146] }, { hip: [40, 70], t: 38, foot: [56, 87], arm: [-60, 112] }], [['plate', ['sh', -3.5, -1.5], 7.5]], [
@@ -355,6 +403,11 @@ add('lunge_db', ['Start', 'Step and lower'], [{ hip: [31, 52.3], t: 0, foot: [30
   'Take a long step forward.',
   'Lower until both knees are at about 90°, back knee just above the floor.',
   'Push through your front foot and step straight into the next lunge.'], 'Taking short steps, which pushes your front knee too far forward.');
+add('lunge_bb', ['Start', 'Step and lower'], [{ hip: [31, 52.3], t: 0, foot: [30.5, 87], foot2: [29.5, 86.2], arm: [-30, 146] }, { ...lunge, arm: [-28, 148] }], [['plate', ['sh', -3.5, -1.5], 7.5]], [
+  'Rest the bar across your upper back, as for a squat.',
+  'Take a long step forward.',
+  'Lower until both knees are at about 90°, back knee just above the floor.',
+  'Push through your front foot to stand up. Finish one side, then switch.'], 'Letting your front knee cave in. Get steady with dumbbells first.');
 add('step_up', ['Start', 'Step up'], [{ hip: [50, 54], t: 12, foot: [70, 68], foot2: [44, 87], arm: [0, 0] }, { hip: [70, 34], t: 2, foot: [70, 68], foot2: [66, 68], arm: [0, 0] }], [['box', 58, 71, 32, 19.5], DB2()], [
   'Stand facing a sturdy bench or box at about knee height, dumbbells at your sides if you use them.',
   'Put one whole foot on it.',
@@ -600,8 +653,8 @@ const LIFT = 1, LOWER = 2, PAUSE = 0.4;
 /** Where the first move is the slow one, and what the way back is called. */
 const DOWN_FIRST = { Lower: 'Push back up', Open: 'Bring back together', Hinge: 'Stand back up', 'Step and lower': 'Push back up', 'Step back': 'Push back up', 'Slide out': 'Pull back in', Reach: 'Bring back in' };
 /** The way back when it goes down. Anything else is 'Slowly back'. */
-const GOES_DOWN = ['Raise', 'Lift', 'Stand up', 'Step up', 'Curl', 'Curl up', 'Press'];
-const LOWERED = ['pullup', 'chinup', 'assisted_pullup', 'row_bb', 'row_db', 'cs_row_db', 'tbar_row', 'backpack_row', 'inverted_row'];
+const GOES_DOWN = ['Shrug', 'Raise', 'Lift', 'Stand up', 'Step up', 'Curl', 'Curl up', 'Press'];
+const LOWERED = ['pullup', 'chinup', 'assisted_pullup', 'row_bb', 'row_ub', 'row_db', 'cs_row_db', 'tbar_row', 'backpack_row', 'inverted_row'];
 /** Where the words above don't fit: [there, back] in seconds, and the way back. */
 const OWN = {
   rear_delt_m: [LIFT, LOWER, 'Slowly back'], nordic_curl: [LOWER, LIFT, 'Pull back up'], back_ext: [LOWER, LIFT, 'Lift back up'], leg_press: [LOWER, LIFT, 'Push away'],

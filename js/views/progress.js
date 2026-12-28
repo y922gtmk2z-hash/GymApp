@@ -4,7 +4,7 @@ import * as store from '../store.js';
 import * as C from '../charts.js';
 import * as S from '../stats.js';
 import * as E from '../engine.js';
-import { LEGS, MUSCLES, MUSCLE_LABEL, isAssisted, isTimed, setShares } from '../data.js';
+import { LEGS, MUSCLES, MUSCLE_LABEL, isAssisted, isTimed, needsWork, setShares } from '../data.js';
 import { countText, fromKg, toKg, fmtWeight, setText } from '../units.js';
 import { today as todayFn, addDays, fmtDate, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, goalLine, howBtn, icon, exIcon, goalTag, library, muscleText, volRow } from './common.js';
@@ -270,7 +270,7 @@ function overallCard(ctx, all, today) {
     level.row);
 }
 
-const AREAS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Arms', ['biceps', 'triceps']], ['Legs', LEGS], ['Core', ['core']]];
+const AREAS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Arms', ['biceps', 'triceps', 'forearms']], ['Legs', LEGS], ['Core', ['core']]];
 /** 'Legs' as in 'Leg strength'. */
 const oneOf = (area) => area.replace(/s$/, '');
 const areaOf = (ex) => AREAS.find(([, muscles]) => muscles.includes(ex?.primary))?.[0] || 'Other';
@@ -319,7 +319,7 @@ function liftsCard(ctx, bests, all, today) {
 }
 
 /** A set for a tile: it only ever breaks between the weight and the reps. */
-const setParts = (s, units) => [h('span.part', fmtWeight(s.kg, units)), ' ', h('span.part', `× ${s.reps}`)];
+const setParts = (s, units, timed = false) => [h('span.part', fmtWeight(s.kg, units)), ' ', h('span.part', `× ${timed ? countText(s.reps, true) : s.reps}`)];
 const tile = (v, l) => h('div.tile', h('div.v', v), h('div.l', l));
 
 /** One lift: what's next, its chart, its goal and its records. */
@@ -338,18 +338,19 @@ function renderLift(root, ctx, id) {
   const help = isAssisted(id);
   const timed = isTimed(id);
   const byReps = S.isBodyweightOnly(id, st.workouts);
-  const series = (byReps ? S.repsSeries : help ? S.helpSeries : S.e1rmSeries)(id, st.workouts, Infinity);
+  const held = timed && !byReps; // a hold with a weight
+  const series = (byReps ? S.repsSeries : held ? S.heldSeries : help ? S.helpSeries : S.e1rmSeries)(id, st.workouts, Infinity);
   const show = (y) => (byReps ? y : fromKg(y, units));
   const from = C.rangeStart(ui.range, today, series[0]?.x);
   const target = st.targets[`lift:${id}:${byReps ? 'reps' : 'e1rm'}`];
   const chart = C.lineChart({ series: [{ points: C.filterRange(series, from, today).map((p) => ({ x: p.x, y: show(p.y) })), cls: 's0', dots: true, area: true }],
     target: target !== undefined ? show(target) : null, from, to: today, fmt: (v) => String(round(v, byReps ? 0 : 1)),
-    title: byReps ? (timed ? 'Longest hold chart' : 'Best reps chart') : help ? 'Help used chart' : 'Estimated max chart', goal: goalPath(st, id, byReps ? 'reps' : 'kg') });
+    title: byReps ? (timed ? 'Longest hold chart' : 'Best reps chart') : help ? 'Help used chart' : held ? 'Heaviest hold chart' : 'Estimated max chart', goal: goalPath(st, id, byReps ? 'reps' : 'kg') });
   const bests = S.exerciseBests(id, st.workouts);
   const top = S.bestSets(st.workouts).find((b) => b.exId === id);
   const max = Math.max(0, ...S.e1rmSeries(id, st.workouts).map((p) => p.y));
   // What was really lifted first, then what it's worth.
-  const lifted = byReps || help || !top ? [] : [tile(setParts(top, units), top.heaviest ? 'Best set' : 'Best and heaviest set'), top.heaviest ? tile(setParts(top.heaviest, units), 'Heaviest') : null,
+  const lifted = byReps || help || !top ? [] : [tile(setParts(top, units, timed), top.heaviest ? 'Best set' : 'Best and heaviest set'), top.heaviest ? tile(setParts(top.heaviest, units), 'Heaviest') : null,
     max ? tile(`About ${Math.round(fromKg(max, units))} ${units}`, 'Estimated max') : null].filter(Boolean);
   if (lifted.length === 1) lifted.push(tile(String(bests.sessions), 'Sessions'));
   const most = Math.max(0, ...series.map((p) => p.y));
@@ -361,8 +362,8 @@ function renderLift(root, ctx, id) {
         : h('div.tiles', { class: lifted.length > 2 ? 'three' : '' }, lifted),
     chartBox(chart),
     rangePicker(ctx, series[0]?.x),
-    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : `${max ? 'Estimated max is a guide to what you could lift once, from sets of 12 reps or fewer. ' : ''}The graph is what your best set was worth each time. Lighter sessions are left out.`),
-    help ? null : goalLink(st, id, target)));
+    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : held ? 'The graph shows the heaviest you held each session.' : `${max ? 'Estimated max is a guide to what you could lift once, from sets of 12 reps or fewer. ' : ''}The graph is what your best set was worth each time. Lighter sessions are left out.`),
+    help || held ? null : goalLink(st, id, target)));
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === id).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
   if (byReps && !prs.length) return;
   stack.append(h('section.card', { 'aria-label': 'Records' }, h('div.card-head', h('h2', 'Records'), h('span.small.muted', `${prs.length} so far`)),
@@ -403,11 +404,12 @@ function musclesCard(ctx, sets, today, weeks) {
   const wk = weekStart(today);
   const t = st.routine?.active ? E.weeklyTargets(st.builder.goal, st.builder.focus) : null;
   const now = (m) => Math.round(sets[wk]?.[m] || 0);
-  const max = Math.max(1, ...MUSCLES.map((m) => Math.max(t?.[m].max || 0, now(m))));
+  const shown = MUSCLES.filter((m) => needsWork(m, t && st.builder.focus) || Object.values(sets).some((x) => x[m])); // an optional muscle once it's been worked
+  const max = Math.max(1, ...shown.map((m) => Math.max(t?.[m].max || 0, now(m))));
   const tgt = t?.[ui.muscle];
   return h('section.card', { 'aria-label': 'Sets per muscle' },
     h('div', h('h2', 'Sets per muscle'), h('p.small.muted.sub', `Done this week${t ? '. The tick marks your target.' : '.'} Tap a muscle for its history.`)),
-    h('div.vol.pick', MUSCLES.map((m) => volRow(MUSCLE_LABEL[m], now(m), t?.[m] || { min: 1, max: 1 }, max, { 'aria-pressed': String(m === ui.muscle), 'aria-label': `${MUSCLE_LABEL[m]}, ${now(m)} sets this week. Show history`, onclick: () => { ui.muscle = m; ctx.rerender(); } }))),
+    h('div.vol.pick', shown.map((m) => volRow(MUSCLE_LABEL[m], now(m), t?.[m] || { min: 1, max: 1 }, max, { 'aria-pressed': String(m === ui.muscle), 'aria-label': `${MUSCLE_LABEL[m]}, ${now(m)} sets this week. Show history`, onclick: () => { ui.muscle = m; ctx.rerender(); } }))),
     h('p.tiny.muted', 'Exercises that also work a muscle count for half.'),
     h('div.hr'),
     h('h3', `${MUSCLE_LABEL[ui.muscle]}, sets each week`),

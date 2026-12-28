@@ -6,7 +6,7 @@ import * as Q from '../js/quick.js';
 import * as G from '../js/streak.js';
 import { exerciseSvg, bodySvg, exerciseLevels, combinedLevels } from '../js/bodymap.js';
 import { ICON_NAMES, iconSvg } from '../js/icons.js';
-import { LIBRARY, ACTIVITIES, MUSCLES, EQUIPMENT, findExercise } from '../js/data.js';
+import { LIBRARY, ACTIVITIES, MAIN_MUSCLES, MUSCLES, EQUIPMENT, findExercise } from '../js/data.js';
 import { defaults, migrate, validate } from '../js/schema.js';
 import { addDays } from '../js/util.js';
 import { saveSession } from '../js/rotation.js';
@@ -230,7 +230,7 @@ test('days are named after their muscles', () => {
 test('every ready-made plan fills every day, in time, with the right muscles and equipment', () => {
   for (let n = 1; n <= 7; n++) for (const t of R.templates(n)) for (const min of [30, 45, 60, 90]) for (const prof of ['gym', 'home']) {
     assert.equal(t.days.length, n);
-    assert.equal(new Set(t.days.flat()).size, MUSCLES.length, `${n} ${t.id} covers everything`);
+    assert.equal(new Set(t.days.flat()).size, MAIN_MUSCLES.length, `${n} ${t.id} covers everything`);
     const { routine } = plan(t.days.map((m, i) => [i + 1, m, min, prof]));
     for (const d of routine.sessions) {
       const tag = `${n} ${t.id} ${min} ${prof} ${d.name}`;

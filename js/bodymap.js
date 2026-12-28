@@ -12,6 +12,7 @@ export const HALF = {
     'M37.500 182L43.500 182L44.200 188.500L33.500 188.500C33.500 186 36 184 37.500 182Z', // foot
   ],
   front: {
+    forearms: ['M19.700 79.500C18 85 16.500 92 15.200 100.500L17.600 101C20.900 94 23.600 87.500 24.700 80.700Z'],
     shoulders: ['M35 38.500C28.500 37.800 23.600 42 22.600 50C23.500 53 26 53.500 27.500 52C29.500 47.500 32 44 35.500 41.500Z'],
     chest: ['M49.300 42C45 39.800 39.500 39.800 36 42.800C33 46 32.600 51 35 54.500C38.500 58.500 45.500 58 49.300 54.800Z'],
     biceps: ['M24.600 55C22.800 60 21.900 66 21.800 71C22.500 75 26 75.500 27.300 72C29.300 66.500 30.900 60 30.800 53.500C29 52 26 52.500 24.600 55Z'],
@@ -55,8 +56,8 @@ function figure(view, levels) {
   return `${HEAD}<g>${half}</g><g transform="translate(100 0) scale(-1 1)">${half}</g>`;
 }
 
-export const VIEW_OF = { chest: 'front', shoulders: 'front', biceps: 'front', core: 'front', quads: 'front', back: 'back', triceps: 'back', glutes: 'back', hamstrings: 'back', calves: 'back' };
-const CROP = { chest: 24, shoulders: 20, biceps: 26, triceps: 26, back: 24, core: 42, glutes: 66, quads: 88, hamstrings: 90, calves: 116 };
+export const VIEW_OF = { chest: 'front', shoulders: 'front', biceps: 'front', core: 'front', quads: 'front', back: 'back', triceps: 'back', glutes: 'back', hamstrings: 'back', calves: 'back', forearms: 'front' };
+const CROP = { chest: 24, shoulders: 20, biceps: 26, triceps: 26, back: 24, core: 42, glutes: 66, quads: 88, hamstrings: 90, calves: 116, forearms: 50 };
 
 /** Muscle levels for one exercise: main muscle 3, supporting 1. */
 export function exerciseLevels(ex) {

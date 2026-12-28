@@ -3,7 +3,7 @@ import { h, sheet, toast, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
-import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed, matchesSearch } from '../data.js';
 import { rangeText } from '../units.js';
 import { goalLine, library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, ruledOut, dragGrip } from './common.js';
 
@@ -31,7 +31,7 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
     const items = h('div');
     const done = h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done');
     const draw = () => {
-      const found = avail.filter((e) => (!q || e.name.toLowerCase().includes(q)) && (!muscle || e.primary === muscle));
+      const found = avail.filter((e) => (!q || matchesSearch(e, q)) && (!muscle || e.primary === muscle));
       items.replaceChildren(...(found.length ? found.map((ex) => {
         const mark = h('span.add-mark', icon('plus'));
         return h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => {
@@ -48,7 +48,7 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
     draw();
     return h('div.stack',
       muscleFilter('', (m) => { muscle = m; draw(); }),
-      h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', oninput: (ev) => { q = ev.target.value.toLowerCase(); draw(); } }),
+      h('input', { type: 'search', placeholder: 'Search exercises', 'aria-label': 'Search exercises', oninput: (ev) => { q = ev.target.value.trim(); draw(); } }),
       items, multi ? h('div.sheet-foot', done) : null);
   });
 }
@@ -74,7 +74,7 @@ function stepRow(label, value, onStep, step = 1) {
     h('button.btn.icon.small', { type: 'button', 'aria-label': `${label}: more`, onclick: () => onStep(step) }, icon('plus')));
 }
 
-const PICKS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Legs', LEGS], ['Core', ['core']]];
+const PICKS = [['Chest', ['chest']], ['Back', ['back']], ['Shoulders', ['shoulders']], ['Biceps', ['biceps']], ['Triceps', ['triceps']], ['Forearms', ['forearms']], ['Legs', LEGS], ['Core', ['core']]];
 const has = (sel, ms) => ms.some((m) => sel.includes(m));
 /** Legs is one tap: it adds all of them, or clears whatever is on. */
 const toggle = (sel, ms) => MUSCLES.filter((m) => (ms.includes(m) ? !has(sel, ms) : sel.includes(m)));

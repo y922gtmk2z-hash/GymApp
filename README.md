@@ -15,7 +15,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 ### Your plan
 - **Schedule:** a list of cards, workouts and rest days, that repeats from the top. Drag to move one, or add and take out as many as you like. Miss a day and the same workout is still next.
 - **Your days:** Home shows what's coming on each day for the next week, if you keep to your plan. Miss one and the rest move along. Tap a day for a summary, then tap the summary for its exercises, which you can also do today instead. Scroll back to see what you did.
-- **Change a workout:** **Edit** on Home changes the next one. In Plan, changes are for every time. Tap muscles to add or take them out, or **Shuffle** for other exercises.
+- **Change a workout:** **Edit** on Home changes the next one. In Plan, changes are for every time. Tap muscles to add or take them out (forearms too), or **Shuffle** for other exercises.
 - **Needs a tweak:** when something's really wrong, Plan says so. **Fix it** puts it right, and **See every change** shows how. Only muscles under target are listed: **Reach my targets** shows what would get them there, and the line below opens the full table.
 - **Training style** (Plan > **More**): fitness, muscle or strength, extra work for some muscles, paired exercises for short sessions, or a 4 to 6 week block.
 - **At home today?** Tap **At home** on Home. Exercises change to ones you can do there, for that day only.
@@ -24,7 +24,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 ### In the gym
 - **Light, Normal or Push:** choose before the first set. Light has less weight and a set fewer, and doesn't count towards your strength. Push adds a set to your two main lifts and tries the next weight where you've nearly earned it.
 - **Weights:** reach the top of the reps on every set and the weight goes up next time. Where the next weight is a big jump, a few extra reps come first. Tap **Why?** to see how a weight was worked out.
-- **What to enter:** barbells are the total with the bar. Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
+- **What to enter:** barbells are the total with the bar. For curls and skull crushers that can be an EZ bar (the zigzag one, usually 7 to 10 kg). Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
 - **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
 - **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.

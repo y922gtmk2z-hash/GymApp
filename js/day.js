@@ -2,7 +2,7 @@
 import { addIncrement, easeWeight, fewerReps, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
 import { isMain } from './data.js';
 import { isWorking } from './stats.js';
-import { easingBack } from './engine.js';
+import { keptWords, easingBack } from './engine.js';
 import { clone, daysBetween, weekStart } from './util.js';
 
 /** Was it a light workout? 'rough' is what it was called at first. */
@@ -154,6 +154,16 @@ const WHY_HOLD = {
   short_rest: 'Your rests got shorter recently, which costs a few seconds at first. Aim for the same while you get used to it.',
 };
 
+/** And holds with a weight, as in a farmer's hold. */
+const WHY_HELD = {
+  ...WHY_HOLD,
+  increase: 'You reached the top of your range on every set last time, so the weight goes up one step and the holds get shorter again.',
+  reps: 'You\'re inside your range but not at the top yet. Same weight, 5 seconds more on each set. Reach the top on every set and the weight goes up.',
+  repeat: 'Some sets fell short of your range last time. Same weight, and 5 seconds more on those.',
+  stuck: 'You\'ve been at this weight for four sessions without holding it for longer, so it goes back a step. Building back up usually gets things moving.',
+  max_weight: 'This is the heaviest weight listed for where you are, so hold it for longer instead.',
+};
+
 /** The same weight on an easier day. */
 const WHY_KEPT = {
   light: 'You chose a light workout. The next weight down is a big drop, so it\'s the same one with fewer reps and a set less. It doesn\'t count towards your strength.',
@@ -162,12 +172,12 @@ const WHY_KEPT = {
 
 /** Why the weight is what it is, in a sentence or two. */
 export function whyWeight(sug, days = null, weighted = true) {
-  if (sug?.kept && WHY_KEPT[sug.reason]) return WHY_KEPT[sug.reason];
-  if (sug?.kept && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one. The next weight down is a big drop, so it's the same one with fewer reps.`;
+  if (sug?.kept && WHY_KEPT[sug.reason]) return keptWords(WHY_KEPT[sug.reason], sug.timed);
+  if (sug?.kept && ['layoff', 'rusty'].includes(sug.reason)) return keptWords(`It's been ${sug.days || days || 14} days since this one. The next weight down is a big drop, so it's the same one with fewer reps.`, sug.timed);
   if (sug?.help && WHY_HELP[sug.reason]) return WHY_HELP[sug.reason];
   if (sug?.help && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one, so it starts with more help. It comes back quickly.`;
   if (!sug && !weighted) return 'There\'s no history for this one yet. Do as much as you can with good form. From next time the app works it out from what you did.';
-  if (sug?.timed && !sug.kg && WHY_HOLD[sug.reason]) return WHY_HOLD[sug.reason];
+  if (sug?.timed && (sug.kg ? WHY_HELD : WHY_HOLD)[sug.reason]) return (sug.kg ? WHY_HELD : WHY_HOLD)[sug.reason];
   if (sug && !sug.kg && WHY_REPS[sug.reason]) return WHY_REPS[sug.reason];
   if (sug && !sug.kg && ['layoff', 'rusty'].includes(sug.reason)) return `It's been ${sug.days || days || 14} days since this one, so it starts with ${sug.timed ? 'shorter holds' : 'fewer reps'}. It comes back quickly.`;
   if (!sug) return 'There\'s no history for this one yet. Pick a weight you can control for every rep. From next time the app works it out from what you did.';

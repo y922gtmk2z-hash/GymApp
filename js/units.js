@@ -1,6 +1,6 @@
 // Weight units. Storage is always kg; lb is display only. Pure.
 
-import { isAssisted, isTimed } from './data.js';
+import { eitherBar, isAssisted, isTimed } from './data.js';
 // 'assisted' is a machine's help: a weight like any other to log, but less of it is harder.
 
 export const LB = 0.45359237;
@@ -89,19 +89,21 @@ export function roundDownToIncrement(kg, kind, units) {
 // Every change of weight goes through these, so nobody's ever asked for one that isn't on the rack.
 
 const LB_BAR = 45;
+/** What an EZ bar usually weighs: [least, most]. */
+export const EZ_BAR = { kg: [7, 10], lb: [15, 25] };
 const onStep = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-3;
 /**
  * The weights there are for an exercise: {step, low}, in display units. kgs: what's been lifted, latest first. Racks of dumbbells go up in 2 kg or
  * in 2.5, so the latest weight that's only on one says which: 7.5 goes to 10, and 8 to 10 as well, but then to 12. Light ones can go up in 1.
- * low: nothing's below it. A barbell is never lighter than the bar, unless what's lifted already is (a short bar).
+ * low: nothing's below it. A barbell is never lighter than the bar, unless what's lifted already is (a short bar), or exId can be done with an EZ bar.
  */
-export function gridOf(kind, units, kgs = [], barKg = 20) {
+export function gridOf(kind, units, kgs = [], barKg = 20, exId = null) {
   let step = increment(kind, units);
   if (kind === 'dumbbell' && units === 'kg') {
     const only = kgs.flatMap((kg) => { const [two, half] = [onStep(kg, 2), onStep(kg, 2.5)]; return !kg || two === half ? (kg < 10 && kg && !two && onStep(kg, 1) ? [1] : []) : [two ? 2 : 2.5]; })[0];
     step = only || step;
   }
-  const bar = units === 'lb' ? LB_BAR : barKg || 20;
+  const bar = eitherBar(exId) ? Math.ceil(EZ_BAR[units][0] / step) * step : units === 'lb' ? LB_BAR : barKg || 20;
   return { step, low: kind === 'barbell' && !(kgs[0] && fromKg(kgs[0], units) < bar * 0.95) ? bar : step };
 }
 

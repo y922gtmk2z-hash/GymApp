@@ -296,7 +296,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
   const lib = library(st);
   const inPlan = [...new Set((st.routine?.sessions || []).flatMap((d) => d.exercises.map((e) => e.exId)))];
   const logged = [...new Set(st.workouts.flatMap((w) => w.exercises.map((e) => e.exId)))].filter((x) => !inPlan.includes(x));
-  const order = (ids) => ids.filter((x) => exById(st, x) && !isAssisted(x) && !taken.has(x)).sort((a, b) => (exById(st, a).type === 'compound' ? 0 : 1) - (exById(st, b).type === 'compound' ? 0 : 1) || exName(st, a).localeCompare(exName(st, b)));
+  const order = (ids) => ids.filter((x) => exById(st, x) && !isAssisted(x) && !(isTimed(x) && usesWeight(exById(st, x))) && !taken.has(x)).sort((a, b) => (exById(st, a).type === 'compound' ? 0 : 1) - (exById(st, b).type === 'compound' ? 0 : 1) || exName(st, a).localeCompare(exName(st, b)));
   const groups = [['In your plan', order(inPlan)], ['Done before', order(logged)], ['Everything else', order(lib.map((e) => e.id).filter((x) => !inPlan.includes(x) && !logged.includes(x)))]].filter(([, xs]) => xs.length);
   const g = old ? { ...old } : { id: uid(), exId: exId || groups[0][1][0], from: today, by: addDays(weekStart(today), 7 * 12 + 6), plan: !!st.routine?.active, target };
   let known = null;

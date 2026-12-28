@@ -1,7 +1,7 @@
 // Learns from what really happens and suggests changes to the plan. Pure: only ever proposes.
 // Every suggestion shows its evidence, and nothing changes until it's accepted. At most one a week.
 // st.coach = { log: [{key, date, answer}], trials: [...] }
-import { MUSCLE_LABEL, inSeconds, isTimed } from './data.js';
+import { MUSCLE_LABEL, inSeconds, isTimed, needsWork } from './data.js';
 import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, roomSec, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
@@ -301,7 +301,7 @@ function stalledMuscle(a) {
   const primary = (id) => library.find((e) => e.id === id)?.primary;
   const planned = weeklySets(st.routine, goalFor(st.game?.goals, weekStart(a.today)));
   const last = weeks.slice(0, 5);
-  for (const m of [...MUSCLE_PRIORITY].sort((x, y) => (a.focus?.[y] === 'priority') - (a.focus?.[x] === 'priority'))) {
+  for (const m of MUSCLE_PRIORITY.filter((x) => needsWork(x)).sort((x, y) => (a.focus?.[y] === 'priority') - (a.focus?.[x] === 'priority'))) {
     if (a.quiet.has(`more:${m}`)) continue;
     const mine = Object.values(t).filter((x) => primary(x.exId) === m);
     if (!mine.length || mine.some((x) => x.state !== 'flat' || x.weeks < 4)) continue;

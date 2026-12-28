@@ -35,7 +35,7 @@ export const isWorking = (s) => isMain(s) && lifted(s);
 /** Best e1RM for an exercise entry (working sets of up to `most` reps). */
 export function entryE1rm(entry, most = E1RM_MAX_REPS) {
   let best = 0;
-  if (isAssisted(entry.exId)) return best; // that weight is help, not something lifted
+  if (isAssisted(entry.exId) || isTimed(entry.exId)) return best; // that weight is help, or held still, not something lifted
   for (const s of entry.sets || []) {
     if (!isWorking(s) || s.reps > most) continue;
     best = Math.max(best, worth(s.kg || 0, s.reps));
@@ -72,6 +72,9 @@ export const e1rmSeries = (exId, workouts, most = E1RM_MAX_REPS) => daily(exId, 
 
 /** Least help used on an assisted machine, per workout date: [{x, y}]. */
 export const helpSeries = (exId, workouts) => daily(exId, workouts, (e) => Math.min(...setsOf(e).filter((s) => s.kg).map((s) => s.kg)), true);
+
+/** Heaviest weight held each workout date: [{x, y}]. */
+export const heldSeries = (exId, workouts) => daily(exId, workouts, (e) => Math.max(0, ...setsOf(e).map((s) => s.kg || 0)));
 
 export function cardioMinutesByWeek(workouts) {
   const out = {};

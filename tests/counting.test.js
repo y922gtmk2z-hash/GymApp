@@ -69,5 +69,5 @@ test('the total lifted counts both dumbbells and both sides', () => {
   assert.equal(lifted('row_db'), 200, 'one dumbbell, both sides');
   assert.equal(lifted('split_squat_db'), 400, 'two dumbbells, both legs');
   assert.equal(lifted('my-own'), 100);
-  assert.equal(timesLifted('side_plank'), 1);
+  assert.equal(timesLifted('side_plank'), 0, 'held, not lifted');
 });

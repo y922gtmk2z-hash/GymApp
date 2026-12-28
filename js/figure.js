@@ -3,7 +3,7 @@
 import { HALF } from './bodymap.js';
 
 export const VIEW = [0, -14, 120, 106];
-export const LEN = { arm: 13.5, fore: 11.5, thigh: 18, shin: 17, torso: 24.5 };
+export const LEN = { arm: 13.5, fore: 11.5, thigh: 18, shin: 17, torso: 24.5, palm: 6 };
 const FLOOR = 90;
 const rad = (a) => (a * Math.PI) / 180;
 const go = ([x, y], a, l) => [x + Math.sin(rad(a)) * l, y + Math.cos(rad(a)) * l];
@@ -46,6 +46,8 @@ export function joints(pose) {
   else [j.knee2, j.foot2] = [behind(j.knee, 2.4), behind(j.foot, 2.4)];
   const toe = (given, leg) => given ?? (leg ? leg[1] + 90 : 90);
   j.toe = go(j.foot, toe(pose.toe, pose.leg), 6.5);
+  // A hand that bends at the wrist: `palm` is the way it points.
+  if (pose.palm !== undefined) { j.palm = go(j.hand, pose.palm, LEN.palm); j.palm2 = behind(j.palm, 2); }
   j.toe2 = go(j.foot2, legFar ? toe(pose.toe2, pose.leg2) : toe(pose.toe, pose.leg), 6.5);
   return j;
 }
@@ -89,6 +91,7 @@ export function between(a, b, k) {
   }
   out.nod = both('nod', 0);
   out.curl = both('curl', 0);
+  if (has('palm')) out.palm = swing(a.palm, b.palm, k);
   const turns = (root, mid, end) => [[root, mid], [mid, end]].map(([p, q]) => swing(angle(ja[p], ja[q]), angle(jb[p], jb[q]), k));
   for (const n of ['', '2']) {
     const [hand, arm, elbow, foot, leg, knee, toe] = ['hand', 'arm', 'elbow', 'foot', 'leg', 'knee', 'toe'].map((x) => x + n);
@@ -157,9 +160,10 @@ const head = ([x, y], up, nose) => {
   return `<g transform="translate(${f(x)} ${f(y)}) rotate(${f(a)})"><path class="bm-b" d="M-2.200 2h4.400v6h-4.400z"/><ellipse class="bm-b" rx="${nose ? 4.2 : 3.7}" ry="4.900"/>${nose ? '<path class="bm-b" d="M3.600-1.600L5.500.9L3.700 1.600Z"/>' : ''}</g>`;
 };
 
-function arm(sh, el, ha, lv, cls = 'bm-b') {
+function arm(sh, el, ha, lv, palm, cls = 'bm-b') {
   const near = cls === 'bm-b';
   return limb(cls, sh, el, 3.4, 3.1, 2.3) + limb(cls, el, ha, 2.4, 2.4, 1.6) + `<circle class="${cls}" cx="${f(ha[0])}" cy="${f(ha[1])}" r="2.200"/>`
+    + (palm ? limb(cls, ha, palm, 1.9, 2, 1.7) : '') + (near && lv.forearms ? patch(lv.forearms, el, ha, 0.02, 0.88, -1.9, 1.9) : '')
     + (near ? patch(lv.biceps, sh, el, 0.3, 0.95, 0.3, 2.6) + patch(lv.triceps, sh, el, 0.25, 0.95, -0.3, -2.7) + patch(lv.shoulders, sh, el, -0.24, 0.4, -3, 3) : '');
 }
 
@@ -258,7 +262,7 @@ export function poseSvg(pose, items = [], levels = {}, box = VIEW) {
     const fLeg = (h, k, t, d) => limb('bm-b', t, [t[0] + d * 2.2, t[1] + 2.4], 1.9, 1.9, 1.5) + limb('bm-b', k, t, 3, 3, 1.7) + limb('bm-b', h, k, 4.6, 4.4, 3)
       + patch(pose.back ? lv.hamstrings : lv.quads, h, k, 0.14, 0.92, -3, 3) + (pose.back ? patch(lv.calves, k, t, 0.06, 0.62, -2.4, 2.4) : '');
     const fArm = (s0, e, a) => limb('bm-b', s0, e, 3.3, 3, 2.3) + limb('bm-b', e, a, 2.4, 2.4, 1.6) + `<circle class="bm-b" cx="${f(a[0])}" cy="${f(a[1])}" r="2.200"/>`
-      + patch(pose.back ? lv.triceps : lv.biceps, s0, e, 0.32, 0.96, -2, 2) + patch(lv.shoulders, s0, e, -0.24, 0.42, -3, 3);
+      + patch(pose.back ? lv.triceps : lv.biceps, s0, e, 0.32, 0.96, -2, 2) + patch(lv.shoulders, s0, e, -0.24, 0.42, -3, 3) + (lv.forearms ? patch(lv.forearms, e, a, 0.02, 0.88, -1.9, 1.9) : '');
     const up = [Math.sin(rad(pose.t || 0)), -Math.cos(rad(pose.t || 0))];
     const hd = head(j.head, up, false);
     body = fLeg(j.hipL, j.kneeL, j.footL, -1) + fLeg(j.hipR, j.knee, j.foot, 1) + (pose.head ? '' : hd) + torso + hipSide(j.hipL, -1) + hipSide(j.hipR, 1) + fArm(j.shL, j.elbowL, j.handL) + fArm(j.sh, j.elbow, j.hand) + (pose.head ? hd : '');
@@ -270,9 +274,9 @@ export function poseSvg(pose, items = [], levels = {}, box = VIEW) {
     // The glute sits behind the hip, between trunk and thigh.
     let g = [-n[0] - kn[1], -n[1] + kn[0]]; const gl = Math.hypot(...g) || 1; g = [g[0] / gl, g[1] / gl];
     const gc = [j.hip[0] + g[0] * 2.2, j.hip[1] + g[1] * 2.2];
-    body = arm(j.sh, j.elbow2, j.hand2, {}, 'bm-far') + leg(j.hip, j.knee2, j.foot2, j.toe2, {}, 'bm-far') + head(j.head, up, true) + trunk(j, pose.curl || 0, levels)
+    body = arm(j.sh, j.elbow2, j.hand2, {}, j.palm2, 'bm-far') + leg(j.hip, j.knee2, j.foot2, j.toe2, {}, 'bm-far') + head(j.head, up, true) + trunk(j, pose.curl || 0, levels)
       + leg(j.hip, j.knee, j.foot, j.toe, levels) + `<ellipse class="bm-m l${levels.glutes || 0}" cx="${f(gc[0])}" cy="${f(gc[1])}" rx="3.900" ry="3.300" transform="rotate(${f(Math.atan2(g[1], g[0]) * 180 / Math.PI + 90)} ${f(gc[0])} ${f(gc[1])})"/>`
-      + arm(j.sh, j.elbow, j.hand, levels);
+      + arm(j.sh, j.elbow, j.hand, levels, j.palm);
   }
   const figure = pose.turn ? `<g transform="translate(0 ${pose.turn[1]}) rotate(${pose.turn[0]} 60 52)">${body}</g>` : body;
   return `<svg viewBox="${box.map(f).join(' ')}" aria-hidden="true" focusable="false">${behind}${figure}${front}</svg>`;

@@ -1,5 +1,5 @@
 // Quick workout: one stand-alone session from time, muscles and equipment, or ready made from goals and what's rested. Pure, deterministic.
-import { MUSCLES, dayName, findExercise, LEGS } from './data.js';
+import { MAIN_MUSCLES, dayName, needsWork, findExercise, LEGS } from './data.js';
 import { MUSCLE_PRIORITY as PRIORITY, estimateSessionSec, isAvailable, orderSession, repRest } from './engine.js';
 import { fillSession } from './fill.js';
 import { activeGoals, isTestWeek, liftFor, notYet, pausedNow } from './goals.js';
@@ -10,7 +10,7 @@ import { addDays, weekStart } from './util.js';
 export const QUICK_MINUTES = [10, 15, 20, 30, 45, 60];
 
 export const MUSCLE_PRESETS = [
-  ['full', 'Full body', [...MUSCLES]],
+  ['full', 'Full body', [...MAIN_MUSCLES]],
   ['upper', 'Upper body', ['chest', 'back', 'shoulders', 'biceps', 'triceps']],
   ['legs', 'Legs', [...LEGS]],
   ['chest', 'Chest', ['chest']],
@@ -28,7 +28,7 @@ const slots = (minutes) => (minutes <= 10 ? 2 : minutes <= 15 ? 3 : minutes <= 2
 export function freshMuscles(workouts, exMuscle, today, days = 3) {
   const from = addDays(today, -(days - 1));
   const recent = new Set(workouts.filter((w) => w.date >= from && w.date <= today).flatMap((w) => (w.exercises || []).map((e) => exMuscle(e.exId))));
-  return PRIORITY.filter((m) => !recent.has(m));
+  return PRIORITY.filter((m) => needsWork(m) && !recent.has(m));
 }
 
 export const quickName = (muscles) => `Quick ${dayName(muscles).toLowerCase()}`;

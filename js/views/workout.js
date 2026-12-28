@@ -17,7 +17,7 @@ import { firstTry, winOf, winSet, winState } from '../win.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
 import { detectPRs, e1rmSeries, putWorkout, recomputeAllPRs, workoutVolume } from '../stats.js';
-import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, eitherBar, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
 import { displayWeight, toKg, fmtWeight, fmtVolume, loadKind, loadText, gridOf, increment, nextRung, countText, rangeText, setText, setsText, usesWeight } from '../units.js';
@@ -549,7 +549,7 @@ function dockBody(st, w, next) {
   const fix = s.done; // a set that's already logged, tapped to put right
   const kind = ex ? loadKind(ex) : 'bodyweight';
   // The buttons go to the next weight there is. Added weight on a bodyweight exercise goes up in ones.
-  const grid = !increment(kind, u) ? { step: u === 'lb' ? 5 : 1, low: 0 } : e.suggestion?.grid || gridOf(kind, u, e.sets.map((x) => x.kg || 0), st.settings.barKg);
+  const grid = !increment(kind, u) ? { step: u === 'lb' ? 5 : 1, low: 0 } : e.suggestion?.grid || gridOf(kind, u, e.sets.map((x) => x.kg || 0), st.settings.barKg, e.exId);
   const reps = s.reps ?? targetReps(e, j);
   const doneText = h('span', { 'data-done-reps': '1' }, doneLabel(e, j, reps));
   const then = fix ? null : thenOf(e, j);
@@ -699,7 +699,7 @@ function syncInputs(force = false) {
     if (s && k.startsWith('then-')) { const x = numbers(w, i, j, k); el.value = k === 'then-kg' ? displayWeight(x.kg, units()) : x.reps ?? ''; } else if (s) el.value = k === 'kg' ? displayWeight(s.kg, units()) : s.reps ?? (el.closest('.dock') && el !== document.activeElement ? targetReps(w.exercises[i], Number(j)) : '');
   }
   for (const el of root().querySelectorAll('[data-load]')) {
-    const { low, text } = barText(loadNow(w.exercises[el.dataset.load]), store.get().settings);
+    const { low, text } = barText(loadNow(w.exercises[el.dataset.load]), store.get().settings, w.exercises[el.dataset.load].exId);
     el.textContent = text;
     el.classList.toggle('warn', low);
   }
@@ -748,7 +748,7 @@ function dropFor(e, j) {
   const st = store.get();
   const kind = loadKind(exById(st, e.exId));
   const last = L.lastDrop([e, ...st.workouts.slice().reverse().flatMap((w) => w.exercises || []).filter((x) => x.exId === e.exId)]);
-  const kg = L.dropWeight(s.kg, kind, units(), { by: last.by, grid: e.suggestion?.grid || gridOf(kind, units(), [s.kg || 0], st.settings.barKg) });
+  const kg = L.dropWeight(s.kg, kind, units(), { by: last.by, grid: e.suggestion?.grid || gridOf(kind, units(), [s.kg || 0], st.settings.barKg, e.exId) });
   const left = (s.aim ?? 0) - (s.reps ?? 0);
   return { kg: kg ?? s.kg, reps: s.reps > 0 && left > 0 ? left : last.reps };
 }
@@ -845,7 +845,7 @@ const loadNow = (e) => (e.sets.find((s) => !s.done) || e.sets.find(isMain) || e.
 
 /** How this one is counted, where that isn't obvious. For a bar, it adds up what's on it. Tap for the full answer. */
 function countRow(st, w, e, i, ex) {
-  const bar = usesWeight(ex) && loadKind(ex) === 'barbell' ? barText(loadNow(e), st.settings) : null;
+  const bar = usesWeight(ex) && loadKind(ex) === 'barbell' ? barText(loadNow(e), st.settings, e.exId) : null;
   const text = bar?.text || countLine(ex, { weight: weighted(st, w, e, ex), timed: e.timed });
   return text && h('button.count-line', { type: 'button', class: bar?.low ? 'warn' : '', 'data-load': bar ? String(i) : null, onclick: () => countSheet(i) }, text);
 }
@@ -854,7 +854,7 @@ function countSheet(i) {
   const st = store.get();
   const e = aw().exercises[i];
   const ex = exById(st, e.exId);
-  const bar = loadKind(ex) === 'barbell';
+  const bar = loadKind(ex) === 'barbell' && !eitherBar(e.exId); // which plates depends on the bar
   const weights = bar ? [...new Set(e.sets.filter((s) => s.kg).map((s) => s.kg))].sort((a, b) => a - b) : [];
   sheet('What to enter', h('div.stack',
     countHelp(ex, { settings: st.settings, weight: weighted(st, aw(), e, ex) }).map(([what, text]) => h('p', h('strong', `${what}: `), text)),

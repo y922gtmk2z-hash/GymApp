@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CHECK_QUIET, planCheck, plannedSets, problems, spaced, topUp } from '../js/balance.js';
 import { defaults, validate } from '../js/schema.js';
-import { LIBRARY } from '../js/data.js';
+import { LIBRARY, MAIN_MUSCLES } from '../js/data.js';
 import { estimateSessionSec, isAvailable } from '../js/engine.js';
 import { musclesIn } from '../js/routine.js';
 import { addDays } from '../js/util.js';
@@ -208,7 +208,7 @@ test('muscles under target are brought up to it, and nothing comes out', () => {
     const r = topUp(args);
     assert.deepEqual(r.short, ['quads', 'glutes', 'calves', 'core']);
     assert.deepEqual(r.left, [], `${minutes} min`);
-    for (const m of Object.keys(r.after)) assert.ok(r.after[m] >= 8, `${m}: ${r.after[m]}`);
+    for (const m of MAIN_MUSCLES) assert.ok(r.after[m] >= 8, `${m}: ${r.after[m]}`);
     assert.ok(linesOf(r).every((l) => ['in', 'sets'].includes(l.type)));
     assert.ok(estOk(r), 'fits the time it says');
     assert.ok(!idsOf(r.routine.sessions[1]).some((id) => ex(id).primary === 'quads'), 'no squats on a back day');

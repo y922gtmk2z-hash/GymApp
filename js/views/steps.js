@@ -5,7 +5,7 @@ import { BASELINE } from '../stats.js';
 import { winState } from '../win.js';
 import { whyWeight } from '../day.js';
 import { countText, fmtWeight, loadText, setsText } from '../units.js';
-import { isAssisted } from '../data.js';
+import { isAssisted, isTimed } from '../data.js';
 import { fmtDate } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
 
@@ -19,7 +19,7 @@ function standing(s, u) {
   if (s.state === 'up') return path(s, u);
   if (s.finding) return `${wt(s, s.kg, u)} · finding your level`;
   if (s.state === 'max') return `${fmtWeight(s.kg, u)}, your heaviest`;
-  return `${path(s, u)} · ${{ hold: s.toGo ? `${countText(s.toGo)} to go` : 'once more first', range: 'new reps', down: 'easing back' }[s.state]}`;
+  return `${path(s, u)} · ${{ hold: s.toGo ? `${countText(s.toGo, isTimed(s.exId))} to go` : 'once more first', range: 'new reps', down: 'easing back' }[s.state]}`;
 }
 
 /** On a lift's page: its next weight and how close it is. Tap for why. Null when there's none to say. */
@@ -34,13 +34,13 @@ export function stepLine(st, today, exId) {
 
 function stepSheet(st, today, s) {
   const u = st.settings.units;
-  const text = s.state === 'hold' && s.toGo ? `Get ${countText(s.repMax)} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}. You were ${countText(s.toGo)} short in all last time.` : whyWeight(s.next);
+  const text = s.state === 'hold' && s.toGo ? `Get ${countText(s.repMax, isTimed(s.exId))} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}. You were ${countText(s.toGo, isTimed(s.exId))} short in all last time.` : whyWeight(s.next);
   const lighter = lighterSoon(st, today);
   sheet(`${exName(st, s.exId)}: ${path(s, u)}`, h('div.stack',
     h('p', text),
     s.finding ? h('p.small.muted', `Still finding your level: ${s.sessions} of ${BASELINE} sessions. If the weight feels wrong, change it as you go and the next one follows.`) : null,
     lighter ? h('p.small.muted', LIGHTER[lighter]) : null,
-    h('div', h('h3', 'Last times'), s.last.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u)))))));
+    h('div', h('h3', 'Last times'), s.last.map((x) => h('div.week-line', h('span.grow', fmtDate(x.date)), h('span.small.muted.num.wrap', setsText(x.sets, u, isTimed(s.exId))))))));
 }
 
 /** Finish screen: the other weights this workout has earned. Nothing to say means nothing shown. win: today's, which has its own line. */
@@ -62,7 +62,7 @@ export function winResult(st, w, win, today) {
   const to = r.to && loadText(r.to, exById(st, win.exId), st.settings.units);
   if (r.state === 'got') return h('p.win-line.good', h('b', win.kind === 'near' ? `You got it. ${name} goes ${isAssisted(win.exId) ? 'down' : 'up'} to ${to}.` : `You got it. ${to} on ${name.toLowerCase()}.`), win.kind === 'near' && lighterSoon(st, today) === 'next' ? h('span.small.muted', ` ${LIGHTER.next}`) : null);
   if (win.kind === 'new' || !r.toGo) return null;
-  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo)} short on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
+  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo, isTimed(win.exId))} short on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
 }
 
 function upCard(st, up, today, also) {

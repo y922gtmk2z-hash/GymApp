@@ -2,7 +2,7 @@
 // goal = { id, exId, kind: 'kg'|'reps', start, target, from, by, plan, done? }
 //   start/target: kg for a single rep (or reps in one set). from/by: dates. plan: false only tracks it. done: the day it was reached or ended.
 import { fromKg, loadKind, roundDownToIncrement, toKg } from './units.js';
-import { LEGS } from './data.js';
+import { LEGS, isTimed } from './data.js';
 import { cardsOf, daysApart } from './schedule.js';
 import { buildWith, isBodyLift, readyFor } from './ready.js';
 import { isAvailable, orderSession, repRest, repStep, roomSec } from './engine.js';
@@ -265,13 +265,13 @@ const WEEKS = [8, 12, 16, 24];
 /** The lifts people measure themselves by, best known first. */
 const MAIN = ['bench_bb', 'squat_bb', 'deadlift', 'ohp_bb', 'row_bb'];
 /** Better for reps: a heavy single with these is awkward or risky. */
-const NO_SINGLES = ['good_morning', 'kb_swing', 'lunge_db', 'step_up', 'sl_rdl_db', 'split_squat_db', 'goblet_squat', 'arnold_press'];
+const NO_SINGLES = ['good_morning', 'kb_swing', 'lunge_db', 'lunge_bb', 'step_up', 'sl_rdl_db', 'split_squat_db', 'goblet_squat', 'arnold_press'];
 const KIND_RANK = { barbell: 3, machine: 2, cable: 2, dumbbell: 1 };
-const PULL = ['back', 'biceps'];
+const PULL = ['back', 'biceps', 'forearms'];
 const areaOf = (m) => (LEGS.includes(m) ? 'legs' : PULL.includes(m) ? 'pull' : m === 'core' ? 'core' : 'push');
 
 /** weighted: whether it normally has a weight, for one that's never been done. */
-const kindFor = (exId, workouts, weighted) => (isBodyweightOnly(exId, workouts) || (!weighted && !workouts.some((w) => (w.exercises || []).some((e) => e.exId === exId && e.sets?.some(isWorking)))) ? 'reps' : 'kg');
+const kindFor = (exId, workouts, weighted) => (isTimed(exId) || isBodyweightOnly(exId, workouts) || (!weighted && !workouts.some((w) => (w.exercises || []).some((e) => e.exId === exId && e.sets?.some(isWorking)))) ? 'reps' : 'kg');
 const series = (exId, kind, workouts) => (kind === 'reps' ? repsSeries : e1rmSeries)(exId, workouts);
 
 /** Where a lift is now: {kind, now, own, times}. now: best of the last six weeks, null without any. own: gain a week lately. */

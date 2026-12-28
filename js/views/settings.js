@@ -13,7 +13,7 @@ import { openSessions } from '../rotation.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug } from '../util.js';
-import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, STRENGTH_EQUIPMENT, CARDIO_EQUIPMENT, guessPattern, LIBRARY, ACTIVITIES } from '../data.js';
+import { allExercises, allActivities, MUSCLES, MUSCLE_LABEL, EQUIPMENT_LABEL, STRENGTH_EQUIPMENT, CARDIO_EQUIPMENT, guessPattern, LIBRARY, ACTIVITIES, matchesSearch } from '../data.js';
 
 const PLAIN = { background: 'none', border: 0, textAlign: 'left', padding: 0, color: 'inherit', cursor: 'pointer' };
 const lib = { tab: 'exercises', q: '', muscle: '', equip: '' };
@@ -25,7 +25,7 @@ function renderLibrary(root, ctx) {
     const q = lib.q.trim().toLowerCase();
     if (lib.tab === 'exercises') {
       const items = allExercises(ctx.state.customExercises).filter((e) =>
-        (!q || e.name.toLowerCase().includes(q)) && (!lib.muscle || e.primary === lib.muscle) &&
+        (!q || matchesSearch(e, q)) && (!lib.muscle || e.primary === lib.muscle) &&
         (!lib.equip || e.equip.some((alt) => alt.includes(lib.equip))));
       if (!items.length) list.append(h('p.muted', 'No exercises match.'));
       const prefs = ctx.state.exercisePrefs;

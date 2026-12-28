@@ -1,6 +1,6 @@
 // Which lifts are going up, stuck or slipping, and whether a change to the plan worked. Pure.
 import { isAway } from './away.js';
-import { isAssisted } from './data.js';
+import { isAssisted, isTimed } from './data.js';
 import { exerciseHistory } from './engine.js';
 import { isWorking, worth } from './stats.js';
 import { loadKind } from './units.js';
@@ -14,6 +14,7 @@ export function values(exId, workouts, from, to) {
   if (isAssisted(exId)) return []; // its weight is help: js/steps.js follows it instead
   const h = exerciseHistory(exId, workouts, { before: to }).filter((x) => x.date >= from);
   const loaded = !!h[0]?.sets.some((s) => s.kg > 0); // by reps once it's done without weight
+  if (loaded && isTimed(exId)) return []; // longer or heavier: there's no one number for both
   return h.map((x) => ({ date: x.date, restSec: x.restSec || 0,
     y: Math.max(0, ...x.sets.map((s) => (loaded ? worth(s.kg || 0, s.reps) : s.reps))) })).filter((x) => x.y > 0);
 }
@@ -73,7 +74,7 @@ export function overall(workouts, library, today) {
   for (const w of list) for (const e of w.exercises) {
     const ex = byId.get(e.exId);
     const kind = loadKind(ex);
-    if (!ex || e.eased || !WEIGHTED.includes(kind)) continue;
+    if (!ex || e.eased || isTimed(e.exId) || !WEIGHTED.includes(kind)) continue;
     const y = Math.max(0, ...(e.sets || []).filter(isWorking).map((s) => worth(s.kg || 0, s.reps)));
     if (!y) continue;
     const key = kind === 'barbell' ? e.exId : `${e.exId}|${w.place || placeOf[e.exId] || ''}`;

@@ -1,6 +1,6 @@
 // Setting up the plan in three steps, and changing one of its workouts.
 import { h, sheet, segmented, field, toast, chipScroll } from '../ui.js';
-import { MUSCLES } from '../data.js';
+import { MAIN_MUSCLES } from '../data.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as I from '../ideas.js';
@@ -244,7 +244,7 @@ export function addWorkout() {
 function addDay() {
   const st = store.get();
   const all = st.routine.sessions;
-  const gap = MUSCLES.filter((m) => !all.some((d) => d.muscles.includes(m)));
+  const gap = MAIN_MUSCLES.filter((m) => !all.some((d) => d.muscles.includes(m)));
   const empty = R.newDay({ muscles: gap.length ? gap : ['chest'], profileId: all[0].profileId, minutes: all[0].minutes });
   const day = R.fillDay(empty, all, planCtx(st)).day;
   store.commit((s) => { s.routine = arrange(s, [...cardsNow(s, todayFn()), newCard(day.id)], now(), { sessions: [...s.routine.sessions, day] }); });

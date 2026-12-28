@@ -210,9 +210,9 @@ export function dayStrip(days, today, first = null) {
 
 /** One muscle's sets against its target. All rows share `max`, so bars can be compared; the tick is the target. */
 export function volRow(label, v, t, max, attrs = null) {
-  const tgt = t.min === t.max ? `${t.max}` : `${t.min}–${t.max}`;
+  const tgt = !t.max ? '' : t.min === t.max ? `${t.max}` : `${t.min}–${t.max}`; // none for an optional muscle
   return h(attrs ? 'button.vol-row' : 'div.vol-row', attrs ? { type: 'button', ...attrs } : {}, h('span', label),
-    bar(v, max, { cls: v >= t.min ? '.good' : '', label: `${label}: ${v} of ${tgt} sets`, mark: t.min }), h('span.num.small', h('b', String(v)), h('span.muted', ` / ${tgt}`)));
+    bar(v, max, { cls: v >= t.min ? '.good' : '', label: `${label}: ${v}${tgt && ` of ${tgt}`} sets`, mark: t.min || null }), h('span.num.small', h('b', String(v)), h('span.muted', tgt && ` / ${tgt}`)));
 }
 
 /** 'A1', 'A2'... for superset members, null otherwise. */

@@ -30,11 +30,11 @@ test('alternatives resolve to real exercises with the same primary muscle', () =
   }
 });
 
-test('gym profile has a compound for every muscle except calves/core/biceps', () => {
+test('gym profile has a compound for every muscle except calves/core/biceps/forearms', () => {
   const avail = availableExercises(LIBRARY, gym);
   for (const m of MUSCLES) {
     assert.ok(avail.some((e) => e.primary === m), `gym has ${m}`);
-    if (!['calves', 'core', 'biceps'].includes(m)) assert.ok(avail.some((e) => e.primary === m && e.type === 'compound'), `gym compound ${m}`);
+    if (!['calves', 'core', 'biceps', 'forearms'].includes(m)) assert.ok(avail.some((e) => e.primary === m && e.type === 'compound'), `gym compound ${m}`);
   }
 });
 
@@ -43,7 +43,7 @@ test('home starts with no equipment, and every muscle still has something to do'
   const avail = availableExercises(LIBRARY, home);
   for (const m of MUSCLES) {
     const n = avail.filter((e) => e.primary === m).length;
-    assert.ok(n >= (m === 'biceps' ? 1 : 2), `home has only ${n} ${m} exercises`);
+    assert.ok(n >= (['biceps', 'forearms'].includes(m) ? 1 : 2), `home has only ${n} ${m} exercises`);
   }
   assert.ok(!avail.some((e) => e.equip.every((alt) => alt.some((t) => ['barbell', 'dumbbell', 'bench', 'cable', 'machine', 'bands'].includes(t)))));
 });

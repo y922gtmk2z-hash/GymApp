@@ -1,21 +1,27 @@
 // Static reference data. Pure, no DOM. Library is added in Phase 2.
 
-export const MUSCLES = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'core'];
+export const MUSCLES = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'forearms', 'quads', 'hamstrings', 'glutes', 'calves', 'core'];
+/** Only for those who want them: other lifts work these enough. No target, and never called missing, until they're picked for extra work. */
+const OPTIONAL = ['forearms'];
+/** What every plan should cover. */
+export const MAIN_MUSCLES = MUSCLES.filter((m) => !OPTIONAL.includes(m));
+/** Does a muscle need work every week? focus: {muscle: 'priority' | ...}, which is how an optional one is picked. */
+export const needsWork = (m, focus) => !OPTIONAL.includes(m) || focus?.[m] === 'priority';
 
 export const MUSCLE_LABEL = {
-  chest: 'Chest', back: 'Back', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps',
+  chest: 'Chest', back: 'Back', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearms: 'Forearms',
   quads: 'Quads', hamstrings: 'Hamstrings', glutes: 'Glutes', calves: 'Calves', core: 'Core',
 };
 
 export const LEGS = ['quads', 'hamstrings', 'glutes', 'calves'];
 
-/** Muscles as people say them: 'Legs' for most of the leg, 'Arms' for both arm muscles. In reading order. */
+/** Muscles as people say them: 'Legs' for most of the leg, 'Arms' for the arm muscles. In reading order. */
 export function muscleGroups(muscles) {
   const has = new Set(muscles);
   const legs = LEGS.filter((m) => has.has(m));
   const out = ['chest', 'back', 'shoulders'].filter((m) => has.has(m)).map((m) => MUSCLE_LABEL[m]);
   if (has.has('biceps') && has.has('triceps')) out.push('Arms');
-  else for (const m of ['biceps', 'triceps']) if (has.has(m)) out.push(MUSCLE_LABEL[m]);
+  else for (const m of ['biceps', 'triceps', 'forearms']) if (has.has(m)) out.push(MUSCLE_LABEL[m]);
   if (legs.length >= 3 || (has.has('quads') && has.has('hamstrings'))) out.push('Legs');
   else out.push(...legs.map((m) => MUSCLE_LABEL[m]));
   if (has.has('core')) out.push('Core');
@@ -53,14 +59,14 @@ export function defaultProfiles() {
 }
 
 export const PATTERNS = ['h_push', 'v_push', 'h_pull', 'v_pull', 'squat', 'hinge', 'lunge', 'hip_ext', 'knee_flex', 'knee_ext',
-  'elbow_flex', 'elbow_ext', 'lateral', 'rear_delt', 'fly', 'calf', 'core_flex', 'core_anti', 'hip_abd'];
+  'elbow_flex', 'elbow_ext', 'lateral', 'rear_delt', 'fly', 'calf', 'core_flex', 'core_anti', 'hip_abd', 'wrist', 'grip', 'shrug'];
 
 const BY_MUSCLE = {
   chest: ['h_push', 'fly'], back: ['h_pull', 'v_pull'], shoulders: ['v_push', 'lateral'], triceps: ['h_push', 'elbow_ext'], biceps: ['elbow_flex', 'elbow_flex'],
-  quads: ['squat', 'knee_ext'], hamstrings: ['hinge', 'knee_flex'], glutes: ['hip_ext', 'hip_ext'], calves: ['calf', 'calf'], core: ['core_flex', 'core_flex'],
+  quads: ['squat', 'knee_ext'], hamstrings: ['hinge', 'knee_flex'], glutes: ['hip_ext', 'hip_ext'], calves: ['calf', 'calf'], core: ['core_flex', 'core_flex'], forearms: ['wrist', 'wrist'],
 };
 const BY_NAME = [
-  ['back', /pull-?\s?up|chin-?\s?up|pull-?\s?down/i, 'v_pull'], ['shoulders', /rear|reverse|face pull|pull-?\s?apart/i, 'rear_delt'], ['quads', /lunge|split|step-?\s?up/i, 'lunge'],
+  ['back', /shrug/i, 'shrug'], ['forearms', /hold|hang|carry|walk/i, 'grip'], ['back', /pull-?\s?up|chin-?\s?up|pull-?\s?down/i, 'v_pull'], ['shoulders', /rear|reverse|face pull|pull-?\s?apart/i, 'rear_delt'], ['quads', /lunge|split|step-?\s?up/i, 'lunge'],
   ['glutes', /swing|deadlift/i, 'hinge'], ['glutes', /abduct|lateral|side|clam/i, 'hip_abd'], ['core', /plank|press|bug|side|carry|hold/i, 'core_anti'], ['triceps', /dip/i, 'elbow_ext'],
 ];
 
@@ -75,7 +81,7 @@ export const isMain = (s) => !s.warmup && !s.drop;
 const X = (id, name, primary, secondary, equip, type, pattern, alternatives = []) =>
   ({ id, name, primary, secondary, equip, type, pattern, alternatives });
 /** Held for time. Their `reps`, everywhere they're stored, are seconds. */
-const TIMED = ['plank', 'side_plank', 'wall_sit', 'hollow_hold'];
+const TIMED = ['plank', 'side_plank', 'wall_sit', 'hollow_hold', 'farmer_hold', 'dead_hang'];
 /** What a set of an exercise counts towards: a whole one for the muscle it's for, half for each that helps. {muscle: 1 | 0.5} */
 export const setShares = (ex) => (ex ? { ...Object.fromEntries((ex.secondary || []).map((m) => [m, 0.5])), [ex.primary]: 1 } : {});
 export const isTimed = (exId) => TIMED.includes(exId);
@@ -93,6 +99,18 @@ const noKit = (x) => ({ ...x, noKit: true });
 /** A machine that takes some of your weight: the number is the help, so it goes down as you get stronger. */
 const ASSISTED = ['assisted_pullup'];
 export const isAssisted = (exId) => ASSISTED.includes(exId);
+
+/** Done with a straight bar or an EZ bar (the zigzag one), which weighs far less. The weight is the total either way. */
+const EITHER_BAR = ['curl_bb', 'skull_bb', 'preacher_curl', 'reverse_curl', 'wrist_curl'];
+export const eitherBar = (exId) => EITHER_BAR.includes(exId);
+
+const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Is this what someone's searching for? Every word has to be there, in any order. An exercise for either bar is found by the name of both. */
+export function matchesSearch(ex, q) {
+  const name = plain(ex.name);
+  const all = `${name} ${name.replace(/ /g, '')}${eitherBar(ex.id) ? ' barbell ez bar zigzag curved' : ''}`;
+  return plain(q).split(' ').every((w) => all.includes(w));
+}
 
 /** Built-in exercise library. Order within each muscle is preference order. */
 export const LIBRARY = [
@@ -125,6 +143,8 @@ export const LIBRARY = [
   { ...X('assisted_pullup', 'Assisted pull-up', 'back', ['biceps'], [['machine']], C, 'v_pull', ['lat_pulldown', 'pullup']), load: 'assisted' },
   X('pulldown_close', 'Close-grip pulldown', 'back', ['biceps'], [['cable'], ['machine']], C, 'v_pull', ['lat_pulldown']),
   seldom(X('tbar_row', 'T-bar row', 'back', ['biceps', 'hamstrings'], [['machine']], C, 'h_pull', ['row_bb', 'machine_row'])),
+  X('row_ub', 'Underhand row', 'back', ['biceps', 'hamstrings'], [['barbell']], C, 'h_pull', ['row_bb', 'cable_row']),
+  seldom(X('shrug_bb', 'Shrug', 'back', [], [['barbell']], I, 'shrug')),
   noKit(X('backpack_row', 'Backpack row', 'back', ['biceps'], BW, C, 'h_pull', ['row_db'])),
   noKit(X('prone_raise', 'Face-down arm raise', 'back', ['shoulders'], BW, I, 'h_pull', ['band_row'])),
   // Shoulders
@@ -142,7 +162,7 @@ export const LIBRARY = [
   X('rear_delt_m', 'Reverse pec deck', 'shoulders', ['back'], [['machine']], I, 'rear_delt', ['face_pull', 'rear_delt_fly']),
   seldom(X('pike_pushup_up', 'Feet-raised pike push-up', 'shoulders', ['triceps'], BW, C, 'v_push', ['pike_pushup'])),
   // Biceps
-  X('curl_bb', 'Barbell curl', 'biceps', [], [['barbell']], I, 'elbow_flex', ['curl_db']),
+  X('curl_bb', 'Bar curl', 'biceps', [], [['barbell']], I, 'elbow_flex', ['curl_db']),
   X('curl_db', 'Dumbbell curl', 'biceps', [], [['dumbbell']], I, 'elbow_flex', ['curl_bb', 'hammer_curl']),
   X('incline_curl', 'Incline dumbbell curl', 'biceps', [], [['dumbbell', 'bench']], I, 'elbow_flex', ['curl_db']),
   X('hammer_curl', 'Hammer curl', 'biceps', [], [['dumbbell']], I, 'elbow_flex', ['curl_db']),
@@ -150,17 +170,25 @@ export const LIBRARY = [
   X('preacher_m', 'Machine preacher curl', 'biceps', [], [['machine']], I, 'elbow_flex', ['curl_db']),
   X('band_curl', 'Band curl', 'biceps', [], [['bands']], I, 'elbow_flex', ['curl_db']),
   X('rope_curl', 'Rope hammer curl', 'biceps', [], [['cable']], I, 'elbow_flex', ['hammer_curl']),
+  X('preacher_curl', 'Preacher curl', 'biceps', [], [['barbell', 'bench']], I, 'elbow_flex', ['curl_bb', 'preacher_m']),
+  X('reverse_curl', 'Reverse curl', 'biceps', ['forearms'], [['barbell']], I, 'elbow_flex', ['hammer_curl', 'curl_bb']),
   noKit(X('backpack_curl', 'Backpack curl', 'biceps', [], BW, I, 'elbow_flex', ['curl_db'])),
   // Triceps
   X('cgbp', 'Close-grip bench press', 'triceps', ['chest', 'shoulders'], [['barbell', 'bench', 'rack']], C, 'h_push', ['bench_dip']),
   X('bench_dip', 'Bench dip', 'triceps', ['chest', 'shoulders'], [['bench'], ['bodyweight']], C, 'elbow_ext', ['diamond_pushup']),
-  X('skull_bb', 'Barbell skull crusher', 'triceps', [], [['barbell', 'bench']], I, 'elbow_ext', ['oh_ext_db']),
+  X('skull_bb', 'Skull crusher', 'triceps', [], [['barbell', 'bench']], I, 'elbow_ext', ['oh_ext_db']),
   X('oh_ext_db', 'Overhead dumbbell extension', 'triceps', [], [['dumbbell']], I, 'elbow_ext', ['oh_ext_cable']),
   X('pushdown', 'Cable pushdown', 'triceps', [], [['cable']], I, 'elbow_ext', ['band_pushdown']),
   X('oh_ext_cable', 'Overhead cable extension', 'triceps', [], [['cable']], I, 'elbow_ext', ['oh_ext_db']),
   X('diamond_pushup', 'Diamond push-up', 'triceps', ['chest'], BW, C, 'h_push', ['bench_dip']),
   X('band_pushdown', 'Band pushdown', 'triceps', [], [['bands']], I, 'elbow_ext', ['pushdown']),
   seldom(own(X('dips', 'Dips', 'triceps', ['chest', 'shoulders'], [['machine']], C, 'elbow_ext', ['bench_dip', 'cgbp']))),
+  // Forearms
+  X('wrist_curl', 'Wrist curl', 'forearms', [], [['barbell', 'bench']], I, 'wrist', ['reverse_wrist_curl']),
+  X('reverse_wrist_curl', 'Reverse wrist curl', 'forearms', [], [['dumbbell']], I, 'wrist', ['wrist_curl']),
+  X('farmer_hold', 'Farmer\'s hold', 'forearms', ['back'], [['dumbbell'], ['kettlebell']], I, 'grip', ['dead_hang']),
+  X('dead_hang', 'Dead hang', 'forearms', ['back'], [['pullup_bar']], I, 'grip', ['farmer_hold']),
+  noKit(X('backpack_wrist_curl', 'Backpack wrist curl', 'forearms', [], BW, I, 'wrist', ['wrist_curl'])),
   // Quads
   X('squat_bb', 'Back squat', 'quads', ['glutes', 'hamstrings', 'core'], [['barbell', 'rack']], C, 'squat', ['front_squat', 'leg_press']),
   X('front_squat', 'Front squat', 'quads', ['glutes', 'core'], [['barbell', 'rack']], C, 'squat', ['squat_bb', 'goblet_squat']),
@@ -169,6 +197,7 @@ export const LIBRARY = [
   X('goblet_squat', 'Goblet squat', 'quads', ['glutes', 'core'], [['dumbbell'], ['kettlebell']], C, 'squat', ['split_squat_db']),
   X('split_squat_db', 'Bulgarian split squat', 'quads', ['glutes'], [['dumbbell', 'bench'], ['bodyweight', 'bench']], C, 'lunge', ['lunge_db']),
   X('lunge_db', 'Dumbbell walking lunge', 'quads', ['glutes'], [['dumbbell']], C, 'lunge', ['split_squat_db']),
+  X('lunge_bb', 'Barbell lunge', 'quads', ['glutes'], [['barbell', 'rack']], C, 'lunge', ['lunge_db', 'split_squat_db']),
   X('step_up', 'Step-up', 'quads', ['glutes'], [['bench', 'dumbbell'], ['bench', 'bodyweight']], C, 'lunge', ['lunge_db']),
   X('leg_ext', 'Leg extension', 'quads', [], [['machine']], I, 'knee_ext', ['split_squat_bw']),
   noKit(X('squat_bw', 'Bodyweight squat', 'quads', ['glutes'], BW, C, 'squat', ['goblet_squat', 'split_squat_bw'])),
