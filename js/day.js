@@ -2,7 +2,7 @@
 import { addIncrement, easeWeight, fewerReps, fmtWeight, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
 import { inSeconds, isAssisted, isMain } from './data.js';
 import { BASELINE, isWorking, worth } from './stats.js';
-import { keptWords, easingBack } from './engine.js';
+import { keptWords, easingBack, tooLight } from './engine.js';
 import { clone, daysBetween, weekStart } from './util.js';
 
 // ---------- Typing slips ----------
@@ -115,7 +115,7 @@ export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {
   const top = repsToEarn(s.kg, addIncrement(s.kg, kind, units, grid), entry, kind);
   if (s.reps >= top + 2) {
     if (easy || entry.eased || ['layoff', 'rusty'].includes(entry.suggestion?.reason)) return null;
-    const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units, grid));
+    const kg = tooLight(ex, s.kg, s.reps, entry, units, grid, maxKg) ?? Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units, grid));
     return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
   }
   // Below the range is too heavy, by however little. One rep under isn't worth a big step down, though.
@@ -156,6 +156,9 @@ const WHY = {
   increase: 'You reached the top of your rep range on every set last time, so the weight goes up one step and the reps start again from the bottom.',
   reps: 'You\'re inside your rep range but not at the top yet. Same weight, one more rep on each set. Reach the top on every set and the weight goes up.',
   earn: 'You\'re at the top of your rep range, but the next weight up is a big jump. A few more reps here first, so you\'re ready for it.',
+  all_sets: 'Only some of your sets were at this weight last time, so try it on all of them before going up. Fewer reps on the later sets is normal.',
+  fit: 'Your heaviest set last time was too much for your rep range, but it shows what you can lift. This is worked out from it, a little on the easy side.',
+  jump: 'You went well past your rep range last time, so the weight goes up by more than one step. It\'s never more than a quarter at once.',
   repeat: 'Some sets fell short of your rep range last time. Same weight, and one more rep on those.',
   stuck: 'You\'ve been at this weight for four sessions without gaining a rep, so it goes back a step. Building back up usually gets things moving.',
   range: 'Your plan asks for different reps than last time, so the weight is worked out again to suit. It starts on the easy side.',
@@ -175,6 +178,7 @@ const WHY = {
 const WHY_HELP = {
   increase: 'You reached the top of your rep range on every set, so the machine helps a little less. Fewer reps at first is normal.',
   reps: 'You\'re inside your rep range but not at the top yet. Same help, one more rep on each set. Reach the top on every set and the help goes down.',
+  all_sets: 'Only some of your sets had this little help last time, so try it on all of them first. Fewer reps on the later sets is normal.',
   repeat: 'Some sets fell short of your rep range last time. Same help, and one more rep on those.',
   reps_only: 'The machine is hardly helping now, so try a full one without it.',
   stall: 'Two sessions in a row fell short, so it gives you a step more help. A short step back usually gets things moving again.',
@@ -211,6 +215,7 @@ const WHY_HELD = {
   ...WHY_HOLD,
   increase: 'You reached the top of your range on every set last time, so the weight goes up one step and the holds get shorter again.',
   reps: 'You\'re inside your range but not at the top yet. Same weight, 5 seconds more on each set. Reach the top on every set and the weight goes up.',
+  all_sets: 'Only some of your sets were at this weight last time, so try it on all of them before going up. Shorter holds on the later sets are normal.',
   repeat: 'Some sets fell short of your range last time. Same weight, and 5 seconds more on those.',
   stuck: 'You\'ve been at this weight for four sessions without holding it for longer, so it goes back a step. Building back up usually gets things moving.',
   max_weight: 'This is the heaviest weight listed for where you are, so hold it for longer instead.',

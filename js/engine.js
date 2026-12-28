@@ -1,7 +1,7 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { stalledLifts } from './trends.js';
 import { MUSCLES, findExercise, needsWork, inSeconds, isMain, isTimed } from './data.js';
-import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fmtWeight, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
+import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fmtWeight, fromKg, gridOf, isHarder, lighten, nextRung, repsToEarn, toKg } from './units.js';
 import { addDays, clamp, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
 
@@ -372,10 +372,52 @@ function breakBetween(dates, from, to) {
   return own >= RUSTY_DAYS ? { days: own, cut: rustyCut(own), reason: 'rusty' } : null;
 }
 
+/** What a set says about the weight for repMin reps, a couple of reps short of the limit. */
+const fits = (kg, reps, repMin) => (kg * (1 + reps / 30)) / (1 + (repMin + 2) / 30);
+/** Up through the weights there are, as far as `to`. */
+function climb(kg, to, kind, units, grid) {
+  for (let at = kg; ;) { const n = addIncrement(at, kind, units, grid); if (n <= at || n > to + 1e-6) return at; at = n; }
+}
+/** Only these say what another weight would be like: not help from a machine, a weight added to the body, or a hold. */
+const tells = (ex, kind) => !['assisted', 'bodyweight', 'bands'].includes(kind) && !isTimed(ex.id);
+
+/** This many reps past the range is far too light. Reps beyond 20 say little more, and it's never more than a quarter heavier at once. */
+const FAR_PAST = 3;
+const [MOST_REPS, MOST_UP] = [20, 1.25];
+/** Reps far past the range: the weight to go to when that's more than one step up, or null. */
+export function tooLight(ex, kg, reps, { repMin, repMax }, units, grid, maxKg = null) {
+  const kind = loadKind(ex);
+  if (!(kg > 0) || !tells(ex, kind) || reps < repMax + FAR_PAST) return null;
+  const to = climb(kg, Math.min(maxKg || Infinity, kg * MOST_UP, fits(kg, Math.min(reps, MOST_REPS), repMin)), kind, units, grid);
+  return to > addIncrement(kg, kind, units, grid) + 1e-6 ? to : null;
+}
+
+/** Fewer than this is a test of strength, and says little about sets. */
+const FEW_REPS = 3;
+/**
+ * The weights went up or down to find the right one, and the heaviest was too much: what it says about the weight for these reps, or null.
+ * kg: mainWeight(). Never more than halfway from there to the heavy one. When nothing was in the range, and most sets were lighter, it's less than kg.
+ */
+function fromHeavy(ex, sets, kg, held, repMin, kind, units, grid) {
+  if (!(kg > 0) || !tells(ex, kind)) return null;
+  if (held) {
+    const to = climb(kg, Math.max(0, ...sets.filter((s) => s.kg > kg && s.reps >= FEW_REPS).map((s) => Math.min(fits(s.kg, s.reps, repMin), (kg + s.kg) / 2))), kind, units, grid);
+    return to > kg ? to : null;
+  }
+  const at = sets.filter((s) => s.kg === kg);
+  if (sets.length - at.length <= at.length) return null;
+  const to = fits(kg, Math.max(...at.map((s) => s.reps)), repMin);
+  let down = kg;
+  while (down > to + 1e-6) { const n = nextRung(down, -1, units, grid); if (n >= down || n < toKg(grid.low, units) - 1e-6) break; down = n; }
+  return down < kg ? down : null;
+}
+
+/** Sets that were lighter than the main weight when they were meant to be at it, as when working up to it. The weight isn't earned until they're there too. */
+export const setsMissing = (sets, kg, planned, kind) => Math.max(0, Math.min(sets.filter((s) => isHarder(kg, s.kg || 0, kind)).length, planned - sets.filter((s) => (s.kg || 0) === kg).length));
+
 /** A weight for a new rep range from what was lifted in the old one, a couple of reps short of the limit. */
 function forNewRange(kg, sets, repMin, units, grid) {
-  const max = Math.max(...sets.map((s) => kg * (1 + s.reps / 30)));
-  const to = Math.min(max / (1 + (repMin + 2) / 30), kg * 1.1);
+  const to = Math.min(Math.max(...sets.map((s) => fits(kg, s.reps, repMin))), kg * 1.1);
   return Math.max(toKg(grid.low, units), toKg(Math.floor(fromKg(to, units) / grid.step + 1e-9) * grid.step, units));
 }
 
@@ -442,6 +484,10 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
     reps: repsArr((r) => (s.kept ? fewerReps(Math.min(repMax, r)) : kg ? Math.max(repMin, Math.min(repMax, r)) : Math.max(step, Math.round((Math.min(repMax, r) * (1 - off.cut)) / step) * step))) }; }
   if (deload) { const s = soft(0.1); return { ...s, reps: repsArr((r) => (s.kept ? fewerReps : (x) => x)(Math.min(r, repMax))), reason: 'deload' }; }
   if (newRange) return { kg, reps: repsArr(() => repMin), reason: 'range' };
+  const allTop = top.every((s) => s.reps >= repMax);
+  const allMin = top.every((s) => s.reps >= repMin);
+  const heavy = fromHeavy(ex, last.sets, kg, top.filter((s) => s.reps >= (last.repMin ?? repMin)).length >= top.length / 2, repMin, kind, units, grid);
+  if (heavy) return { kg: heavy, reps: repsArr(() => repMin), reason: 'fit' };
   const lower = kind === 'assisted' || !kg || back().kg < kg; // with nothing lighter there's nowhere to step back to
   // A big jump takes a while to grow into: short of the range at first, but not losing reps, isn't a stall.
   const from = history.map(main).find((x) => x !== kg);
@@ -449,8 +495,12 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
   const settling = kind !== 'assisted' && from && from < kg * 0.87 && main(history[1]) === kg && count(history[0]) >= count(history[1]);
   if (kg && lower && !settling && isStalled(history, repMin)) return { ...back(), reason: 'stall' };
   if (lower && isStuck(history, repMin, kind)) return { ...back(), reason: 'stuck' };
-  const allTop = top.every((s) => s.reps >= repMax);
-  const allMin = top.every((s) => s.reps >= repMin);
+  const least = Math.min(...top.map((s) => s.reps));
+  const far = tooLight(ex, kg, least, planned, units, grid, maxKg);
+  if (allMin && !far && setsMissing(last.sets, kg, nSets, kind)) {
+    const most = repsToEarn(kg, addIncrement(kg, kind, units, grid), planned, kind);
+    return { kg, reps: repsArr((r, i) => Math.min(most, top[i] ? r : least)), reason: 'all_sets' };
+  }
   // Strength comes back faster than it was built: climb in bigger steps until the old weight.
   const old = before ? main(before) : 0;
   if (allMin && old && kind === 'assisted' && isHarder(old, kg, kind)) return { kg: addIncrement(kg, kind, units), reps: repsArr(() => repMin), reason: 'rebuild' };
@@ -458,6 +508,7 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
     const half = toKg(Math.floor(fromKg(Math.min(kg + (old - kg) / 2, kg * REBUILD_STEP), units) / grid.step + 1e-9) * grid.step, units);
     return { kg: Math.min(old, Math.max(half, addIncrement(kg, kind, units, grid))), reps: repsArr(() => repMin), reason: 'rebuild' };
   }
+  if (far) return { kg: far, reps: repsArr(() => repMin), reason: 'jump' };
   if (allTop) {
     let next = addIncrement(kg, kind, units, grid);
     // A big jump, as on small dumbbells, takes a few more reps first.
@@ -479,6 +530,9 @@ export const REASON_TEXT = {
   increase: 'Add weight: you hit the top of the range',
   reps: 'Same weight, one more rep',
   earn: 'Same weight, a few more reps: the next one up is a big jump',
+  all_sets: 'You\'ve worked up to this: now do it on every set',
+  fit: 'Worked out from your heaviest set last time',
+  jump: 'Too easy last time: a bigger step up',
   repeat: 'Same weight: one more rep on the sets that fell short',
   stall: 'Stalled twice: a step lighter, then build back up',
   deload: 'Lighter week: less weight',
@@ -499,6 +553,7 @@ export const REASON_TEXT = {
 const HELP_TEXT = {
   increase: 'Less help: you hit the top of the range',
   reps: 'Same help, one more rep',
+  all_sets: 'You\'ve worked down to this: now do it on every set',
   repeat: 'Same help: one more rep on the sets that fell short',
   reps_only: 'Hardly any help left: try one without the machine',
   stall: 'Stalled twice: a step more help, then build back up',

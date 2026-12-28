@@ -1,7 +1,7 @@
 // The next weight for each exercise: what it goes up to, and how close that is. Pure.
 // The workout asks nextFor() too, so what's promised here is what it opens with.
 import { isMain } from './data.js';
-import { exerciseHistory, historyAt, liftDates, mainWeight, suggestNext } from './engine.js';
+import { exerciseHistory, historyAt, liftDates, mainWeight, setsMissing, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
 import { BASELINE, isWorking, worth } from './stats.js';
@@ -43,7 +43,7 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
   const max = maxKgAt(profile, ex);
   const state = next.reason === 'range' ? 'range' : isHarder(next.kg, kg, kind) ? 'up' : isHarder(kg, next.kg, kind) ? 'down' : max && kg >= max - 1e-9 ? 'max' : 'hold';
   const top = state === 'max' ? planned.repMax : repsToEarn(kg, more, planned, kind);
-  const toGo = hist[0].sets.filter((s) => (s.kg || 0) === kg).reduce((a, s) => a + Math.max(0, top - s.reps), 0);
+  const toGo = hist[0].sets.filter((s) => (s.kg || 0) === kg).reduce((a, s) => a + Math.max(0, top - s.reps), 0) + top * setsMissing(hist[0].sets, kg, planned.sets || hist[0].sets.length, kind);
   let sessions = 1;
   while (hist[sessions] && daysBetween(hist[sessions].date, hist[sessions - 1].date) < AGES) sessions++;
   return { exId: ex.id, kg, to: state === 'hold' ? Math.min(max || Infinity, more) : next.kg, state, toGo, sessions, finding: sessions < BASELINE, next, repMax: top, last: hist.slice(0, 3) };

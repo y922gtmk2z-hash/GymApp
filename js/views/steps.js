@@ -42,7 +42,7 @@ function asAsked(s) {
 
 function stepSheet(st, today, s) {
   const u = st.settings.units;
-  const text = s.state === 'hold' && s.toGo ? `${asAsked(s)}Get ${countText(s.repMax, isTimed(s.exId))} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}.` : whyWeight(s.next, null, true, u);
+  const text = s.state === 'hold' && s.toGo && s.next.reason !== 'all_sets' ? `${asAsked(s)}Get ${countText(s.repMax, isTimed(s.exId))} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}.` : whyWeight(s.next, null, true, u);
   const lighter = lighterSoon(st, today);
   sheet(`${exName(st, s.exId)}: ${path(s, u)}`, h('div.stack',
     h('p', text),

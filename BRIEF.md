@@ -44,7 +44,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - One tap logs one set and starts the rest timer. Rest is 90 seconds after big lifts and 60 after small ones, or 30 seconds when that's chosen in setup or since.
 - Drop set, beside Done, adds more reps at a lighter weight to any set, and one tap logs both. It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
-- **Weights and reps are filled in** from the second time. The first time, barbell lifts start with the bar and build up. Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
+- **Weights and reps are filled in** from the second time. The first time, barbell lifts start with the bar and build up. Reach the top of the reps on every set and the weight goes up next time. Working up to a weight, or finding one far too heavy or light, is used to find the right one sooner. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
 - **A set that falls short** brings an offer of less weight for the rest, and the finish screen says what happens next time.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.

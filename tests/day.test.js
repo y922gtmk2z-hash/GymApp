@@ -84,6 +84,7 @@ test('a set far off the plan suggests a new weight for the rest', () => {
   const small = (reps) => D.surprise(entry({ exId: 'curl_db', suggestion: { kg: 6, reps: [8, 8] }, sets: [set(6, reps, { done: true }), set(6, 8)] }), 0, exOf('curl_db'), 'kg');
   assert.deepEqual([small(5), small(4).kg], [null, 4], 'one rep under isn\'t worth a third less');
   for (const r of [6, 8, 10, 11]) assert.equal(D.surprise(done(r), 0, ex, 'kg'), null, `${r} reps is close enough`);
+  assert.equal(D.surprise(done(25), 0, ex, 'kg').kg, 125, 'far too light: the same bigger step as next time');
   assert.equal(D.surprise({ ...done(12), asked: true }, 0, ex, 'kg'), null);
   assert.equal(D.surprise(done(12), 0, ex, 'kg', 100), null, 'nothing heavier to use');
   assert.equal(D.surprise(entry({ sets: [set(100, 12, { done: true })] }), 0, ex, 'kg'), null, 'no sets left');

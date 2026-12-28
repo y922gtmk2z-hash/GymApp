@@ -59,5 +59,5 @@ test('building up on the first day: the next one goes on from the heaviest weigh
   const { suggestNext } = await import('../js/engine.js');
   const { findExercise } = await import('../js/data.js');
   const s = suggestNext(findExercise('bench_bb'), [{ date: '2027-01-01', repMin: 3, repMax: 6, place: null, sets: [20, 30, 40, 50].map((kg) => ({ kg, reps: 6 })) }], { sets: 4, repMin: 3, repMax: 6 });
-  assert.equal(s.kg, 52.5);
+  assert.deepEqual([s.kg, s.reps, s.reason], [50, [6, 6, 6, 6], 'all_sets'], 'and is done on every set before going up');
 });

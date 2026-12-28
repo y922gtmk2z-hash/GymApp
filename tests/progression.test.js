@@ -200,13 +200,52 @@ test('a heavier weight is only offered once it can be done for the planned reps'
 });
 
 test('weights nobody has are left behind', () => {
-  const db = (...kgs) => next(kgs.map((kg, i) => on(kgs.length * 3 - i * 3, 'bench_db', x3(kg, 20))), 'bench_db').kg;
+  const db = (...kgs) => next(kgs.map((kg, i) => on(kgs.length * 3 - i * 3, 'bench_db', x3(kg, 17))), 'bench_db').kg;
   assert.deepEqual([db(7.5), db(7.5, 10), db(8, 10), db(12), db(20), db(22.5), db(7, 8, 9)], [10, 12.5, 12, 14, 22, 25, 10], 'racks go up in 2 or 2.5, and light ones sometimes in 1');
   assert.equal(next([on(3, 'lat_pulldown', x3(32, 12))], 'lat_pulldown').kg, 35);
   assert.equal(next([on(3, 'lat_pulldown', x3(32, 10))], 'lat_pulldown').kg, 32, 'and stay as they are until then');
   for (const kind of ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell']) for (let kg = 20.3; kg < 100; kg += 1.7) {
     const g = gridOf(kind, 'kg', [kg]);
     for (const to of [addIncrement(kg, kind, 'kg'), easeWeight(kg, 0.1, kind, 'kg')]) assert.ok(Math.abs(to / increment(kind, 'kg') - Math.round(to / increment(kind, 'kg'))) < 1e-6 || to / g.step % 1 < 1e-6, `${kind} ${kg} to ${to}`);
+  }
+});
+
+test('working up to a weight: it\'s done on every set before going up', () => {
+  const up = (reps) => next([on(3, 'lat_pulldown', [[10, reps], [20, reps], [30, reps]])], 'lat_pulldown');
+  for (const reps of [8, 10, 12, 14]) assert.deepEqual([up(reps).kg, up(reps).reps, up(reps).reason], [30, x3(0, Math.min(12, reps)).map(([, r]) => r), 'all_sets'], `${reps} reps`);
+  assert.equal(next([on(3, 'lat_pulldown', [[30, 12], [25, 12], [20, 12]])], 'lat_pulldown').kg, 30, 'and the same going down');
+  assert.equal(next([on(3, 'lat_pulldown', [[10, 12], ...x3(30, 12)])], 'lat_pulldown').kg, 32.5, 'an extra light set first takes nothing away');
+  assert.equal(next([on(3, 'lat_pulldown', x3(30, 12).slice(1))], 'lat_pulldown').kg, 32.5, 'nor does a set fewer');
+  assert.deepEqual([next([on(3, 'assisted_pullup', [[40, 12], [30, 12], [20, 12]])], 'assisted_pullup').kg], [20], 'less help is harder');
+});
+
+test('a set that was too heavy says what the next weight should be', () => {
+  const after = (id, sets) => { const s = next([on(3, id, sets)], id); return [s.kg, s.reps[0], s.reason]; };
+  assert.deepEqual(after('lat_pulldown', [[10, 12], [20, 12], [30, 6]]), [25, 8, 'fit']);
+  assert.deepEqual(after('lat_pulldown', [[10, 5], [20, 5], [30, 5]]), [25, 8, 'fit'], 'even when every set was a short one');
+  assert.deepEqual(after('lat_pulldown', [[62.5, 7], [60, 9], [60, 9]]), [60, 10, 'reps'], 'only when it says more than the other sets');
+  assert.deepEqual(after('bench_bb', [[60, 12], [60, 12], [100, 1]]), [62.5, 8, 'increase'], 'a heavy single says little about sets');
+  assert.equal(after('pullup', [[5, 8], [5, 8], [20, 4]])[0], 5, 'nor does a weight added to the body');
+});
+
+test('far too light goes up by more than a step, and never by more than a quarter', () => {
+  const s = next([on(3, 'lat_pulldown', x3(20, 25))], 'lat_pulldown');
+  assert.deepEqual([s.kg, s.reps, s.reason], [25, [8, 8, 8], 'jump']);
+  assert.equal(next([on(3, 'lat_pulldown', x3(20, 14))], 'lat_pulldown').kg, 22.5, 'a little past is one step');
+  assert.equal(next([on(3, 'lat_pulldown', [[20, 25], [20, 25], [20, 12]])], 'lat_pulldown').kg, 22.5, 'the weakest set decides');
+  assert.equal(next([on(3, 'bench_db', x3(30, 20))], 'bench_db', { maxKg: 34 }).kg, 34, 'never more than there is');
+  assert.equal(next([on(3, 'lat_pulldown', x3(20, 25))], 'lat_pulldown', { deload: true }).reason, 'deload');
+});
+
+test('the whole library: whatever the sets, the next weight is one they\'ve shown they can lift', () => {
+  const reps = [3, 6, 8, 12, 16, 25];
+  for (const e of LIBRARY.filter((x) => usesWeight(x) && !isTimed(x.id) && !['assisted', 'bodyweight', 'bands'].includes(loadKind(x)))) for (const [min, max] of [[3, 6], [8, 12], [10, 15]]) for (const a of reps) for (const b of reps) for (const [x, y] of [[40, 40], [30, 40], [40, 60]]) {
+    const sets = [[x, a], [x, a], [y, b]];
+    const s = next([on(3, e.id, sets)], e.id, { min, max });
+    const say = `${e.id} ${min}-${max} ${JSON.stringify(sets)} → ${s.kg} (${s.reason})`;
+    const most = Math.max(...sets.map(([kg, r]) => kg * (1 + r / 30)));
+    if (['all_sets', 'fit', 'jump'].includes(s.reason)) assert.ok(s.kg * (1 + Math.min(...s.reps) / 30) <= most + 1e-6, say);
+    assert.ok(s.kg <= Math.max(y * 1.25, nextRung(y, 1, 'kg', s.grid)) + 1e-6 && s.kg > 0 && s.reps.length === 3, say);
   }
 });
 
