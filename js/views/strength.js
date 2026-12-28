@@ -68,7 +68,7 @@ export function strengthGraph(st, today, area, muscles) {
   const low = (x) => x.toLowerCase();
   const names = lifts.map((l) => exName(st, l.exId) + (l.body ? ' (as a pulldown)' : ''));
   const what = lifts.length === 1 ? `${names[0]}: what you could lift once${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}`
-    : area ? `The average of your ${listed(names.map(low))}: what you could lift once` : `The average of your ${listed(lifts.map((l) => low(labelOf({ id: l.move }).label)))}: what you could lift once`;
+    : area ? `The graph is the average of your ${listed(names.map(low))}: what you could lift once` : `The graph is the average of your ${listed(lifts.map((l) => low(labelOf({ id: l.move }).label)))}: what you could lift once`;
   return { what, points: points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units) })) };
 }
 

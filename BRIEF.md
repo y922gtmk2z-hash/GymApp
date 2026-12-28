@@ -35,18 +35,20 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **A schedule of cards,** workouts and rest days, that repeats from the top. Cards can be moved, added and taken out. No weekdays: miss a day and the same workout is still next.
 - **Workouts are built from muscles,** to fit the time and equipment. How long they take is learned from the last few. Exercises can be swapped, shuffled, reordered or picked by hand.
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work. Forearms are there to pick, but never expected.
-- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it. Only muscles short of their target are listed, and one button shows what would get them there.
+- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it, and it says what it couldn't fix. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
 ### The workout
 - Forgot to log one? Tap the empty day on Home. The date and sets of any workout can be changed.
-- One tap logs one set and starts the rest timer. Rest is 30 seconds until changed.
+- One tap logs one set and starts the rest timer. Rest is 90 seconds after big lifts and 60 after small ones, or 30 seconds when that's chosen in setup or since.
 - Drop set, beside Done, adds more reps at a lighter weight to any set, and one tap logs both. It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
-- **Weights and reps are filled in.** Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
+- **Weights and reps are filled in** from the second time. The first time, barbell lifts start with the bar and build up. Reach the top of the reps on every set and the weight goes up next time. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
+- **A set that falls short** brings an offer of less weight for the rest, and the finish screen says what happens next time.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
+- **A number that can't be right is asked about** before it's saved, such as 525 kg after 50.
 - It says what each number means: with the bar, for one dumbbell, for one side. For curls and the like, which can be done with a barbell or an EZ bar, it says what both weigh and never asks which one.
 - Bodyweight exercises ask for reps. Holds are timed.
 - Every built-in exercise has a moving picture, steps and what to avoid. Hard moves, such as pull-ups, aren't suggested until they've been done or chosen.
@@ -55,19 +57,19 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 ### Goals
 - A goal is a number with a date, such as bench press 60 kg by June. Up to three at once. It's reached when it's really done, never on an estimate.
 - The plan trains it, with a day between, lighter weeks and a test day. The app says where it's heading and what can be done about it.
-- It suggests goals from recent lifts, with a realistic number and date.
+- It suggests goals from recent lifts, with a realistic number and date, and never for a lift that's having a hard time.
 - A bodyweight goal can start from none: it trains the closest lift until a first full rep is likely.
 - When a goal ends, it says what stays in the plan.
 
 ### Progress
-- **How much stronger you are overall,** as one percentage, and a graph in kg of what you could lift once. Both can be narrowed to one area of the body.
+- **How much stronger you are overall,** as one percentage since the first session, and a graph in kg of what you could lift once. Both can be narrowed to one area of the body.
 - **Strength level:** Weak, Capable, Strong or Powerful for your weight, with the lifts behind it.
 - **One list of exercises:** best set, how far it's come, and whether it's stuck. Each has its own page: what was really lifted first, then the estimated max, as a guide.
 - Records say what was lifted and what it beat. They start from an exercise's third session.
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home
-One screen, no scrolling: how strong you are, at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. The dates ahead are a forecast. They move along when a day is missed.
+One screen, no scrolling: how strong you are, at most one insight, the workout that's next, then a line for something else, and the days: what's planned on each for a week ahead, and what was done by scrolling back. Days past the weekly goal are faint, so three days a week never looks like six. The dates ahead are a forecast. They move along when a day is missed.
 
 ### Secondary
 Body weight, waist and cardio can be logged. They don't drive the plan.

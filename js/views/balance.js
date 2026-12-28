@@ -35,7 +35,7 @@ export function balanceCard(st, today) {
   const lines = r.fixes.map((p) => says(st, r, p));
   return h('section.card.catchup', { 'aria-label': 'Suggested fix for your plan' }, h('div.row.nowrap', icon('balance'), h('h2', 'Your plan needs a tweak')),
     h('ul.changes', lines.slice(0, MOST).map((l) => h('li', l)), lines.length > MOST ? h('li.muted', `And ${lines.length - MOST} more`) : null),
-    h('div.row.nowrap', h('button.btn.primary.big.grow', { type: 'button', onclick: () => fix(r) }, 'Fix it'),
+    h('div.row.nowrap', h('button.btn.primary.big.grow', { type: 'button', onclick: () => fix(r, fixed(r)) }, 'Fix it'),
       h('button.btn.big', { type: 'button', onclick: () => putOff(r) }, 'Not now')),
     h('button.link-btn', { type: 'button', onclick: () => details(st, r) }, 'See every change'));
 }
@@ -60,6 +60,16 @@ function putOff(r) {
   toast(`Hidden for ${CHECK_QUIET / 7} weeks`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.dismissed = dismissed; }) });
 }
 
+/** What a change couldn't put right, in words. */
+function leftOver(p, nameOf) {
+  if (p.type === 'long') return `${nameOf(p.day)} is still too long`;
+  if (p.type === 'close') return `${parts(p.muscles)} two days running, in ${nameOf(p.a)} and ${nameOf(p.b)}`;
+  return `too little for ${parts(p.muscles)}`;
+}
+const newName = (r) => (id) => r.days.find((d) => d.id === id).after.name;
+/** What's said once it's done. Only fixed when nothing's left. */
+const fixed = (r) => (r.left.length ? `Changed, but not all of it could be fixed: ${leftOver(r.left[0], newName(r))}` : 'Your plan is fixed');
+
 /** Changes made for next time only give way in the workouts that change, as when a workout is edited by hand. */
 function fix(r, said = 'Your plan is fixed') {
   const before = clone((({ routine, plans, dismissed }) => ({ routine, plans, dismissed }))(store.get()));
@@ -74,15 +84,15 @@ function fix(r, said = 'Your plan is fixed') {
 }
 
 function details(st, r) {
-  const nameOf = (id) => r.days.find((d) => d.id === id).after.name;
+  const nameOf = newName(r);
   const s = r.schedule;
   const tag = (c) => (!s.before.includes(c) ? 'New' : s.moved.includes(c.id) ? 'Moved' : null);
   const close = sheet('Every change', h('div.stack',
     s.changed ? h('section.bal', { 'aria-label': 'New order' }, h('b', 'New order'),
       h('ol', s.after.map((c) => h('li', icon(c.rest ? 'moon' : 'dumbbell'), h('span.grow', c.rest ? 'Rest day' : nameOf(c.day)), tag(c) ? h('span.small.accent-text', tag(c)) : null)))) : null,
     r.days.filter((d) => d.lines.length).map((d) => dayRow(st, d, nameOf)),
-    r.left.map((p) => h('p.small.muted', p.type === 'close' ? `Not fixed: ${parts(p.muscles)} two days running, in ${nameOf(p.a)} and ${nameOf(p.b)}.` : `Not fixed: too little for ${parts(p.muscles)}.`)),
-    h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); fix(r); } }, 'Fix it'))));
+    r.left.map((p) => h('p.small.muted', `Not fixed: ${leftOver(p, nameOf)}.`)),
+    h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); fix(r, fixed(r)); } }, 'Fix it'))));
 }
 
 // ---------- Under target ----------

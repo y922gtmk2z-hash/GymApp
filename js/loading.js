@@ -1,4 +1,5 @@
 // Bar loading, warm-up sets and interval timing. Pure, DOM-free.
+import { eitherBar } from './data.js';
 import { easeWeight, fromKg, gridOf, toKg, increment, roundDownToIncrement } from './units.js';
 
 export const LB_PLATES = [45, 35, 25, 10, 5, 2.5];
@@ -49,6 +50,11 @@ export function warmupSets(workKg, kind, units = 'kg', barKg = 20) {
   }
   return out;
 }
+
+/** The bar on its own, in kg: where a barbell lift starts the first time. Null when it could be an EZ bar: nobody's asked which, so nothing's guessed. */
+export const barOnly = (settings, exId = null) => (eitherBar(exId) ? null : settings.units === 'lb' ? toKg(LB_BAR, 'lb') : settings.barKg ?? 20);
+/** Building up on that first day: two bigger weights to go to next, in kg. Legs are stronger, so they go up faster. */
+export const buildSteps = (kg, legs, units = 'kg') => (units === 'lb' ? [10, 20] : [5, 10]).map((n) => roundDownToIncrement(toKg(fromKg(kg, units) + n * (legs ? 2 : 1), units), 'barbell', units));
 
 /** The last drop set: {by, reps}. by: how much lighter it was than the set before it (0.4 is 40%), so the next one starts there. A fifth, and 5 reps, without one. entries: this exercise, newest first. */
 export function lastDrop(entries) {

@@ -181,7 +181,7 @@ export const aboutTime = (s) => `About ${sessionMinutes(s)} min${paceOf(store.ge
 
 /**
  * Days in a row that scroll sideways, opening on today. Tapping one shows what's in it underneath, and tapping that opens the lot. Tapping the day again only closes it.
- * days: [{date, name, kind, detail, open}]. kind: did · plan · rest · away, or nothing for a day off that wasn't one. first: the one open to start with. detail(brief): what to show; brief for the one already open. open(): null when there's nothing more to see now.
+ * days: [{date, name, kind, detail, open, extra}]. extra: past the weekly goal, so it's faint. kind: did · plan · rest · away, or nothing for a day off that wasn't one. first: the one open to start with. detail(brief): what to show; brief for the one already open. open(): null when there's nothing more to see now.
  */
 export function dayStrip(days, today, first = null) {
   const box = h('div.day-detail', { role: 'status', hidden: true });
@@ -196,10 +196,10 @@ export function dayStrip(days, today, first = null) {
   const strip = h('div.daystrip', { role: 'group', 'aria-label': 'Your days, from two weeks ago to a week ahead' }, days.map((day) => {
     const { date, name, kind = '', detail } = day;
     const label = date === today ? 'Today' : `${WEEKDAY_SHORT[weekday(date) - 1]} ${Number(date.slice(8))}`;
-    const says = { did: `done, ${name}`, plan: name, rest: 'rest day', away: 'time off' }[kind];
+    const says = { did: `done, ${name}`, plan: `${name}${day.extra ? ', extra' : ''}`, rest: 'rest day', away: 'time off' }[kind];
     const ic = { did: 'check', plan: 'dumbbell', rest: 'moon', away: 'moon' }[kind];
     return h(detail ? 'button.d' : 'div.d', { ...(detail ? { type: 'button', 'aria-expanded': 'false', onclick: () => show(shown === day ? null : day) } : { role: 'img' }),
-      class: [kind && `day-${kind}`, date === today ? 'today' : date < today ? 'past' : ''].filter(Boolean).join(' '),
+      class: [kind && `day-${kind}`, day.extra && 'spare', date === today ? 'today' : date < today ? 'past' : ''].filter(Boolean).join(' '),
       'aria-current': date === today ? 'date' : null, 'aria-label': `${date === today ? 'Today' : fmtDate(date, { weekday: true })}${says ? `: ${says}` : ''}` },
     h('span', label), h('strong', ic ? icon(ic) : '–'), h('span.what', kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
   }));

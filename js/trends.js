@@ -61,9 +61,9 @@ export const WEIGHTED = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'
  * y: percent up on where someone started, for each day trained. lately: the change in the last four weeks, or null. need: sessions of one
  * exercise still to go before there's a line, or 0.
  *
- * Each exercise is its best estimated max from the last two sessions, against its first two. The line is their average, big lifts counting
- * double. One that's new, or comes back after a long time, joins where the line is, and one that's dropped leaves without moving it,
- * so only getting stronger or weaker does. Machines and dumbbells differ between places, so each place counts apart.
+ * Each exercise is its best estimated max from the last two sessions, against its first, as in the graph in kg. The line is their average, big
+ * lifts counting double. One that's new, or comes back after a long time, joins where the line is, and one that's dropped leaves without
+ * moving it, so only getting stronger or weaker does. Machines and dumbbells differ between places, so each place counts apart.
  */
 export function overall(workouts, library, today) {
   const byId = new Map(library.map((e) => [e.id, e]));
@@ -103,10 +103,10 @@ export function overall(workouts, library, today) {
       if (x.at && !x.scale && gone(x)) x.ys = [];
       x.ys.push(y);
       Object.assign(x, { at: date, n, count: x.count + 1 });
-      if (x.ys.length === 2) x.first ??= level(x);
+      x.first ??= y;
     }
     if (members().length) now = fix * mean(members());
-    for (const k of Object.keys(day)) if (!all[k].scale && all[k].ys.length >= 2) all[k].scale = now / (fix * level(all[k]));
+    for (const k of Object.keys(day)) if (!all[k].scale && all[k].ys.length) all[k].scale = now / (fix * level(all[k]));
     if (members().length) points.push({ x: date, y: (now - 1) * 100 });
   });
 

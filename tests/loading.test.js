@@ -44,3 +44,20 @@ test('available weights cap progression', () => {
   assert.equal(atMax.kg, 24);
   assert.deepEqual(atMax.reps, [11, 11, 11]);
 });
+
+test('the first time with a barbell: the bar, then steps up that suit the lift', async () => {
+  const { barOnly, buildSteps } = await import('../js/loading.js');
+  assert.equal(barOnly({ units: 'kg', barKg: 15 }), 15);
+  assert.equal(Math.round(barOnly({ units: 'lb', barKg: 20 }) * 10) / 10, 20.4);
+  assert.equal(barOnly({ units: 'kg', barKg: 20 }, 'curl_bb'), null, 'it could be an EZ bar');
+  assert.deepEqual([buildSteps(20, false), buildSteps(20, true)], [[25, 30], [30, 40]]);
+  assert.deepEqual(buildSteps(45.5, false), [50, 55], 'only weights there are');
+  assert.deepEqual(buildSteps(barOnly({ units: 'lb' }), false, 'lb').map((kg) => Math.round(kg / 0.45359237)), [55, 65]);
+});
+
+test('building up on the first day: the next one goes on from the heaviest weight that held', async () => {
+  const { suggestNext } = await import('../js/engine.js');
+  const { findExercise } = await import('../js/data.js');
+  const s = suggestNext(findExercise('bench_bb'), [{ date: '2027-01-01', repMin: 3, repMax: 6, place: null, sets: [20, 30, 40, 50].map((kg) => ({ kg, reps: 6 })) }], { sets: 4, repMin: 3, repMax: 6 });
+  assert.equal(s.kg, 52.5);
+});

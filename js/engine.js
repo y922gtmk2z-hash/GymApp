@@ -1,7 +1,7 @@
 // Plan, progression and deload rules. Pure and DOM-free: callers pass `today` and data in.
 import { stalledLifts } from './trends.js';
 import { MUSCLES, findExercise, needsWork, inSeconds, isMain, isTimed } from './data.js';
-import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
+import { loadKind, usesWeight, addIncrement, easeWeight, fewerReps, fmtWeight, fromKg, gridOf, isHarder, lighten, repsToEarn, toKg } from './units.js';
 import { addDays, clamp, daysBetween, weekStart as weekOf, clone } from './util.js';
 import { sessionFromDay } from './routine.js';
 
@@ -384,6 +384,7 @@ function forNewRange(kg, sets, repMin, units, grid) {
  * planned: {sets, repMin, repMax}. Returns null with no history, else {kg, reps[], reason}.
  * today and dates (liftDates) let it ease back in after time off. dates: [] looks at this exercise alone.
  * place is the profile it's done with, and maxKg the heaviest weight there: never suggest more than that. barKg is what the bar weighs.
+ * `earn`: {reps, kg}, when the next weight is a big jump: the reps on every set that get there, so that's said from the start.
  * The result says which weights there are (`grid`, see gridOf()), and `kept` when it's easier by reps because the next weight down is too light.
  */
 export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null, barKg = undefined } = {}) {
@@ -394,6 +395,11 @@ export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = f
   if (s.kg) s.grid = grid;
   if (isTimed(ex.id)) s.timed = true;
   if (loadKind(ex) === 'assisted') s.help = true;
+  if (s.kg && ['reps', 'repeat', 'earn', 'short_rest'].includes(s.reason)) {
+    const next = addIncrement(s.kg, loadKind(ex), units, grid);
+    const need = repsToEarn(s.kg, next, planned, loadKind(ex));
+    if (need > planned.repMax && !(maxKg && next > maxKg + 1e-9)) s.earn = { reps: need, kg: next };
+  }
   if (!maxKg || s.kg <= maxKg + 1e-9) return s;
   const lighter = ['deload', 'layoff', 'rusty'].includes(s.reason);
   return { ...s, kg: maxKg, ...(lighter ? {} : { reps: s.reps.map(() => planned.repMax), reason: 'max_weight' }) };
@@ -544,7 +550,8 @@ const KEPT_TEXT = {
 };
 /** A hold is made easier by holding it for less time. */
 export const keptWords = (text, timed) => (timed ? text.replace('fewer reps', 'shorter holds') : text);
-export const reasonText = (sug) => (sug.kept && KEPT_TEXT[sug.reason] && keptWords(KEPT_TEXT[sug.reason], sug.timed)) || (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && (sug.kg ? HELD_TEXT : HOLD_TEXT)[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
+/** Why a weight is what it is, in a few words. units: for the next one up, when it takes more reps than the plan asks for. */
+export const reasonText = (sug, units = 'kg') => (sug.earn && sug.kg && ['reps', 'earn'].includes(sug.reason) ? `Get ${sug.earn.reps} reps on every set, then ${fmtWeight(sug.earn.kg, units)}` : null) || (sug.kept && KEPT_TEXT[sug.reason] && keptWords(KEPT_TEXT[sug.reason], sug.timed)) || (sug.help && HELP_TEXT[sug.reason]) || (sug.timed && (sug.kg ? HELD_TEXT : HOLD_TEXT)[sug.reason]) || (!sug.kg && REPS_TEXT[sug.reason]) || REASON_TEXT[sug.reason];
 
 /** Consecutive calendar weeks with >=1 workout, ending this week or last, after the last deload. */
 export function trainingWeekStreak(workouts, today, lastDeloadWeek = null) {

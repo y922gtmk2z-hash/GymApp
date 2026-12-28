@@ -344,3 +344,13 @@ test('a goal\'s own lift, its stand-in and what helps are told apart', async () 
   assert.equal(kind('cgbp', [...bench, g('cgbp')]), 'goal');
   assert.deepEqual(goalRole('incline_db', { goals: [...bench, g('incline_bb')], library }).goals.map((x) => x.exId), ['bench_bb', 'incline_bb']);
 });
+
+test('no goal is suggested for a lift that\'s having a hard time', () => {
+  const s = (ago, kg, reps, o = {}) => ({ id: 'h' + ago, date: addDays(today, -ago), exercises: [{ exId: 'bench_bb', repMin: 6, repMax: 10, sets: reps.map((r) => ({ kg, reps: r, done: true })), ...o }], cardio: [], prs: [] });
+  const bench = LIBRARY.find((e) => e.id === 'bench_bb');
+  const hard = (...ws) => G.struggling(bench, ws, today);
+  assert.equal(hard(s(8, 50, [8, 8]), s(4, 50, [9, 8])), false);
+  assert.equal(hard(s(8, 50, [8, 8]), s(4, 52.5, [6, 4])), true, 'fell short');
+  assert.equal(hard(s(8, 50, [6, 4]), s(4, 45, [8, 8])), true, 'gone back a step');
+  assert.equal(hard(s(8, 40, [10, 10]), s(4, 42.5, [6, 6])), false, 'going up');
+});

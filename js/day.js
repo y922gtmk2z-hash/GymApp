@@ -1,9 +1,45 @@
 // Adjusting to the day: a light workout or a harder one, a new weight when a set surprises, and why each number is what it is. Pure.
-import { addIncrement, easeWeight, fewerReps, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
-import { isMain } from './data.js';
-import { isWorking } from './stats.js';
+import { addIncrement, easeWeight, fewerReps, fmtWeight, gridOf, isHarder, lighten, loadKind, repsToEarn } from './units.js';
+import { inSeconds, isAssisted, isMain } from './data.js';
+import { BASELINE, isWorking, worth } from './stats.js';
 import { keptWords, easingBack } from './engine.js';
 import { clone, daysBetween, weekStart } from './util.js';
+
+// ---------- Typing slips ----------
+
+/** Nobody starts heavier than this without knowing it (kg). Only a first time is judged by it. */
+const FIRST_MAX = { barbell: 200, dumbbell: 60, kettlebell: 48, cable: 150, machine: 300 };
+/** How far past the best is hard to believe: with a few sessions behind it, and while still finding the weight. */
+const [FAR, FAR_EARLY] = [1.5, 2.5];
+
+/**
+ * Is a set more likely a typing slip than something lifted? {what: 'kg'|'reps', best, guess}, or null when it's believable. A missed decimal point is the
+ * usual one: 525 for 52.5. best: the set it's far beyond, or null the first time. guess: the number probably meant, or null.
+ * It's always asked and never corrected. sure: sets from this workout already known to be right.
+ */
+export function doubt(ex, { kg, reps }, workouts, { timed = false, sure = [] } = {}) {
+  const past = workouts.map((w) => (w.exercises || []).filter((e) => e.exId === ex.id && inSeconds(e) === timed).flatMap((e) => e.sets.filter(isWorking))).filter((s) => s.length);
+  const sets = [...past.flat(), ...sure];
+  const by = (f) => sets.reduce((a, s) => (!a || f(s) > f(a) ? s : a), null);
+  if (kg > 0 && !isAssisted(ex.id)) {
+    const top = by((s) => worth(s.kg || 0, s.reps || 1));
+    const lifted = past.filter((s) => s.some((x) => x.kg > 0)).length;
+    const slip = kg / 10;
+    if (!lifted) {
+      // Building up from the bar on the first day is as it should be, however big the steps.
+      if (kg >= (FIRST_MAX[loadKind(ex)] || 100) && !(top?.kg * FAR >= kg)) return { what: 'kg', best: null, guess: slip };
+    } else if (kg - top.kg > 5 && worth(kg, reps || 1) > worth(top.kg, top.reps || 1) * (lifted < BASELINE ? FAR_EARLY : FAR)) {
+      return { what: 'kg', best: top, guess: slip >= top.kg * 0.5 && slip <= top.kg * FAR ? slip : null };
+    }
+  }
+  const most = by((s) => s.reps || 0);
+  if (reps > (most ? Math.max(timed ? 180 : 30, most.reps * (timed ? 3 : 2)) : timed ? 300 : 50)) {
+    const [a, ...rest] = String(reps);
+    const slip = reps % 10 === 0 ? reps / 10 : rest.every((c) => c === a) ? Number(a) : null;
+    return { what: 'reps', best: most, guess: slip && (!most || slip <= most.reps * FAR) ? slip : null };
+  }
+  return null;
+}
 
 /** Was it a light workout? 'rough' is what it was called at first. */
 export const isLight = (feel) => feel === 'light' || feel === 'rough';
@@ -71,7 +107,7 @@ export function pushedInRow(workouts, today) {
  */
 export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {}) {
   const s = entry.sets[j];
-  if (!s || entry.test || entry.asked || !isWorking(s) || !s.kg || !ex) return null;
+  if (!s || entry.test || entry.asked || !isMain(s) || !s.done || !Number.isFinite(s.reps) || !s.kg || !ex) return null;
   const left = entry.sets.filter((x, k) => k > j && !x.done && isMain(x));
   if (!left.length || !left.some((x) => x.kg === s.kg)) return null;
   const kind = loadKind(ex);
@@ -82,19 +118,35 @@ export function surprise(entry, j, ex, units, maxKg = null, { easy = false } = {
     const kg = Math.min(maxKg || Infinity, addIncrement(s.kg, kind, units, grid));
     return isHarder(kg, s.kg, kind) ? { dir: 'up', kg, reps: entry.repMin, diff: s.reps - entry.repMax } : null;
   }
-  if (s.reps <= entry.repMin - 2) {
+  // Below the range is too heavy, by however little. One rep under isn't worth a big step down, though.
+  if (s.reps < entry.repMin) {
     // Pushed too far: back to the usual weight, not below it.
     const { reason, usual } = entry.suggestion || {};
     const kg = reason === 'push' && isHarder(s.kg, usual, kind) ? usual : easeWeight(s.kg, 0.1, kind, units, grid);
+    if (s.reps === entry.repMin - 1 && kind !== 'assisted' && reason !== 'push' && kg < s.kg * 0.85) return null;
     return kg > 0 && isHarder(s.kg, kg, kind) ? { dir: 'down', kg, reps: entry.repMin, diff: entry.repMin - s.reps } : null;
   }
   return null;
 }
 
+/**
+ * Fewer reps than were filled in: the sets still to do at that weight start from what was really done, never from a number just missed. Worked out
+ * afresh from the sets that are done, so undoing or correcting one puts the rest right. `was` is what the plan filled in.
+ */
+export function follow(entry) {
+  if (entry.test || entry.timed) return;
+  const { sets } = entry;
+  for (const x of sets) if (!x.done && x.was) { x.reps = x.was; delete x.was; }
+  sets.forEach((s, j) => {
+    if (!s.done || !isMain(s) || !(s.reps > 0)) return;
+    for (const x of sets.slice(j + 1)) if (!x.done && isMain(x) && (x.kg ?? null) === (s.kg ?? null) && x.reps > s.reps) { x.was ??= x.reps; x.reps = s.reps; }
+  });
+}
+
 /** Use a new weight for the sets still to do. */
 export function retune(entry, j, { kg, reps }) {
   const e = clone(entry);
-  e.sets = e.sets.map((s, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps, aim: reps } : s));
+  e.sets = e.sets.map(({ was, ...s }, k) => (k > j && !s.done && isMain(s) ? { ...s, kg, reps, aim: reps } : was ? { ...s, was } : s));
   return { ...e, asked: true };
 }
 
@@ -171,7 +223,12 @@ const WHY_KEPT = {
 };
 
 /** Why the weight is what it is, in a sentence or two. */
-export function whyWeight(sug, days = null, weighted = true) {
+export function whyWeight(sug, days = null, weighted = true, units = 'kg') {
+  if (sug?.earn && sug.kg) {
+    const then = `${sug.earn.reps} reps on every set, then it goes to ${fmtWeight(sug.earn.kg, units)}`;
+    if (sug.reason === 'reps') return `Same weight, one more rep on each set. The next weight up is a big jump, so it's earned with a few more reps than usual: ${then}.`;
+    if (sug.reason === 'earn') return `You're at the top of your rep range, but the next weight up is a big jump. A few more reps here first: ${then}.`;
+  }
   if (sug?.kept && WHY_KEPT[sug.reason]) return keptWords(WHY_KEPT[sug.reason], sug.timed);
   if (sug?.kept && ['layoff', 'rusty'].includes(sug.reason)) return keptWords(`It's been ${sug.days || days || 14} days since this one. The next weight down is a big drop, so it's the same one with fewer reps.`, sug.timed);
   if (sug?.help && WHY_HELP[sug.reason]) return WHY_HELP[sug.reason];

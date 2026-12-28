@@ -233,3 +233,21 @@ test('a step on the buttons is the next weight either way', () => {
   assert.equal(nextRung(0, 1, 'kg', gridOf('barbell', 'kg'), 0), 20, 'a barbell starts at the bar');
   assert.ok(isHarder(35, 40, 'assisted') && lighten(40, 0.15, 'assisted', 'kg').kg === 45);
 });
+
+test('when the next weight is a big jump, the real target is said from the start and then kept to', () => {
+  let ws = [on(13, 'curl_db', x3(10, 8))];
+  const first = next(ws, 'curl_db');
+  assert.ok(first.reason === 'reps' && first.earn.reps > 12 && first.earn.kg === 12, 'from the first time');
+  assert.match(reasonText(first), new RegExp(`Get ${first.earn.reps} reps on every set, then 12 kg`));
+  for (const s of [first, { ...first, reason: 'earn' }]) assert.match(whyWeight(s), new RegExp(`${first.earn.reps} reps on every set, then it goes to 12 kg`));
+  // Never moved along the way, and exactly what earns it.
+  for (let r = 9; r < first.earn.reps; r++) {
+    ws = [...ws, on(29 - r * 2, 'curl_db', x3(10, r))];
+    const s = next(ws, 'curl_db');
+    assert.deepEqual([s.kg, s.earn], [10, first.earn], `after ${r}`);
+  }
+  const got = next([...ws, on(0, 'curl_db', x3(10, first.earn.reps))], 'curl_db');
+  assert.deepEqual([got.kg, got.reason, got.earn], [12, 'increase', undefined]);
+  assert.equal(next([on(3, 'bench_bb', x3(60, 8))], 'bench_bb').earn, undefined, 'a small step needs nothing extra');
+  assert.equal(next([on(3, 'curl_db', x3(10, 8))], 'curl_db', { maxKg: 10 }).earn, undefined, 'and there has to be one');
+});

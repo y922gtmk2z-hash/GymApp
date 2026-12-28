@@ -88,6 +88,20 @@ export function earned(st, w, library, today) {
   return all.filter((s) => s.state === 'up');
 }
 
+/**
+ * After a workout: lifts that didn't reach the reps asked for, and what they open with next time: [{exId, min, low, next}]. low: the sets below the range. next is nextFor()'s answer.
+ * Less weight halfway through isn't failing at what came after, so only the sets below the range count.
+ */
+export function fellShort(st, w, library, today) {
+  const profile = st.profiles.find((p) => p.id === w.place) || null;
+  return w.exercises.flatMap((e) => {
+    const ex = library.find((x) => x.id === e.exId);
+    const low = e.sets.filter(isWorking).filter((s) => s.kg > 0 && s.reps < e.repMin);
+    const s = ex && !e.test && !e.eased && low.length ? stepOf(st, ex, planOf(st, e), { today, profile }) : null;
+    return s && s.state !== 'up' ? [{ exId: e.exId, min: e.repMin, low: low.map(({ kg, reps }) => ({ kg, reps })), next: s.next }] : [];
+  });
+}
+
 /** For pushing: the next weight up on exercises that are only a few reps from it. {exId: kg}. */
 export function soon(st, entries, library, { today, profile = null }) {
   return Object.fromEntries(entries.flatMap((e) => {

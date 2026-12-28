@@ -11,6 +11,7 @@ import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone, lower } from '../util.js';
 import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
+import { DEFAULT_REST, SHORT_REST } from '../schema.js';
 
 const MINUTES = [30, 45, 60, 90];
 /** How workouts are built: sets, reps and rests. Not a goal: those are numbers with a date, in goals.js. */
@@ -25,7 +26,9 @@ export function setupWizard({ first = false, from = null } = {}) {
   const st = store.get();
   const like = st.routine?.sessions[0];
   const d = from || { step: 0, name: st.user.name || '', goal: st.builder.goal && st.onboarded ? st.builder.goal : 'general', n: st.game.goals.length ? goalFor(st.game.goals, weekStart(todayFn())) : 3, minutes: like?.minutes || 60,
-    where: like?.profileId || st.profiles[0].id, k: null, tpl: null, muscles: [] };
+    where: like?.profileId || st.profiles[0].id,
+    // Someone who's already training keeps their rests until they pick others.
+    rest: { ...(st.routine || st.workouts.length ? st.settings.restDefaults : DEFAULT_REST) }, k: null, tpl: null, muscles: [] };
   // How often and how many are separate: three workouts can fill six days. Until one's chosen, a few cover everything.
   const count = () => d.k || (d.n > 4 ? 3 : d.n);
   let finished = false;
@@ -33,6 +36,15 @@ export function setupWizard({ first = false, from = null } = {}) {
   const chips = (opts, isOn, onTap, cls = 'div.row') => h(cls, opts.map(([v, label]) => h('button.chip', { type: 'button', 'aria-pressed': String(isOn(v)), onclick: () => { onTap(v); draw(); } }, label)));
   const applyTpl = (t) => { d.tpl = t.id; d.muscles = clone(t.days); };
   const days = () => Array.from({ length: count() }, (_, i) => ({ muscles: d.muscles[i] || [] }));
+
+  const short = { compound: SHORT_REST, isolation: SHORT_REST };
+  const sameRest = (a, b) => a.compound === b.compound && a.isolation === b.isolation;
+  const own = d.rest;
+  const restName = (r) => (r.compound === r.isolation ? `${r.compound} sec` : `${Math.min(r.compound, r.isolation)}–${Math.max(r.compound, r.isolation)} sec`);
+  /** The usual rests, 30 seconds, or what someone already has. */
+  const rests = [DEFAULT_REST, short, ...([DEFAULT_REST, short].some((r) => sameRest(r, own)) ? [] : [own])];
+  const restSays = () => (sameRest(d.rest, DEFAULT_REST) ? `${d.rest.compound} seconds after big lifts, ${d.rest.isolation} after small ones, so you can lift more on each set.`
+    : sameRest(d.rest, short) ? 'More sets in the same time. Later sets get harder, so expect fewer reps on them.' : 'The rests you have now.');
 
   const steps = [
     { title: 'How do you want to train?', valid: () => true, draw: () => [
@@ -43,7 +55,8 @@ export function setupWizard({ first = false, from = null } = {}) {
       h('div.stack.tight', h('h3', 'Days a week'), chips([1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]), (n) => d.n === n, (n) => { d.n = n; }, 'div.day-chips'),
         h('p.small.muted', 'Any days you like. Your workouts take turns, so a day off never means missing one.')),
       h('div.stack.tight', h('h3', 'Time per workout'), chips(MINUTES.map((m) => [m, `${m} min`]), (m) => d.minutes === m, (m) => { d.minutes = m; }, 'div.chip-grid.four')),
-      h('div.stack.tight', h('h3', 'Where'), chips(st.profiles.map((p) => [p.id, p.name]), (v) => d.where === v, (v) => { d.where = v; }))] },
+      h('div.stack.tight', h('h3', 'Where'), chips(st.profiles.map((p) => [p.id, p.name]), (v) => d.where === v, (v) => { d.where = v; })),
+      h('div.stack.tight', h('h3', 'Rest between sets'), chips(rests.map((r) => [r, restName(r)]), (r) => sameRest(d.rest, r), (r) => { d.rest = r; }, 'div.chip-grid.two'), h('p.small.muted', restSays()))] },
     { title: 'What do you want to train?', valid: () => days().every((x) => x.muscles.length), draw: () => {
       const ts = R.templates(count());
       const gap = R.balance(days());
@@ -81,11 +94,13 @@ export function setupWizard({ first = false, from = null } = {}) {
   };
   const create = () => {
     const now = store.get();
-    const before = clone({ routine: now.routine, game: now.game, goal: now.builder.goal, onboarded: now.onboarded });
-    const sessions = R.fillAll(days().map((x) => R.newDay({ muscles: x.muscles, minutes: d.minutes, profileId: d.where })), planCtx(now, d.goal));
+    const before = clone({ routine: now.routine, game: now.game, goal: now.builder.goal, onboarded: now.onboarded, settings: now.settings, plans: now.plans });
+    const settings = { ...now.settings, restDefaults: { ...d.rest } };
+    const sessions = R.fillAll(days().map((x) => R.newDay({ muscles: x.muscles, minutes: d.minutes, profileId: d.where })), { ...planCtx(now, d.goal), settings });
     finished = true;
     close();
     store.commit((s) => {
+      for (const type of Object.keys(d.rest)) if (s.settings.restDefaults[type] !== d.rest[type]) Object.assign(s, R.setRest(s, d.rest[type], { type }));
       s.routine = newPlan(s, sessions, { date: todayFn(), at: Date.now() });
       s.builder.goal = d.goal;
       s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count(), count() > 1 ? 1 : 0)));
@@ -94,7 +109,7 @@ export function setupWizard({ first = false, from = null } = {}) {
       s.onboarded = true;
     });
     location.hash = '#/plan';
-    toast('Your plan is ready', before.routine ? { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before.routine; s.game = before.game; s.builder.goal = before.goal; }) } : {});
+    toast('Your plan is ready', before.routine ? { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before.routine; s.game = before.game; s.builder.goal = before.goal; s.settings = before.settings; s.plans = before.plans; }) } : {});
   };
   draw();
   const close = sheet('Set up my plan', body, { onClose: () => {

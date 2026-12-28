@@ -1,10 +1,10 @@
 // When the weight goes up: a line on each lift in Progress, and what a workout has earned on the finish screen. Rules are in js/steps.js.
 import { h, sheet } from '../ui.js';
-import { earned, lighterSoon, stepFor, NEAR } from '../steps.js';
+import { earned, fellShort, lighterSoon, stepFor, NEAR } from '../steps.js';
 import { BASELINE } from '../stats.js';
 import { winState } from '../win.js';
 import { whyWeight } from '../day.js';
-import { countText, fmtWeight, loadText, setsText } from '../units.js';
+import { countText, fmtWeight, loadText, rangeText, setsText } from '../units.js';
 import { isAssisted, isTimed } from '../data.js';
 import { fmtDate } from '../util.js';
 import { exById, exIcon, exName, icon, library } from './common.js';
@@ -19,7 +19,7 @@ function standing(s, u) {
   if (s.state === 'up') return path(s, u);
   if (s.finding) return `${wt(s, s.kg, u)} · finding your level`;
   if (s.state === 'max') return `${fmtWeight(s.kg, u)}, your heaviest`;
-  return `${path(s, u)} · ${{ hold: s.toGo ? `${countText(s.toGo, isTimed(s.exId))} to go` : 'once more first', range: 'new reps', down: 'easing back' }[s.state]}`;
+  return `${path(s, u)} · ${{ hold: !s.toGo ? 'once more first' : s.toGo <= NEAR ? `${countText(s.toGo, isTimed(s.exId))} to go` : `get ${isTimed(s.exId) ? countText(s.repMax, true) : s.repMax} on every set`, range: 'new reps', down: 'easing back' }[s.state]}`;
 }
 
 /** On a lift's page: its next weight and how close it is. Tap for why. Null when there's none to say. */
@@ -32,9 +32,17 @@ export function stepLine(st, today, exId) {
     h('span.grow.num', h('span.muted', 'Next: '), text), ready ? h('span.badge.good', 'Ready') : null, icon('chev_r', '.go'));
 }
 
+/** Every set in the range is what the plan asked for, so it's never put as falling short. */
+function asAsked(s) {
+  const [last] = s.last;
+  const reps = last.sets.filter((x) => (x.kg || 0) === s.kg).map((x) => x.reps);
+  if (!last.repMin || !reps.length) return '';
+  return reps.every((r) => r >= last.repMin) ? `You did what was asked last time: ${rangeText({ ...last, exId: s.exId })}${isTimed(s.exId) ? '' : ' reps'} on ${['your set', 'both sets'][reps.length - 1] || `all ${reps.length} sets`}. ` : '';
+}
+
 function stepSheet(st, today, s) {
   const u = st.settings.units;
-  const text = s.state === 'hold' && s.toGo ? `Get ${countText(s.repMax, isTimed(s.exId))} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}. You were ${countText(s.toGo, isTimed(s.exId))} short in all last time.` : whyWeight(s.next);
+  const text = s.state === 'hold' && s.toGo ? `${asAsked(s)}Get ${countText(s.repMax, isTimed(s.exId))} on every set at ${wt(s, s.kg, u)} and it goes to ${wt(s, s.to, u)}.` : whyWeight(s.next, null, true, u);
   const lighter = lighterSoon(st, today);
   sheet(`${exName(st, s.exId)}: ${path(s, u)}`, h('div.stack',
     h('p', text),
@@ -62,7 +70,23 @@ export function winResult(st, w, win, today) {
   const to = r.to && loadText(r.to, exById(st, win.exId), st.settings.units);
   if (r.state === 'got') return h('p.win-line.good', h('b', win.kind === 'near' ? `You got it. ${name} goes ${isAssisted(win.exId) ? 'down' : 'up'} to ${to}.` : `You got it. ${to} on ${name.toLowerCase()}.`), win.kind === 'near' && lighterSoon(st, today) === 'next' ? h('span.small.muted', ` ${LIGHTER.next}`) : null);
   if (win.kind === 'new' || !r.toGo) return null;
-  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo, isTimed(win.exId))} short on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
+  return h('p.win-line', h('b', r.toGo <= NEAR ? `${countText(r.toGo, isTimed(win.exId))} to go on ${name.toLowerCase()}.` : `Not today on ${name.toLowerCase()}.`), ' Same weight next time.');
+}
+
+/** Finish screen: what was too heavy, said plainly, with what happens about it. */
+export function shortCard(st, w, today, { win = null } = {}) {
+  if (w.date !== today) return null;
+  const u = st.settings.units;
+  const list = fellShort(st, w, library(st), today).filter((s) => win?.kind !== 'near' || s.exId !== win.exId); // that one has its own line
+  if (!list.length) return null;
+  const says = (s) => {
+    const ex = exById(st, s.exId);
+    const to = loadText(s.next.kg, ex, u);
+    return `${setsText(s.low, u, isTimed(s.exId))}, under the ${isTimed(s.exId) ? countText(s.min, true) : s.min} asked for. ${s.next.kg === s.low[0].kg ? `Next time ${to} again, for ${countText(s.next.reps[0], isTimed(s.exId))}` : `Next time ${to}`}.`;
+  };
+  return h('div.card.flat', h('div.row', icon('dumbbell'), h('h3', 'Harder than planned')),
+    list.slice(0, 2).map((s) => h('div.ex-line', exIcon(exById(st, s.exId), '.sm'), h('span.grow', h('span.ex-name.block', exName(st, s.exId)), h('span.small.muted.num.block', says(s))))),
+    list.length > 2 ? h('p.small.muted', `And ${list.length - 2} more.`) : null);
 }
 
 function upCard(st, up, today, also) {
