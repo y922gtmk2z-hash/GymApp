@@ -88,3 +88,25 @@ test('a rep is lowered slowly, stops at each end and goes round again', () => {
   assert.deepEqual(repAt(m, 1), { k: 0.5, move: 0 });
   assert.ok(Math.abs(repAt(m, 1 + 3.8 * 5).k - 0.5) < 1e-6);
 });
+
+test('arms are straight where the steps say they are, and the bar goes round the head', () => {
+  const bend = (id, i) => {
+    const j = joints(howTo(id).frames[i][1]);
+    const [a, b, c] = [dist(j.sh, j.elbow), dist(j.elbow, j.hand), dist(j.sh, j.hand)];
+    return (Math.acos((a * a + b * b - c * c) / (2 * a * b)) * 180) / Math.PI;
+  };
+  const start = ['bench_bb', 'incline_bb', 'bench_db', 'incline_db', 'smith_bench', 'cgbp', 'pushup', 'deficit_pushup', 'diamond_pushup', 'incline_pushup', 'decline_pushup', 'pike_pushup', 'pike_pushup_up',
+    'dips', 'bench_dip', 'pullup', 'chinup', 'assisted_pullup', 'lat_pulldown', 'pulldown_close', 'row_bb', 'row_db', 'cs_row_db', 'tbar_row', 'backpack_row', 'inverted_row', 'cable_row', 'machine_row', 'band_row', 'bird_dog'];
+  for (const [id, i] of [...start.map((x) => [x, 0]), ...['chest_press_m', 'ohp_bb', 'ohp_db', 'shoulder_press_m', 'pallof'].map((x) => [x, 1])]) assert.ok(bend(id, i) > 150, `${id}: arms bent to ${Math.round(bend(id, i))}°`);
+  const [a, b] = howTo('ohp_bb').frames.map((x) => x[1]);
+  for (let n = 0; n <= 20; n++) {
+    const j = joints(between(a, b, n / 20));
+    assert.ok(dist(j.hand, j.head) > 6, `the bar goes through the head at ${n / 20}`);
+  }
+  const [c, d] = howTo('step_up').frames.map((x) => x[1]);
+  const [, x, y] = howTo('step_up').gear.find((g) => g[0] === 'box');
+  for (let n = 0; n <= 20; n++) {
+    const j = joints(between(c, d, n / 20));
+    for (const q of [j.foot2, j.toe2]) assert.ok(q[0] < x || q[1] < y + 0.5, `the back foot goes through the box at ${n / 20}`);
+  }
+});

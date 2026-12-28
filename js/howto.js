@@ -1,12 +1,13 @@
 // How to do every built-in exercise: start and finish poses for figure.js, and short written steps. Pure data.
 // Poses are in figure.js units: floor at y 90, a standing hip at y 52, t = forward lean of the trunk in degrees.
+// On a first pose, `sweep` is arms that come towards you, and `clear` a bar that goes up past the face.
 
 // ---------- Shared positions ----------
 const stand = { hip: [56, 52.3], t: 0, foot: [55, 87] };
 const flat = { hip: [62, 60], t: -90, foot: [76, 87] }; // lying on a bench
 const incline = { hip: [60, 66], t: -55, foot: [78, 87] };
 const seated = { hip: [50, 66], t: -5, foot: [66, 87] };
-const plankTop = { hip: [51, 72.2], t: 70.4, foot: [18, 84], toe: 15, hand: [75, 87] };
+const plankTop = { hip: [50.6, 71.2], t: 68.6, foot: [18, 84], toe: 15, hand: [75, 87] };
 const plankLow = { hip: [52.9, 81], t: 85, foot: [18, 84], toe: 15, hand: [75, 87] };
 const hinge = { hip: [44, 55], t: 72, foot: [56, 87] };
 const F = { front: true, hip: [60, 52.3] }; // facing you
@@ -22,27 +23,27 @@ const G = {};
 const add = (id, labels, poses, gear, steps, avoid, note) => { G[id] = { frames: poses.map((pose, i) => [labels[i], pose]), gear: [FLOOR, ...gear], steps, avoid, ...(note ? { note } : {}) }; };
 
 // ---------- Chest ----------
-add('bench_bb', ['Start', 'Lower'], [{ ...flat, hand: [38, 36] }, { ...flat, hand: [44, 51] }], [BENCH, ['plate', 'hand']], [
+add('bench_bb', ['Start', 'Lower'], [{ ...flat, hand: [38, 35.3] }, { ...flat, hand: [44, 51] }], [BENCH, ['plate', 'hand']], [
   'Lie with your eyes under the bar, feet flat, shoulder blades squeezed together.',
   'Grip a little wider than your shoulders. Lift the bar off and hold it above your shoulders.',
   'Lower it under control to the middle of your chest, elbows about 45° from your sides.',
   'Press back up until your arms are straight.'], 'Bouncing the bar off your chest, or lifting your hips. Use the safety bars or a spotter when it gets heavy.');
-add('incline_bb', ['Start', 'Lower'], [{ ...incline, hand: [43, 28] }, { ...incline, hand: [50, 43] }], [RAISED, ['plate', 'hand']], [
+add('incline_bb', ['Start', 'Lower'], [{ ...incline, hand: [43.1, 27.4] }, { ...incline, hand: [50, 43] }], [RAISED, ['plate', 'hand']], [
   'Set the bench to about 30°. Sit back with your feet flat and shoulder blades squeezed together.',
   'Hold the bar above your upper chest with straight arms.',
   'Lower it to just below your collarbones.',
   'Press up until your arms are straight.'], 'Setting the bench too steep, which turns it into a shoulder press.');
-add('bench_db', ['Start', 'Lower'], [{ ...flat, hand: [38, 36] }, { ...flat, hand: [42, 52] }], [BENCH, ['dbe', 'hand']], [
+add('bench_db', ['Start', 'Lower'], [{ ...flat, hand: [38, 35.3] }, { ...flat, hand: [42, 52] }], [BENCH, ['dbe', 'hand']], [
   'Sit with the dumbbells on your thighs, then lie back and bring them to your shoulders.',
   'Press them up above your chest, palms facing your feet.',
   'Lower until the dumbbells are level with your chest.',
   'Press up and slightly together.'], 'Letting your elbows flare straight out to the sides.');
-add('incline_db', ['Start', 'Lower'], [{ ...incline, hand: [43, 28] }, { ...incline, hand: [47, 45] }], [RAISED, ['dbe', 'hand']], [
+add('incline_db', ['Start', 'Lower'], [{ ...incline, hand: [43.1, 27.4] }, { ...incline, hand: [47, 45] }], [RAISED, ['dbe', 'hand']], [
   'Set the bench to about 30°. Bring the dumbbells to your shoulders as you sit back.',
   'Press them up above your upper chest.',
   'Lower until you feel a stretch across your chest.',
   'Press back up without knocking them together.'], 'Arching your lower back off the bench.');
-add('chest_press_m', ['Start', 'Press'], [{ ...seated, hand: [58, 46] }, { ...seated, hand: [71.5, 44] }], [['seat'], ['back', 4, 34, 1], ['over', 'hand', [72, 16]], ['bar', [72, 16]]], [
+add('chest_press_m', ['Start', 'Press'], [{ ...seated, hand: [58, 46] }, { ...seated, hand: [72.5, 44.1] }], [['seat'], ['back', 4, 34, 1], ['over', 'hand', [72, 16]], ['bar', [72, 16]]], [
   'Set the seat so the handles line up with the middle of your chest.',
   'Sit with your back and head against the pad.',
   'Press forward until your arms are almost straight.',
@@ -52,23 +53,23 @@ add('pushup', ['Start', 'Lower'], [plankTop, plankLow], [], [
   'Tighten your stomach and glutes.',
   'Lower until your chest is just above the floor, elbows about 45° from your sides.',
   'Push the floor away until your arms are straight.'], 'Sagging hips. If you can\'t keep a straight line, put your hands on a bench or drop to your knees.');
-add('deficit_pushup', ['Start', 'Lower'], [{ hip: [49.5, 68.7], t: 64.1, foot: [18, 84], toe: 15, hand: [75, 81] }, { hip: [52.8, 79.5], t: 84, foot: [18, 84], toe: 15, hand: [74, 81.5] }], [['box', 68, 83.5, 14, 7]], [
+add('deficit_pushup', ['Start', 'Lower'], [{ hip: [49.1, 67.9], t: 62.6, foot: [18, 84], toe: 15, hand: [75, 81] }, { hip: [52.8, 79.5], t: 84, foot: [18, 84], toe: 15, hand: [75, 81] }], [['box', 68, 83.5, 14, 7]], [
   'Put your hands on two sturdy blocks or handles, a little wider than your shoulders.',
   'Hold a straight line from head to heels.',
   'Lower until your chest drops just below your hands.',
   'Push back up until your arms are straight.'], 'Going deeper than your shoulders are comfortable with.');
-add('cable_fly', ['Start', 'Bring together'], [{ ...F, elbow: [82, 31], hand: [92, 26] }, { ...F, elbow: [76.5, 38], hand: [64, 41] }], [['cable', [114, 6], 'hand']], [
+add('cable_fly', ['Start', 'Bring together'], [{ ...F, sweep: true, elbow: [82, 31], hand: [92, 26] }, { ...F, elbow: [76.5, 38], hand: [64, 41] }], [['cable', [114, 6], 'hand']], [
   'Set both pulleys at about shoulder height. Step forward with one foot in front.',
   'Start with your arms open and a slight bend in your elbows.',
   'Bring your hands together in front of your chest, as if hugging a tree.',
   'Open slowly until you feel a stretch.'], 'Bending and straightening your elbows. The movement comes from the shoulders.');
-add('db_fly', ['Start', 'Open'], [{ ...F, hip: [60, 60], elbow: [75, 41], hand: [68, 37] }, { ...F, hip: [60, 60], elbow: [82.5, 38], hand: [93, 36] }], [['box', 51, 14, 18, 52], ['db', 'hand', 90]], [
+add('db_fly', ['Start', 'Open'], [{ ...F, sweep: true, hip: [60, 60], elbow: [74.5, 38.5], hand: [67, 37] }, { ...F, hip: [60, 60], elbow: [82.5, 38], hand: [93, 36] }], [['box', 51, 14, 18, 52], ['db', 'hand', 90]], [
   'Lie on a flat bench with the dumbbells above your chest, palms facing each other.',
   'Keep a slight bend in your elbows.',
   'Open your arms wide until you feel a stretch across your chest.',
   'Bring them back together along the same arc.'], 'Going too heavy or too deep. This one is about the stretch, not the weight.', 'Seen from above, lying on a bench.');
 G.db_fly.gear.shift();
-add('pec_deck', ['Start', 'Bring together'], [{ ...FS, elbow: [82, 42], hand: [92, 37] }, { ...FS, elbow: [75.5, 48], hand: [63.5, 46] }], [['box', 50, 22, 20, 50], ['over', ['hand', 0, -9], ['hand', 0, 7]]], [
+add('pec_deck', ['Start', 'Bring together'], [{ ...FS, sweep: true, elbow: [82, 42], hand: [92, 37] }, { ...FS, elbow: [75.5, 48], hand: [63.5, 46] }], [['box', 50, 22, 20, 50], ['over', ['hand', 0, -9], ['hand', 0, 7]]], [
   'Set the seat so the handles are at chest height.',
   'Sit with your back flat against the pad and a slight bend in your elbows.',
   'Bring the handles together in front of your chest and pause.',
@@ -97,7 +98,7 @@ add('pullup', ['Hang', 'Pull'], [{ ...hung(45.5), elbow: [75, 9.5], hand: [77, -
   'Pull your shoulders down, then drive your elbows towards your ribs.',
   'Keep going until your chin is over the bar.',
   'Lower all the way until your arms are straight.'], 'Swinging or kicking. Use a band or a box for help if you need it.', 'Seen from behind.');
-add('row_bb', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [59, 52.5] }], [['plate', 'hand']], [
+add('row_bb', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65.8] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [59, 52.5] }], [['plate', 'hand']], [
   'Stand with feet hip width. Push your hips back until your chest faces the floor at about 45°.',
   'Let the bar hang from straight arms, back flat.',
   'Pull the bar to your lower ribs, leading with your elbows.',
@@ -112,27 +113,27 @@ add('lat_pulldown', ['Start', 'Pull'], [{ ...FS, back: true, elbow: [77, 27.5], 
   'Sit tall with a slight lean back.',
   'Pull the bar to the top of your chest, driving your elbows down.',
   'Let it rise slowly until your arms are straight.'], 'Pulling the bar behind your neck, or leaning far back to use your weight.', 'Seen from behind.');
-add('cs_row_db', ['Start', 'Pull'], [{ hip: [44, 62], t: 52, foot: [34, 86], toe: 60, hand: [64, 70] }, { hip: [44, 62], t: 52, foot: [34, 86], toe: 60, hand: [55, 57] }], [['chest', -3, 27], DB2()], [
+add('cs_row_db', ['Start', 'Pull'], [{ hip: [44, 62], t: 52, foot: [34, 86], toe: 60, hand: [64, 71.7] }, { hip: [44, 62], t: 52, foot: [34, 86], toe: 60, hand: [55, 57] }], [['chest', -3, 27], DB2()], [
   'Set a bench to about 45° and lie face down with your chest on it.',
   'Let the dumbbells hang from straight arms.',
   'Pull them to the sides of your ribs and squeeze your shoulder blades.',
   'Lower until your arms are straight.'], 'Lifting your chest off the bench to finish the rep.');
-add('row_db', ['Start', 'Pull'], [{ hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [68, 69] }, { hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [56, 55] }], [DB2()], [
+add('row_db', ['Start', 'Pull'], [{ hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [68, 69.7] }, { hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [56, 55] }], [DB2()], [
   'Step one foot forward and lean over, with your free hand on your thigh or a bench.',
   'Let the dumbbell hang straight down, back flat.',
   'Pull it towards your hip, keeping your elbow close.',
   'Lower until your arm is straight. Finish one side, then switch.'], 'Twisting your body to lift the weight.');
-add('cable_row', ['Start', 'Pull'], [{ hip: [38, 68], t: 14, foot: [70, 74], toe: 165, hand: [66, 52] }, { hip: [38, 68], t: -3, foot: [70, 74], toe: 165, hand: [49, 56] }], [['seat'], ['line', [73, 62], [73, 82]], ['cable', [108, 58], 'hand']], [
+add('cable_row', ['Start', 'Pull'], [{ hip: [38, 68], t: 14, foot: [70, 74], toe: 165, hand: [67.3, 52.4] }, { hip: [38, 68], t: -3, foot: [70, 74], toe: 165, hand: [49, 56] }], [['seat'], ['line', [73, 62], [73, 82]], ['cable', [108, 58], 'hand']], [
   'Sit with your feet on the plate and knees slightly bent.',
   'Hold the handle with straight arms and sit tall.',
   'Pull it to your stomach and squeeze your shoulder blades together.',
   'Let your arms straighten slowly.'], 'Rocking back and forth to move the weight.');
-add('machine_row', ['Start', 'Pull'], [{ ...seated, t: 4, hand: [75, 47] }, { ...seated, t: 4, hand: [62.5, 51] }], [['seat'], ['line', [60, 66], [60, 80]], ['pad', [59.5, 44], [59, 62]], ['over', 'hand', [82, 18]], ['bar', [82, 18]]], [
+add('machine_row', ['Start', 'Pull'], [{ ...seated, t: 4, hand: [75.8, 47.2] }, { ...seated, t: 4, hand: [62.5, 51] }], [['seat'], ['line', [60, 66], [60, 80]], ['pad', [59.5, 44], [59, 62]], ['over', 'hand', [82, 18]], ['bar', [82, 18]]], [
   'Set the chest pad so you can just reach the handles with straight arms.',
   'Sit tall with your chest on the pad.',
   'Pull back, driving your elbows behind you.',
   'Return slowly until your arms are straight.'], 'Letting your chest come off the pad.');
-add('inverted_row', ['Start', 'Pull'], [{ hip: [63.7, 78], t: -78.4, foot: [98, 85], toe: 150, hand: [43, 49.5] }, { hip: [66.5, 70.7], t: -64.1, foot: [98, 85], toe: 150, hand: [43, 49.5] }], [['line', [43, 49], [43, 90]], ['plate', [43, 49.5], 4.5]], [
+add('inverted_row', ['Start', 'Pull'], [{ hip: [63.7, 78.6], t: -79.2, foot: [98, 85], toe: 150, hand: [43, 49.5] }, { hip: [66.5, 70.7], t: -64.1, foot: [98, 85], toe: 150, hand: [43, 49.5] }], [['line', [43, 49], [43, 90]], ['plate', [43, 49.5], 4.5]], [
   'Set a bar at about hip height and lie underneath it.',
   'Hold it a little wider than your shoulders, body straight, heels on the floor.',
   'Pull your chest up to the bar.',
@@ -142,7 +143,7 @@ add('straight_arm_pd', ['Start', 'Pull down'], [{ hip: [48, 53], t: 20, foot: [5
   'Lean forward slightly from the hips.',
   'Sweep the bar down to your thighs, keeping your arms straight.',
   'Let it rise slowly to shoulder height.'], 'Bending your elbows, which turns it into a pushdown.');
-add('band_row', ['Start', 'Pull'], [{ hip: [40, 83], t: 6, foot: [73, 86], toe: 175, hand: [64, 70] }, { hip: [40, 83], t: -2, foot: [73, 86], toe: 175, hand: [50, 70] }], [['band', ['foot', 3, -3], 'hand']], [
+add('band_row', ['Start', 'Pull'], [{ hip: [40, 83], t: 6, foot: [73, 86], toe: 175, hand: [64.4, 70.2] }, { hip: [40, 83], t: -2, foot: [73, 86], toe: 175, hand: [50, 70] }], [['band', ['foot', 3, -3], 'hand']], [
   'Sit on the floor with your legs out and loop the band around your feet.',
   'Hold the ends with straight arms and sit tall.',
   'Pull your hands to your ribs and squeeze your shoulder blades.',
@@ -153,17 +154,17 @@ add('assisted_pullup', ['Start', 'Pull'], [{ hip: [62, 47], t: 0, leg: [0, -90],
   'Hold the bar a little wider than your shoulders and kneel on the pad.',
   'Pull your shoulders down, then pull until your chin is over the bar.',
   'Lower slowly until your arms are straight.'], 'Bouncing on the pad, or stopping halfway down.');
-add('pulldown_close', ['Start', 'Pull'], [{ ...seated, t: -6, hand: [56, 19] }, { ...seated, t: -14, hand: [56, 42] }], [['seat'], ['cable', [60, -10], 'hand'], ['bar', 'hand'], ['roller', ['knee', -3, -6]]], [
+add('pulldown_close', ['Start', 'Pull'], [{ ...seated, t: -6, hand: [56.2, 18.5] }, { ...seated, t: -14, hand: [56, 42] }], [['seat'], ['cable', [60, -10], 'hand'], ['bar', 'hand'], ['roller', ['knee', -3, -6]]], [
   'Fix a narrow handle to the cable and set the thigh pad so it holds you down.',
   'Sit tall with straight arms, palms facing each other.',
   'Pull the handle to the top of your chest, elbows close to your sides.',
   'Let it rise slowly until your arms are straight.'], 'Leaning far back to use your weight.');
-add('tbar_row', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [60, 53] }], [['line', [10, 88], ['hand', 15, -6], 'eq-bar'], ['plate', ['hand', 15, -6], 8]], [
+add('tbar_row', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65.8] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [60, 53] }], [['line', [10, 88], ['hand', 15, -6], 'eq-bar'], ['plate', ['hand', 15, -6], 8]], [
   'Stand over the bar with your feet either side and hold the handle.',
   'Push your hips back until your chest faces the floor at about 45°, back flat.',
   'Pull the handle to your stomach, leading with your elbows.',
   'Lower it until your arms are straight.'], 'Standing up to heave the weight, or rounding your back.');
-add('backpack_row', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [59, 52.5] }], [['bag', 'hand']], [
+add('backpack_row', ['Start', 'Pull'], [{ hip: [47, 54], t: 58, foot: [54, 87], hand: [68, 65.8] }, { hip: [47, 54], t: 58, foot: [54, 87], hand: [59, 52.5] }], [['bag', 'hand']], [
   'Fill a backpack with books or bottles and close it well. Hold it by the top or the straps.',
   'Push your hips back until your chest faces the floor at about 45°, back flat.',
   'Pull the bag to your stomach and squeeze your shoulder blades together.',
@@ -175,12 +176,12 @@ add('prone_raise', ['Start', 'Raise'], [{ hip: [50, 84], t: 89, leg: [-90, -88],
   'Lower slowly.'], 'Lifting your head, or throwing your arms up.');
 
 // ---------- Shoulders ----------
-add('ohp_bb', ['Start', 'Press'], [{ ...stand, hand: [62, 26] }, { ...stand, hand: [57, 3.5] }], [['plate', 'hand']], [
+add('ohp_bb', ['Start', 'Press'], [{ ...stand, hand: [63.5, 26], clear: true }, { ...stand, hand: [57, 3.1] }], [['plate', 'hand']], [
   'Hold the bar at your collarbones, hands just outside your shoulders.',
   'Stand tall, stomach and glutes tight.',
   'Press straight up, moving your head back slightly to clear the bar.',
   'Finish with the bar over the middle of your feet, then lower it to your collarbones.'], 'Leaning back to push. If you have to, the weight is too heavy.');
-add('ohp_db', ['Start', 'Press'], [{ ...FS, elbow: [81, 49], hand: [81, 37] }, { ...FS, elbow: [75, 28.5], hand: [69, 17] }], [['box', 50, 30, 20, 42], ['seat', 'one'], DB2()], [
+add('ohp_db', ['Start', 'Press'], [{ ...FS, elbow: [81, 49], hand: [81, 37] }, { ...FS, elbow: [74, 28.2], hand: [72, 16.8] }], [['box', 50, 30, 20, 42], ['seat', 'one'], DB2()], [
   'Sit with your back supported and the dumbbells at shoulder height, palms forward.',
   'Tighten your stomach.',
   'Press up until your arms are straight.',
@@ -190,12 +191,12 @@ add('shoulder_press_m', ['Start', 'Press'], [{ ...seated, t: -4, hand: [57, 38] 
   'Sit with your back flat on the pad.',
   'Press up until your arms are almost straight.',
   'Lower slowly, stopping before the weights touch.'], 'Shrugging your shoulders up to your ears.');
-add('arnold_press', ['Start', 'Press'], [{ ...F, elbow: [70.5, 41], hand: [66, 30] }, { ...F, elbow: [75, 15.5], hand: [69.5, 4] }], [DB2()], [
+add('arnold_press', ['Start', 'Press'], [{ ...F, elbow: [70.5, 41], hand: [66, 30] }, { ...F, elbow: [74, 15.5], hand: [72, 4.1] }], [DB2()], [
   'Hold the dumbbells in front of your shoulders, palms facing you.',
   'Start to press, turning your palms outwards as your hands pass your face.',
   'Finish with straight arms, palms forward.',
   'Reverse the turn on the way down.'], 'Rushing the turn. Keep it smooth all the way up.');
-add('pike_pushup', ['Start', 'Lower'], [{ hip: [50, 56], t: 133, foot: [30, 84], toe: 40, hand: [87, 87], nod: -10 }, { hip: [55, 61], t: 118, foot: [30, 84], toe: 40, hand: [87, 87], nod: -20 }], [], [
+add('pike_pushup', ['Start', 'Lower'], [{ hip: [49.4, 55.3], t: 133, foot: [30, 84], toe: 40, hand: [87, 87], nod: -10 }, { hip: [55, 61], t: 118, foot: [30, 84], toe: 40, hand: [87, 87], nod: -20 }], [], [
   'Start in a push-up position, then walk your feet in so your hips are high.',
   'Your body should make an upside-down V.',
   'Bend your elbows and lower the top of your head towards the floor between your hands.',
@@ -210,18 +211,18 @@ add('lat_raise_cable', ['Start', 'Raise'], [{ ...F, elbow: [73, 40.5], hand: [67
   'Start with your hand in front of your thigh.',
   'Raise your arm out to the side, up to shoulder height.',
   'Lower slowly. Finish one side, then switch.'], 'Leaning away to help the weight up.');
-add('face_pull', ['Start', 'Pull'], [{ ...stand, hand: [79.5, 21] }, { ...stand, hand: [62, 18], bend: 1 }], [['cable', [112, 14], 'hand']], [
+add('face_pull', ['Start', 'Pull'], [{ ...B, sweep: true, elbow: [73, 27], hand: [64.5, 22] }, { ...B, elbow: [82.2, 26], hand: [76.5, 16] }], [['cable', [60, 12], 'hand']], [
   'Set a rope at about head height. Step back with straight arms.',
   'Pull the rope towards your face, hands moving apart.',
   'Finish with your elbows high and hands beside your ears.',
-  'Return slowly.'], 'Leaning back or using too much weight.');
+  'Return slowly.'], 'Leaning back or using too much weight.', 'Seen from behind.');
 const bent = { front: true, hip: [60, 55], long: 16, head: [60, 45] };
 add('rear_delt_fly', ['Start', 'Raise'], [{ ...bent, elbow: [71, 52.5], hand: [68, 64] }, { ...bent, elbow: [82.5, 41], hand: [93.5, 37] }], [DB2()], [
   'Push your hips back and lean forward until your chest faces the floor.',
   'Let the dumbbells hang under your chest with a slight bend in your elbows.',
   'Raise your arms out to the sides, up to shoulder height.',
   'Lower slowly.'], 'Pulling with your back. Think of pushing your hands out wide.', 'Seen from the front, leaning forward.');
-add('band_pull_apart', ['Start', 'Pull apart'], [{ ...F, elbow: [74, 38], hand: [66, 30] }, { ...F, elbow: [82.5, 28], hand: [94, 28.5] }], [['band', 'hand', 'handL', 'one']], [
+add('band_pull_apart', ['Start', 'Pull apart'], [{ ...F, sweep: true, elbow: [74, 31.5], hand: [67, 30] }, { ...F, elbow: [82.5, 28], hand: [94, 28.5] }], [['band', 'hand', 'handL', 'one']], [
   'Hold the band in front of you at shoulder height, hands shoulder width.',
   'Keep your arms almost straight.',
   'Pull the band apart until it touches your chest.',
@@ -232,7 +233,7 @@ add('lat_raise_m', ['Start', 'Raise'], [{ ...FS, elbow: [74, 53.5], hand: [73, 6
   'Sit with your arms against the pads and your elbows bent.',
   'Push your elbows out and up to shoulder height.',
   'Lower slowly, stopping before the weights touch.'], 'Shrugging your shoulders up to your ears.');
-add('rear_delt_m', ['Start', 'Open'], [{ ...FS, back: true, elbow: [75.5, 48], hand: [63.5, 46] }, { ...FS, back: true, elbow: [82, 42], hand: [92, 37] }], [['box', 50, 22, 20, 50], ['line', ['hand', 0, -9], ['hand', 0, 7]]], [
+add('rear_delt_m', ['Start', 'Open'], [{ ...FS, sweep: true, back: true, elbow: [75.5, 48], hand: [63.5, 46] }, { ...FS, back: true, elbow: [82, 42], hand: [92, 37] }], [['box', 50, 22, 20, 50], ['line', ['hand', 0, -9], ['hand', 0, 7]]], [
   'Sit facing the pad with your chest against it and the handles at shoulder height.',
   'Hold the handles with a slight bend in your elbows.',
   'Open your arms wide until they\'re level with your body.',
@@ -266,7 +267,7 @@ add('rope_curl', ['Start', 'Curl'], [curl, curled], [['cable', [102, 86], 'hand'
 add('backpack_curl', ['Start', 'Curl'], [curl, curled], [['bag', 'hand']], curlSteps('Fill a backpack with books or bottles and hold it by the top with both hands, palms up.'), 'Swinging your hips. When it gets easy, add more books.');
 
 // ---------- Triceps ----------
-add('cgbp', ['Start', 'Lower'], [{ ...flat, hand: [38, 36] }, { ...flat, hand: [47, 51] }], [BENCH, ['plate', 'hand']], [
+add('cgbp', ['Start', 'Lower'], [{ ...flat, hand: [38, 35.3] }, { ...flat, hand: [47, 51] }], [BENCH, ['plate', 'hand']], [
   'Lie as for a bench press, but with your hands shoulder width apart.',
   'Hold the bar above your shoulders with straight arms.',
   'Lower it to the bottom of your chest, elbows close to your sides.',
@@ -298,7 +299,7 @@ add('oh_ext_cable', ['Start', 'Extend'], [{ ...lean, arm: [146, 262] }, { ...lea
   'Step one foot forward and lean slightly.',
   'Straighten your arms forwards and up.',
   'Bend slowly until you feel a stretch.'], 'Moving your upper arms. Only your elbows should bend.');
-add('diamond_pushup', ['Start', 'Lower'], [{ ...plankTop, hand: [71, 87] }, { ...plankLow, hand: [70, 87] }], [], [
+add('diamond_pushup', ['Start', 'Lower'], [{ ...plankTop, hand: [71, 87] }, { ...plankLow, hand: [71, 87] }], [], [
   'Put your hands under your chest, thumbs and fingers touching to make a diamond.',
   'Hold a straight line from head to heels.',
   'Lower your chest to your hands, elbows close to your sides.',
@@ -398,8 +399,8 @@ add('deadlift', ['Start', 'Stand up'], [{ hip: [42, 67], t: 58, foot: [55, 87], 
   'Push the floor away, keeping the bar close to your legs.',
   'Stand tall, then push your hips back to lower it.'], 'Rounding your back, or jerking the bar off the floor.');
 const rdl = ['Stand tall and hold the weight at your thighs, feet hip width.', 'Keep a slight bend in your knees.', 'Push your hips straight back, sliding the weight down your legs until you feel a stretch behind your thighs.', 'Drive your hips forward to stand up.'];
-add('rdl_bb', ['Start', 'Hinge'], [{ ...stand, hand: [59, 52.3] }, { ...hinge, hand: [63, 70.5] }], [['plate', 'hand']], rdl, 'Rounding your back to reach lower. Stop when your hips stop moving back.');
-add('rdl_db', ['Start', 'Hinge'], [{ ...stand, hand: [60, 52] }, { ...hinge, hand: [63, 70.5] }], [['dbe', 'hand']], rdl, 'Letting the dumbbells drift away from your legs.');
+add('rdl_bb', ['Start', 'Hinge'], [{ ...stand, hand: [59, 52.3] }, { ...hinge, hand: [62.8, 71.8] }], [['plate', 'hand']], rdl, 'Rounding your back to reach lower. Stop when your hips stop moving back.');
+add('rdl_db', ['Start', 'Hinge'], [{ ...stand, hand: [60, 52] }, { ...hinge, hand: [62.8, 71.8] }], [['dbe', 'hand']], rdl, 'Letting the dumbbells drift away from your legs.');
 add('sl_rdl_db', ['Start', 'Hinge'], [{ ...stand, hand: [60, 52] }, { hip: [48, 54], t: 80, foot: [55, 87], foot2: [14, 49], toe2: 10, hand: [70, 74] }], [['dbe', 'hand']], [
   'Stand on one leg with a slight bend in the knee, dumbbells at your thighs.',
   'Push your hips back and let your free leg rise behind you.',
@@ -437,7 +438,7 @@ add('trap_bar_dl', ['Start', 'Stand up'], [{ hip: [43, 71], t: 45, foot: [55, 87
   'Push your hips back, bend your knees and hold the handles at your sides. Back flat, chest up.',
   'Push the floor away and stand tall.',
   'Push your hips back and bend your knees to lower it.'], 'Rounding your back, or jerking the bar off the floor.');
-add('back_ext', ['Start', 'Lower'], [{ hip: [56, 57], t: 39, foot: [34, 84], toe: 125, hand: [70, 50] }, { hip: [56, 57], t: 118, foot: [34, 84], toe: 125, hand: [69, 63] }], [['pad', [54.5, 70.5], [62.5, 61.5]], ['line', [58.5, 66], [58.5, 90]], ['line', [31, 90], [43, 87], 'eq-bar'], ['roller', ['foot', -4, -3.5]]], [
+add('back_ext', ['Start', 'Lower'], [{ hip: [56, 57], t: 39, foot: [34, 84], toe: 125, arm: [-4, 161] }, { hip: [56, 57], t: 118, foot: [34, 84], toe: 125, arm: [-83, 82] }], [['pad', [54.5, 70.5], [62.5, 61.5]], ['line', [58.5, 66], [58.5, 90]], ['line', [31, 90], [43, 87], 'eq-bar'], ['roller', ['foot', -4, -3.5]]], [
   'Set the pad just below your hips so you can bend forward freely. Hook your heels under the rollers.',
   'Cross your arms over your chest, body straight.',
   'Bend forward at the hips with a flat back until you feel a stretch behind your thighs.',
@@ -537,7 +538,7 @@ add('cable_crunch', ['Start', 'Crunch'], [{ hip: [46, 68], t: 14, leg: [2, -90],
   'Keep your hips still.',
   'Curl your ribs towards your hips, bringing your elbows to your thighs.',
   'Uncurl slowly.'], 'Sitting back onto your heels. Only your stomach should move the weight.');
-add('pallof', ['Start', 'Press out'], [{ ...stand, foot: [56, 87], hand: [63, 38] }, { ...stand, foot: [56, 87], hand: [79.5, 35] }], [['over', 'hand', ['hand', 14, 32], 'eq-c'], ['bar', ['hand', 14, 32]]], [
+add('pallof', ['Start', 'Press out'], [{ ...stand, foot: [56, 87], hand: [63, 38] }, { ...stand, foot: [56, 87], hand: [79.5, 35] }], [['over', 'hand', [86, 69], 'eq-c'], ['bar', [86, 69]]], [
   'Set the cable or band at chest height and stand side-on to it.',
   'Hold the handle at your chest with both hands.',
   'Press it straight out and hold for 2 seconds. Don\'t let it turn you.',
@@ -579,7 +580,7 @@ add('woodchop', ['Start', 'Chop'], [{ ...F, elbow: [80, 20], hand: [74, 11], elb
   'Start with your hands above the shoulder nearest the cable.',
   'Turn your body and pull down across to the opposite hip, arms almost straight.',
   'Return slowly. Finish one side, then switch.'], 'Pulling with your arms. The turn comes from your waist.');
-add('bird_dog', ['Start', 'Reach'], [{ hip: [42, 68.5], t: 78, leg: [0, -90], toe: -75, hand: [68, 87] }, { hip: [42, 68.5], t: 80, leg: [0, -90], toe: -75, leg2: [-88, -94], arm: [100, 100], hand2: [68, 87] }], [], [
+add('bird_dog', ['Start', 'Reach'], [{ hip: [42, 68.5], t: 76, leg: [0, -90], toe: -75, hand: [68, 87] }, { hip: [42, 68.5], t: 76, leg: [0, -90], toe: -75, leg2: [-88, -94], arm: [100, 100], hand2: [68, 87] }], [], [
   'Start on your hands and knees, hands under your shoulders and knees under your hips.',
   'Tighten your stomach and keep your back flat.',
   'Reach one arm forward and the opposite leg back until both are level. Hold for 2 seconds.',
