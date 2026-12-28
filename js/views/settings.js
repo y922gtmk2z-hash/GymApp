@@ -146,10 +146,35 @@ function renderSettings(root, ctx) {
     group('Data on this device',
       h('p.small.muted', 'This deletes everything, so export a backup first.'),
       h('div.row',
-        h('button.btn.danger.grow', { type: 'button', onclick: async () => {
-          if (!(await confirmSheet('Erase all data?', 'Everything on this device will be deleted. This can\'t be undone.', { ok: 'Erase', danger: true }))) return;
-          store.replace(defaults()); dropCopy(store.get().user.id); toast('All data erased');
-        } }, 'Erase all data')))));
+        h('button.btn.danger.grow', { type: 'button', onclick: () => eraseSheet(ctx) }, 'Erase all data')))));
+}
+
+const ERASE = 'ERASE';
+
+/** Everything goes at once and for good, so it takes typing a word, and says what would go and what isn't backed up. */
+function eraseSheet(ctx) {
+  const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const sum = summarize(store.get());
+  sheet('Erase all data?', (close) => {
+    const safe = h('div.stack.tight');
+    const draw = () => {
+      const { workouts } = backupNow(store.get());
+      const last = backupAge(store.get()) !== null;
+      safe.replaceChildren(...(sum.workouts ? [h('p.small.muted', !workouts ? 'Every workout is in your last backup.' : last ? `${count(workouts, 'workout')} since your last backup.` : 'You\'ve never backed up.')] : []),
+        ...(workouts ? [h('button.btn.primary.block', { type: 'button', onclick: async () => { await doExport(ctx); draw(); } }, 'Back up first')] : []));
+    };
+    draw();
+    const erase = h('button.btn.danger', { type: 'button', disabled: true, onclick: () => {
+      close();
+      store.replace(defaults()); dropCopy(store.get().user.id); toast('All data erased');
+    } }, 'Erase');
+    const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', oninput: (e) => { erase.disabled = e.target.value.trim().toUpperCase() !== ERASE; } });
+    return h('div.stack',
+      h('p', `This deletes ${sum.workouts ? `${count(sum.workouts, 'workout')}, your plan, goals and settings` : 'your plan, goals and settings'} from this phone. It can't be undone.`),
+      safe,
+      field(`Type ${ERASE} to confirm`, word),
+      h('div.row.end', h('button.btn', { type: 'button', onclick: close }, 'Cancel'), erase));
+  });
 }
 
 function renderBackup(root, ctx) {

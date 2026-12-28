@@ -51,7 +51,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Exercises:** add your own, star favourites, and mark any you never want.
 - **Spreadsheet export:** sets, cardio and check-ins as CSV files.
 
-Want to look around first? Tap **Example** on the first screen for 12 weeks of example data. **Settings > Erase all data** clears it.
+Want to look around first? Tap **Example** on the first screen for 12 weeks of example data. **Settings > Erase all data** clears it, once you've typed ERASE.
 
 ## Run it locally
 
