@@ -151,7 +151,7 @@ function renderSettings(root, ctx) {
 
 const ERASE = 'ERASE';
 
-/** Everything goes at once and for good, so it takes typing a word, and says what would go and what isn't backed up. */
+/** Everything goes at once and for good, so it takes typing a word in capitals, which the keyboard doesn't do for you, and says what would go and what isn't backed up. */
 function eraseSheet(ctx) {
   const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
   const sum = summarize(store.get());
@@ -168,11 +168,11 @@ function eraseSheet(ctx) {
       close();
       store.replace(defaults()); dropCopy(store.get().user.id); toast('All data erased');
     } }, 'Erase');
-    const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', autocorrect: 'off', spellcheck: 'false', oninput: (e) => { erase.disabled = e.target.value.trim().toUpperCase() !== ERASE; } });
+    const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', oninput: (e) => { erase.disabled = e.target.value.trim() !== ERASE; } });
     return h('div.stack',
       h('p', `This deletes ${sum.workouts ? `${count(sum.workouts, 'workout')}, your plan, goals and settings` : 'your plan, goals and settings'} from this phone. It can't be undone.`),
       safe,
-      field(`Type ${ERASE} to confirm`, word),
+      field(`Type ${ERASE} in capitals to confirm`, word),
       h('div.row.end', h('button.btn', { type: 'button', onclick: close }, 'Cancel'), erase));
   });
 }
