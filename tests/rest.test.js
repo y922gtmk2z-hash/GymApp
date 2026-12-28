@@ -2,17 +2,28 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as R from '../js/routine.js';
 import * as T from '../js/timer.js';
-import { defaults, migrate, validate, VERSION, DEFAULT_REST } from '../js/schema.js';
+import { defaults, migrate, validate, VERSION, DEFAULT_REST, SHORT_REST } from '../js/schema.js';
 import { withSampleData } from '../js/sample.js';
 
 const today = '2026-03-11';
 const lifts = (s) => s.routine.sessions.flatMap((d) => d.exercises);
 const planned = (s, from) => Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => (x.date || '9999') >= from).flatMap((x) => x.exercises));
 
-test('new plans rest 30 seconds', () => {
-  assert.equal(DEFAULT_REST, 30);
-  const s = withSampleData(defaults(), today);
-  assert.ok(lifts(s).every((e) => e.restSec === 30));
+/** The example, with the rests everyone had once. */
+const shortRests = () => { const s = defaults(); s.settings.restDefaults = { compound: SHORT_REST, isolation: SHORT_REST }; return withSampleData(s, today); };
+
+test('new plans rest 90 seconds after big lifts and 60 after small ones, or 30 when that\'s chosen', () => {
+  assert.deepEqual([DEFAULT_REST, SHORT_REST], [{ compound: 90, isolation: 60 }, 30]);
+  assert.ok(lifts(withSampleData(defaults(), today)).every((e) => e.restSec === DEFAULT_REST[e.type]));
+  assert.ok(lifts(shortRests()).every((e) => e.restSec === 30));
+  assert.ok(T.QUICK_CHIPS.includes(30));
+});
+
+test('someone who already has 30 seconds keeps it', () => {
+  const s = shortRests();
+  const m = migrate(JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(m.settings.restDefaults, { compound: 30, isolation: 30 });
+  assert.ok(lifts(m).every((e) => e.restSec === 30));
 });
 
 test('an existing plan moves to 30 seconds and keeps rests set by hand', () => {
@@ -44,7 +55,7 @@ test('defaults someone chose are not reset', () => {
 });
 
 test('changing rest for every exercise reaches the plan but not the past', () => {
-  const s = withSampleData(defaults(), today);
+  const s = shortRests();
   s.settings.restOverrides = { squat_bb: 180 };
   const old = JSON.stringify(Object.values(s.plans).flatMap((p) => p.sessions.filter((x) => x.date < today)));
   const n = R.setRest(s, 60, { all: true });
@@ -57,7 +68,7 @@ test('changing rest for every exercise reaches the plan but not the past', () =>
 });
 
 test('changing rest for one exercise leaves the others', () => {
-  const s = withSampleData(defaults(), today);
+  const s = shortRests();
   const id = lifts(s)[0].exId;
   const n = R.setRest(s, 120, { exId: id });
   assert.equal(n.settings.restOverrides[id], 120);
@@ -65,7 +76,7 @@ test('changing rest for one exercise leaves the others', () => {
 });
 
 test('changing rest for big lifts skips small lifts and rests set by hand', () => {
-  const s = withSampleData(defaults(), today);
+  const s = shortRests();
   const big = lifts(s).filter((e) => e.type === 'compound');
   big[0].restSec = 200;
   const n = R.setRest(s, 90, { type: 'compound' });

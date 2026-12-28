@@ -3,7 +3,7 @@
 import { h, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, addDays, fmtDate, weekStart, clone } from '../util.js';
 import { muscleGroups } from '../data.js';
-import { setGoal } from '../streak.js';
+import { pastGoal, setGoal } from '../streak.js';
 import { quickSheet } from './quick.js';
 import { changePlace, editSession, ensurePlan } from './plan.js';
 import { setupWizard } from './setup.js';
@@ -18,6 +18,7 @@ import { goalLine as homeGoal } from './goals.js';
 import { strengthBar } from './strength.js';
 import * as store from '../store.js';
 import { liftsUp } from '../steps.js';
+import { shortenSession } from '../engine.js';
 import { winOf, winState } from '../win.js';
 import { loadText, rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
@@ -188,6 +189,8 @@ function dayCells(ctx, today, plan, main) {
   const todo = plan ? openSessions(plan, st.workouts) : [];
   const seen = new Set(); // a workout that comes round twice can only be changed for the first time
   const next = plan ? daysAhead(st, today, AHEAD, main) : Array.from({ length: AHEAD }, (_, i) => ({ date: addDays(today, i), done: !i && on(today).length > 0 }));
+  // Today's is what Home offers, so it's never faint.
+  const spare = pastGoal(next.filter((x) => x.day).map((x) => x.date), { workouts: st.workouts, goals: st.game.goals }).filter((d) => d !== today);
   return [...past.map((date) => (on(date).length ? did(date) : blank(ctx, date, isAway(st.away, date) ? 'away' : rests.includes(date) ? 'rest' : ''))),
     ...next.map(({ date, done, day, rest, away }) => {
       if (done) return did(date);
@@ -196,7 +199,8 @@ function dayCells(ctx, today, plan, main) {
       const x = s || st.routine.sessions.find((d) => d.id === day);
       const again = seen.has(day);
       seen.add(day);
-      return { date, kind: 'plan', name: x.name, detail: (brief) => dayDetail(st, x, x.name, [when(date), `${sessionMinutes(x)} min`], brief),
+      const extra = spare.includes(date);
+      return { date, kind: 'plan', extra, name: x.name, detail: (brief) => dayDetail(st, x, x.name, [when(date), `${sessionMinutes(x)} min`, ...(extra ? ['extra, past your weekly goal'] : [])], brief),
         open: s && !st.activeWorkout ? () => (date === today ? lookSheet(ctx, s.id) : lookSheet(ctx, s.id, { where: `${when(date)}, if you keep to your plan`, ahead: true, edit: !again })) : null };
     })];
 }
@@ -289,9 +293,13 @@ function quickButtons(ctx) {
 /** Not enough time today: cut the session down, keep the most important work. */
 function shortSheet(ctx, s) {
   const full = sessionMinutes(s);
+  const times = [15, 20, 30, 45].filter((m) => m < full);
+  // Rests that are short already stay as they are.
+  const quick = times.filter((m) => shortenSession(s, m, ctx.state.builder.focus).exercises.some((e) => e.restSec < s.exercises.find((x) => x.exId === e.exId).restSec)).pop();
   sheet('Short on time?', (close) => h('div.stack',
-    h('p.muted', `${s.name} takes about ${full} minutes. Pick what you have and it keeps the most important lifts, with shorter rests. Your plan stays the same.`),
-    h('div.chip-grid.two', [15, 20, 30, 45].filter((m) => m < full).map((m) => h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
+    h('p.muted', `${s.name} takes about ${full} minutes. Pick what you have and it keeps the most important lifts, with fewer sets. Your plan stays the same.`),
+    quick ? h('p.small.muted', `For ${quick} minutes or less, the rests are shorter too.`) : null,
+    h('div.chip-grid.two', times.map((m) => h('button.btn.big', { type: 'button', onclick: () => { close(); ctx.startWorkout(s.id, { minutes: m }); } }, `${m} min`)))));
 }
 
 /** A workout to choose: what it trains, how long it takes and when it was last done. */
@@ -399,7 +407,7 @@ function welcomeCard(ctx) {
     h('h2.hero-title', 'Your training, planned for you'),
     h('ul.points',
       point('plan', 'Pick what to train', 'Exercises are filled in. Change anything.'),
-      point('check', 'Tap once per set', 'Weights and rest times are set for you.'),
+      point('check', 'Tap once per set', 'Weights are set after your first workout.'),
       point('progress', 'See yourself improve', 'Everything stays on this phone.')),
     h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard({ first: true }) }, 'Set up my plan'),
     h('div.row.nowrap.even',

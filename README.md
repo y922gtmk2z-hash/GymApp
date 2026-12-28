@@ -7,14 +7,14 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 ## Using it
 
-1. **Set up my plan:** choose a training style, how often and how long you train, and the muscles for each workout. The app fills in the exercises. Had the app before? Tap **Restore backup** instead.
-2. **Start workout:** weights and reps are filled in. Tap **Done** after each set to log it and start the rest timer. Every set after the first starts from the reps you just did.
+1. **Set up my plan:** choose a training style, how often and how long you train, your rests, and the muscles for each workout. The app fills in the exercises. Had the app before? Tap **Restore backup** instead.
+2. **Start workout:** weights and reps are filled in. Tap **Done** after each set to log it and start the rest timer. If you get fewer than planned, the next set starts from what you just did.
    - **Drop set:** carrying on at a lighter weight? Tap **Drop set** beside **Done**, set the second weight and reps, then tap **Done** once for both. It starts from the weight you dropped to last time. Forgot one? Tap the set in the list, then **Add a drop set**.
 3. **Progress:** how much stronger you are, every exercise, your goals, past workouts and weight.
 
 ### Your plan
 - **Schedule:** a list of cards, workouts and rest days, that repeats from the top. Drag to move one, or add and take out as many as you like. Miss a day and the same workout is still next.
-- **Your days:** Home shows what's coming on each day for the next week, if you keep to your plan. Miss one and the rest move along. Tap a day for a summary, then tap the summary for its exercises, which you can also do today instead. Scroll back to see what you did.
+- **Your days:** Home shows what's coming on each day for the next week, if you keep to your plan. Miss one and the rest move along. Tap a day for a summary, then tap the summary for its exercises, which you can also do today instead. A faint day is extra: your weekly goal is met by then. Scroll back to see what you did.
 - **Change a workout:** **Edit** on Home changes the next one. In Plan, changes are for every time. Tap muscles to add or take them out, or **Shuffle** for other exercises.
 - **Needs a tweak:** when something's really wrong, Plan says so. **Fix it** puts it right, and **See every change** shows how. Only muscles under target are listed: **Reach my targets** shows what would get them there, and the line below opens the full table.
 - **Training style** (Plan > **More**): fitness, muscle or strength, extra work for some muscles, paired exercises for short sessions, or a 4 to 6 week block.
@@ -23,17 +23,20 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 ### In the gym
 - **Light, Normal or Push:** choose before the first set. Light has less weight and a set fewer, and doesn't count towards your strength. Push adds a set to your two main lifts and tries the next weight where you've nearly earned it.
-- **Weights:** reach the top of the reps on every set and the weight goes up next time. Where the next weight is a big jump, a few extra reps come first. Tap **Why?** to see how a weight was worked out.
+- **Weights:** reach the top of the reps on every set and the weight goes up next time. Where the next weight is a big jump, a few extra reps come first, and it says how many. Tap **Why?** to see how a weight was worked out.
+- **First time with an exercise:** barbell lifts start with just the bar, and the app offers the next step up after each set. For the rest, enter a weight you can control. From the second time on, weights are filled in.
 - **What to enter:** barbells are the total with the bar. Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
 - **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
+- **Typed it wrong?** A weight or reps far beyond your best is checked with you before it's saved.
+- **Too heavy?** As soon as a set falls below its reps, the app offers a lighter weight for the rest. The finish screen says what happens next time.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
 - **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
-- **Rest:** 30 seconds to start with. Tap the countdown to change it for that exercise or all of them.
+- **Rest:** 90 seconds after big lifts and 60 after small ones, or 30 seconds for everything if you pick it in setup. Tap the countdown to change it for that exercise or all of them, or use Settings > During a workout.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a countdown.
 - **How to:** a moving picture at the speed to lift, steps and what to avoid, for every built-in exercise.
 - **Something hurts?** Tap **…** > **This hurts** to swap that exercise for a few weeks.
 - **How long it takes:** after three workouts, times go by your own pace, so they get closer to what your workouts really take.
-- **Short on time?** Tap **Shorten**, or **Quick workout** for one of about 15 minutes. Quick ones are extra: your plan carries on where it was.
+- **Short on time?** Tap **Shorten** for fewer sets, or **Quick workout** for one of about 15 minutes. Quick ones are extra: your plan carries on where it was.
 
 ### Goals and progress
 - **Goals:** Progress suggests some, or set your own, such as bench press 60 kg by June. The app trains it, plans lighter weeks and a test day, and says when you'll get there. Ahead or behind, it offers what to do about it. Lifts for a goal are marked.

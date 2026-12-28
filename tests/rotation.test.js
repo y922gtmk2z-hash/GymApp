@@ -547,3 +547,11 @@ test('adding one never takes up the version changed for next time', () => {
   st.plans[MON].sessions.find((x) => x.id === s.id).edited = true;
   assert.notEqual(Rot.pastId(st, s.dayId, MON), s.id);
 });
+
+test('planned days past the weekly goal are known, week by week', async () => {
+  const { pastGoal } = await import('../js/streak.js');
+  const goals = [{ from: '2027-01-04', n: 3 }];
+  const days = ['2027-01-05', '2027-01-06', '2027-01-08', '2027-01-09', '2027-01-11', '2027-01-12'];
+  assert.deepEqual(pastGoal(days, { goals, workouts: [{ date: '2027-01-04' }] }), ['2027-01-08', '2027-01-09'], 'Monday was done, so two are left');
+  assert.deepEqual(pastGoal(days, { goals, workouts: [] }), ['2027-01-09'], 'a new week starts again');
+});

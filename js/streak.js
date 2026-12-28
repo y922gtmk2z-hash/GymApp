@@ -43,3 +43,16 @@ export function weekLeft({ workouts = [], goals = [], away = [] }, date, today) 
   for (let i = 0; i < 7; i++) { const d = addDays(wk, i); if (d >= today && !trained.has(d) && !isOff(away, d)) left++; }
   return { goal, need: Math.max(0, goal - trained.size), left };
 }
+
+/** The planned days that come after their week's goal is met: worth knowing they're a choice. days: dates still to come, in order. */
+export function pastGoal(days, { workouts = [], goals = [] }) {
+  const trained = {};
+  for (const w of workouts) (trained[weekStart(w.date)] ||= new Set()).add(w.date);
+  return days.filter((d) => {
+    const wk = weekStart(d);
+    const done = (trained[wk] ||= new Set());
+    const over = done.size >= goalFor(goals, wk) && !done.has(d);
+    done.add(d);
+    return over;
+  });
+}

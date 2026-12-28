@@ -262,7 +262,7 @@ function overallCard(ctx, all, today) {
   const from = C.rangeStart(ui.range, today, first);
   const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12, area: true }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
-    h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started')),
+    h('div.headline', h('div', h('div.big-num', signed(pct)), h('div.small.muted', `${pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started'}${all.lifts && Object.keys(all.lifts).length > 1 ? `, over ${Object.keys(all.lifts).length} exercises` : ''}`)),
       lately === null ? null : h('span.badge', { class: lately > 0 ? 'good' : '' }, `${lately ? signed(lately) : 'No change'} in 4 weeks`)),
     h('p.small.muted', what),
     chartBox(chart),
@@ -277,7 +277,7 @@ const areaOf = (ex) => AREAS.find(([, muscles]) => muscles.includes(ex?.primary)
 /** Exercises not done for this long wait behind a tap. */
 const LATELY = 42;
 
-/** How far an exercise has come since its first two sessions: '+12%', '+3 reps', '−10 kg help'. Null until there's something to compare. */
+/** How far an exercise has come since its first session: '+12%', '+3 reps', '−10 kg help'. Null until there's something to compare. */
 function comeOn(st, id, all) {
   if (Object.hasOwn(all.lifts, id)) { const n = Math.round(all.lifts[id]); return { n, text: signed(n) }; }
   const help = isAssisted(id);
@@ -285,7 +285,7 @@ function comeOn(st, id, all) {
   const ys = (help ? S.helpSeries : S.repsSeries)(id, st.workouts).map((p) => p.y);
   if (ys.length < START) return null;
   const best = help ? Math.min : Math.max;
-  const n = best(...ys.slice(-2)) - best(...ys.slice(0, 2));
+  const n = best(...ys.slice(-2)) - ys[0];
   if (help) { const v = round(fromKg(n, st.settings.units), 1); return { n: -n, text: signed(v, ` ${st.settings.units} help`) }; }
   return { n, text: signed(n, isTimed(id) ? ' sec' : Math.abs(n) === 1 ? ' rep' : ' reps') };
 }
@@ -356,6 +356,7 @@ function renderLift(root, ctx, id) {
   stack.append(h('section.card', { 'aria-label': exName(st, id) },
     h('div.lift-top', howBtn(st, id), h('div.grow', h('div.small.muted', muscleText([ex.primary])), goalLine(st, id))),
     stepLine(st, today, id),
+    dipped(st, id) ? h('p.small.muted', 'The weight went up last time, so the graph can dip for a session or two. That\'s normal: the reps come back.') : null,
     byReps ? h('div.tiles', tile(timed ? `${most} sec` : String(most), timed ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions'))
       : help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
         : h('div.tiles', { class: lifted.length > 2 ? 'three' : '' }, lifted),
@@ -370,6 +371,13 @@ function renderLift(root, ctx, id) {
       icon('trophy', '.gold'), h('span.grow', p.type === 'e1rm' ? `Best set ${fmtWeight(p.kg, units)} × ${p.reps}` : p.type === 'weight' ? `${help ? 'Least help' : 'Heaviest'} ${fmtWeight(p.kg, units)} × ${p.reps}` : `${countText(p.reps, isTimed(p.exId))}${p.kg ? ` at ${fmtWeight(p.kg, units)}` : ''}`),
       h('span.small.muted', fmtDate(p.date, { year: p.date.slice(0, 4) !== today.slice(0, 4) }))))) : h('p.small.muted', 'No records yet. They start from your third session.'),
     prs.length > 6 ? moreButton(ctx, 'allPrs', `Show all ${prs.length}`) : null));
+}
+
+/** Did the last session go up in weight, and look weaker for it? */
+function dipped(st, id) {
+  if (isAssisted(id)) return false;
+  const [now, was] = E.exerciseHistory(id, st.workouts).map((x) => ({ kg: Math.max(...x.sets.map((s) => s.kg || 0)), y: Math.max(...x.sets.map((s) => S.worth(s.kg || 0, s.reps))) }));
+  return !!was && was.kg > 0 && now.kg > was.kg && now.y < was.y;
 }
 
 /** The path from where a goal started to its number, for the lift on show. */

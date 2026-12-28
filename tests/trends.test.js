@@ -122,7 +122,7 @@ test('overall strength: nothing until one exercise has three sessions', () => {
   assert.deepEqual([over([]).need, over([]).points.length], [3, 0]);
   assert.equal(over(lifted([{ bench_bb: 50 }, { bench_bb: 50 }])).need, 1);
   const s = over(lifted([{ bench_bb: 50 }, { bench_bb: 50 }, { bench_bb: 55 }]));
-  assert.deepEqual([s.need, s.points.length], [0, 2]);
+  assert.deepEqual([s.need, s.points.length], [0, 3]);
   near(s.pct, 10);
   near(s.lifts.bench_bb, 10);
 });
@@ -170,7 +170,8 @@ test('overall strength: the last four weeks, and never from the future', () => {
   const w8 = lifted([100, 100, 105, 110, 115, 120].map((kg) => ({ bench_bb: kg })), { gap: 14 });
   const end = w8[5].date;
   near(over(w8, end).lately, (120 / 110 - 1) * 100);
-  assert.equal(over(w8.slice(0, 3), addDays(w8[2].date, 0)).lately, null, 'too soon');
+  near(over(lifted([50, 55, 55].map((kg) => ({ bench_bb: kg })))).pct, 10, 'from the first session, as the graph is');
+  assert.equal(over(w8.slice(0, 3), addDays(w8[2].date, -1)).lately, null, 'too soon');
   near(over(w8, w8[2].date).pct, 5);
 });
 

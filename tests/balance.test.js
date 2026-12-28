@@ -19,6 +19,7 @@ const day = (id, xs, o = {}) => {
 /** 2 on, 1 off, 2 on, 1 off. */
 const stateOf = (days, goals = []) => {
   const st = { ...defaults(), onboarded: true, liftGoals: goals };
+  st.settings.restDefaults = { compound: 30, isolation: 30 }; // as the workouts here have
   st.game.goals = [{ from: '2026-01-05', n: 4 }];
   st.routine = { active: true, sessions: days, cards: days.flatMap((d, i) => [{ id: `c${i}`, day: d.id }, ...(i % 2 ? [{ id: `r${i}`, rest: true }] : [])]) };
   return st;
@@ -236,4 +237,23 @@ test('ready-made plans can always be brought closer', () => {
     const r = top(st, { goal: style });
     if (r) assert.deepEqual(r.left, [], `${style} ${n}`);
   }
+});
+
+test('a workout is never left too long to fill a muscle that\'s a little short', () => {
+  let long = 0;
+  for (const goal of ['strength', 'muscle', 'general']) for (const n of [2, 3, 4]) for (const minutes of [30, 45, 60]) for (const sec of [30, 60, 90, 120, 180]) {
+    const st = { ...defaults(), onboarded: true, routine: routineOf(n, { goal, minutes }) };
+    st.game.goals = [{ from: '2026-01-05', n }];
+    for (const d of st.routine.sessions) for (const e of d.exercises) e.restSec = sec;
+    const args = argsOf(st, { goal });
+    if (!problems(st.routine, args).some((p) => p.type === 'long')) continue;
+    long++;
+    const r = planCheck(args);
+    const name = `${goal} ${n}x${minutes} at ${sec}s`;
+    assert.ok(r, name);
+    const still = problems(r.routine, args).filter((p) => p.type === 'long').map((p) => p.day);
+    assert.deepEqual(r.left.filter((p) => p.type === 'long').map((p) => p.day), still, `${name}: what isn't fixed is said`);
+    assert.deepEqual(still, [], name);
+  }
+  assert.ok(long > 10, 'there was something to fix');
 });

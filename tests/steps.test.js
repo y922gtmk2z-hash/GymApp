@@ -126,3 +126,14 @@ test('a goal asks for exactly what the next workout opens with', () => {
   assert.deepEqual(askFor(s, LIBRARY, today, 'bench_bb'), (({ kg, reps }) => ({ kg, reps }))(nextFor(s, ex('bench_bb'), plan, { today, profile: s.profiles.find((p) => p.id === 'gym') })));
   assert.equal(askFor(s, LIBRARY, today, 'squat_bb'), null, 'not in the plan');
 });
+
+test('lifts that fell short say what happens next, from the same rule as the next workout', async () => {
+  const { fellShort, nextFor } = await import('../js/steps.js');
+  const st = { ...defaults(), onboarded: true };
+  const w = (date, kg, reps) => ({ id: date, date, endedAt: 1, place: 'gym', cardio: [], prs: [], exercises: [{ exId: 'bench_bb', repMin: 6, repMax: 10, restSec: 90, sets: reps.map((r) => ({ kg, reps: r, done: true, warmup: false })) }] });
+  const run = (...ws) => { st.workouts = ws; const last = ws.at(-1); return fellShort(st, last, LIBRARY, last.date); };
+  const [one] = run(w('2026-03-01', 50, [6, 6, 6]), w('2026-03-04', 52.5, [6, 4, 3]));
+  assert.deepEqual([one.exId, one.min, one.low], ['bench_bb', 6, [{ kg: 52.5, reps: 4 }, { kg: 52.5, reps: 3 }]]);
+  assert.deepEqual(one.next, nextFor(st, LIBRARY.find((e) => e.id === 'bench_bb'), { sets: 3, repMin: 6, repMax: 10 }, { today: '2026-03-04', profile: st.profiles.find((p) => p.id === 'gym') }));
+  assert.deepEqual(run(w('2026-03-01', 50, [6, 6, 6])), [], 'in the range is what was asked');
+});

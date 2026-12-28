@@ -1,11 +1,11 @@
 // Strength goals: a lift, a number and a date. Weekly milestones, lighter weeks, a test day, and how it's going. Pure.
 // goal = { id, exId, kind: 'kg'|'reps', start, target, from, by, plan, done? }
 //   start/target: kg for a single rep (or reps in one set). from/by: dates. plan: false only tracks it. done: the day it was reached or ended.
-import { fromKg, loadKind, roundDownToIncrement, toKg } from './units.js';
+import { fromKg, isHarder, loadKind, roundDownToIncrement, toKg } from './units.js';
 import { LEGS } from './data.js';
 import { cardsOf, daysApart } from './schedule.js';
 import { buildWith, isBodyLift, readyFor } from './ready.js';
-import { isAvailable, orderSession, repRest, repStep, roomSec } from './engine.js';
+import { exerciseHistory, isAvailable, mainWeight, orderSession, repRest, repStep, roomSec } from './engine.js';
 import { e1rmSeries, isBodyweightOnly, repsSeries, isWorking } from './stats.js';
 import { isAway, isAwayWeek } from './away.js';
 import { addDays, clone, daysBetween, weekStart } from './util.js';
@@ -301,6 +301,16 @@ export function recommend({ kind, now, own = 0 }, { today, units = 'kg' }) {
   return weeks ? { target: reps ? target : toKg(target, units), by: addDays(weekStart(today), 7 * weeks + 6) } : null;
 }
 
+/** Is a lift having a hard time: short of its reps last time, or gone back to a lighter weight? Not the moment to promise more. */
+export function struggling(ex, workouts, today) {
+  const hist = exerciseHistory(ex.id, workouts.filter((w) => w.date <= today)).slice(0, 4);
+  const [last] = hist;
+  if (!last) return false;
+  const kind = loadKind(ex);
+  const main = (h) => mainWeight(h.sets, h.repMin ?? 1, kind);
+  return !!last.repMin && last.sets.some((s) => s.reps < last.repMin && !isHarder(main(last), s.kg || 0, kind)) || main(last) > 0 && hist.slice(1).some((h) => h.place === last.place && isHarder(main(h), main(last), kind));
+}
+
 /**
  * Goals worth setting, from what's being trained now: [{exId, kind, now, own, target, by}], best first, one for each area of the body.
  * Big lifts done often come first, then ones in the plan. Skips lifts and areas that have a goal, and any turned down lately.
@@ -318,6 +328,7 @@ export function suggestGoals({ workouts, goals = [], library, routine = null, re
   const out = ids.flatMap((exId) => {
     const ex = find(exId);
     if (!ex || ex.type !== 'compound' || quiet(exId) || active.some((g) => g.exId === exId) || resting.some((r) => r.exId === exId && !r.back)) return [];
+    if (struggling(ex, workouts, today)) return [];
     const at = standing(exId, workouts, today);
     const load = loadKind(ex);
     // Added weight on a pull-up says little without knowing what you weigh.
