@@ -316,7 +316,8 @@ function openBuilder() {
     const ends = (b) => (b?.deloadLast ? addDays(b.startWeek, 7 * (b.weeks - 1)) : null);
     store.commit((s) => {
       s.routine = routine;
-      s.mine = to({ sessions: st.mine }).sessions;
+      // One made heavy or light stays that way, whatever the plan's style.
+      s.mine = st.mine.map((w) => (w.heft ? w : to({ sessions: [w] }).sessions[0]));
       s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, supersets: !!d.supersets };
       // A lighter week the old block had coming goes with it.
       if (running && s.lastDeloadWeek === ends(running) && s.lastDeloadWeek > wk) s.lastDeloadWeek = null;

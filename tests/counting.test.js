@@ -55,7 +55,7 @@ test('every built-in exercise is counted the way its how-to does it', () => {
   for (const e of LIBRARY) {
     const text = [...howTo(e.id).steps, howTo(e.id).avoid].join(' ');
     if (/Finish one side|both sides|switch sides|one way, then go back/i.test(text)) assert.ok(sideOf(e), `${e.id} is done one side at a time`);
-    if (loadKind(e) === 'dumbbell') assert.equal(isPair(e), /dumbbells|dumbbell (in each hand|at each side)/i.test(text), `${e.id}: one dumbbell or two?`);
+    if (loadKind(e) === 'dumbbell') assert.equal(isPair(e), /dumbbells|(dumbbell|weight|kettlebell) (in each hand|at each side)/i.test(text), `${e.id}: one dumbbell or two?`);
     if (usesWeight(e)) assert.equal(countHelp(e, { settings: kg })[0][0], 'Weight', e.id);
   }
 });

@@ -47,7 +47,7 @@ export function report(st, today) {
     const n = (x) => (g.kind === 'reps' ? countText(x, isTimed(g.exId)) : `${fmtWeight(x, u)} for 1 rep`);
     return `- ${name(g.exId)}: ${n(g.target)} by ${day(g.by)}. Started at ${g.kind === 'reps' ? '' : 'about '}${n(g.start)} on ${day(g.from)}.${g.done ? ` Ended ${day(g.done)}.` : ''}`;
   });
-  const whatsIn = (d) => ['', `### ${typed(d.name)}${place(d.profileId) ? ` (${place(d.profileId)})` : ''}`,
+  const whatsIn = (d) => ['', `### ${typed(d.name)}${place(d.profileId) ? ` (${place(d.profileId)})` : ''}`, d.heft ? `Made to be ${d.heft === 'medium' ? 'medium weight' : d.heft}.` : null,
     ...d.exercises.map((e) => `- ${name(e.exId)}: ${plural(e.sets, 'set')} of ${rangeText(e)}${rangeText(e).endsWith('sec') ? '' : ' reps'}${e.restSec ? `, ${e.restSec} sec rest` : ''}`)];
   const plan = () => {
     const r = st.routine;
@@ -56,7 +56,7 @@ export function report(st, today) {
     return [`Workouts and rest days in order, then round again. If a day is missed, the next one waits: ${cardsOf(r).map((c) => (c.rest ? 'rest' : title(c.day))).join(' → ')}.`,
       ...r.sessions.flatMap(whatsIn)];
   };
-  const mine = () => (st.mine?.length ? ['Ones I made myself, to do on any day instead of what\'s planned.', ...st.mine.flatMap(whatsIn)] : []);
+  const mine = () => (st.mine?.length ? ['Ones I made myself, to do on any day instead of what\'s planned.', ...st.mine.flatMap(whatsIn).filter((x) => x !== null)] : []);
   const reading = () => {
     const kinds = (k) => used.filter((e) => loadKind(e) === k);
     const pairs = used.filter(isPair);

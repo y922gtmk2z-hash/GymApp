@@ -101,11 +101,11 @@ export function musclePick(sel, onChange, { pictures = false } = {}) {
  * Editable exercise list. get() returns the list, set(list) stores it. The caller owns the data.
  * onDraw runs after each change (e.g. to refresh a time estimate).
  * action(exId): an extra button for its how-to, e.g. to start with it.
+ * weight(e): the weight it would open with, said beside its reps. settings: what a new exercise's reps and rests go by, if not the usual.
  */
-export function exerciseListEditor({ get, set, profile, goal, onDraw, action = null }) {
+export function exerciseListEditor({ get, set, profile, goal, onDraw, action = null, weight = null, settings = () => store.get().settings }) {
   const el = h('div.stack.tight');
   let open = -1;
-  const settings = () => store.get().settings;
   const apply = (xs, keepOpen = open) => { set(xs); open = keepOpen; draw(); };
   /** Move one exercise, keeping whichever row was open open. */
   const reorder = (from, to) => {
@@ -130,7 +130,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw, action = n
           howBtn(st, e.exId, '', { action: action?.(e.exId) }),
           h('button.edit-main', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { open = isOpen ? -1 : i; draw(); } },
             h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, ex?.name || e.exId),
-              h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId)),
+              h('div.small.muted.num', [`${e.sets} × ${rangeText(e)}`, weight?.(e), `rest ${e.restSec}s`].filter(Boolean).join(' · ')), goalLine(st, e.exId)),
             icon(isOpen ? 'chev_u' : 'chev_d', '.go')),
           xs.length > 1 ? dragGrip(ex?.name || e.exId, i, xs.length, (d) => { reorder(i, i + d); el.querySelectorAll('.grip')[i + d]?.focus(); }) : null),
         isOpen ? h('div.edit-body',

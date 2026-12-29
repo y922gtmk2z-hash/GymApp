@@ -1,7 +1,7 @@
 // The next weight for each exercise: what it goes up to, and how close that is. Pure.
 // The workout asks nextFor() too, so what's promised here is what it opens with.
 import { isMain } from './data.js';
-import { exerciseHistory, historyAt, liftDates, mainWeight, setsMissing, suggestNext } from './engine.js';
+import { exerciseHistory, historyAt, liftDates, likeReps, mainWeight, setsMissing, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
 import { BASELINE, isWorking, worth } from './stats.js';
@@ -17,7 +17,9 @@ export const NEAR = 3;
 /** The heaviest weight there is at a place, when it's known. */
 export function maxKgAt(profile, ex) {
   const kind = loadKind(ex);
-  return (kind === 'dumbbell' && profile?.weights?.dumbbellMaxKg) || (kind === 'kettlebell' && profile?.weights?.kettlebellMaxKg) || null;
+  // With no dumbbells there, it's done with a kettlebell.
+  const kb = kind === 'kettlebell' || (kind === 'dumbbell' && !!profile?.equipment && !profile.equipment.includes('dumbbell') && profile.equipment.includes('kettlebell'));
+  return (kb ? profile?.weights?.kettlebellMaxKg : kind === 'dumbbell' && profile?.weights?.dumbbellMaxKg) || null;
 }
 
 /** What to do next time. planned: {sets, repMin, repMax}. */
@@ -32,7 +34,7 @@ export function nextFor(st, ex, planned, { today, profile = null, deload = false
  * state: up (earned) · hold (toGo reps short of `to`) · down (easing back) · range (new reps) · max (nothing heavier).
  */
 export function stepOf(st, ex, planned, { today, profile = null }) {
-  const hist = historyAt(exerciseHistory(ex.id, st.workouts), profile?.id || null, loadKind(ex));
+  const hist = historyAt(exerciseHistory(ex.id, st.workouts), profile?.id || null, loadKind(ex), planned, today);
   const next = hist.length ? nextFor(st, ex, planned, { today, profile }) : null;
   if (!next) return null;
   const units = st.settings.units;
@@ -72,8 +74,8 @@ export function askFor(st, library, today, exId) {
   return next?.reps?.length ? { kg: next.kg || 0, reps: next.reps } : null;
 }
 
-/** The sets and reps an exercise has in the plan, or else had in the workout. */
-export const planOf = (st, e) => (st.routine?.active ? st.routine.sessions.flatMap((d) => d.exercises).find((x) => x.exId === e.exId) : null) || { ...e, sets: e.sets.filter(isMain).length };
+/** The sets and reps an exercise has in the plan, or else had in the workout: also when the plan asks for quite different ones. */
+export const planOf = (st, e) => (st.routine?.active ? st.routine.sessions.flatMap((d) => d.exercises).find((x) => x.exId === e.exId && likeReps(x, e)) : null) || { ...e, sets: e.sets.filter(isMain).length };
 
 /** After a workout: what goes up next time. */
 export function earned(st, w, library, today) {

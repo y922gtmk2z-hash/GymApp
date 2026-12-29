@@ -37,7 +37,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work. Forearms are there to pick, but never expected.
 - **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it, and it says what it couldn't fix. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
-- **My workouts:** make your own, name them, and do one instead on any day. They sit apart from the suggested ones, so rest days and targets don't change, and the suggested workout waits unless yours trains the same muscles. The app takes them in all the same: if yours tired the muscles that are up next, it offers a different workout first the day after.
+- **My workouts:** make your own by answering a few questions, on one screen and already answered: what to train, what equipment, how long, how heavy, and anything it must have. The app chooses the exercises, and fills in weights and reps from what's been lifted before, worked out again each time. A heavy workout and a light one each go up on their own. Name them, and do one instead on any day. They sit apart from the suggested ones, so rest days and targets don't change, and the suggested workout waits unless yours trains the same muscles. The app takes them in all the same: if yours tired the muscles that are up next, it offers a different workout first the day after.
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
 ### The workout

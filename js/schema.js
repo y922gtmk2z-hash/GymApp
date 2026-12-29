@@ -8,7 +8,7 @@ import { recomputeAllPRs } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 17;
+export const VERSION = 18;
 
 /** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
@@ -253,6 +253,8 @@ MIGRATIONS[15] = (s) => ({ ...s, version: 16, workouts: newRecords(s) });
 
 // Version 17: a list of workouts someone made for themselves.
 MIGRATIONS[16] = (s) => ({ ...s, version: 17, mine: s.mine ?? [] });
+// Their own workouts can say how heavy they are, and what has to be in them. Ones made before don't, and follow the training style.
+MIGRATIONS[17] = (s) => ({ ...s, version: 18 });
 
 export function migrate(input) {
   let s = input;
@@ -333,7 +335,7 @@ export function validate(s) {
     || (s.routine.round !== undefined && !isDate(s.routine.round))
     || (s.routine.since !== undefined && (!isDate(s.routine.since?.date) || !Number.isFinite(s.routine.since?.at))))) err('routine must be null or a list of workouts');
   if (!Array.isArray(s.mine) || s.mine.some((d) => !isObj(d) || typeof d.id !== 'string' || typeof d.name !== 'string' || typeof d.profileId !== 'string' || !Number.isFinite(d.minutes)
-    || !Array.isArray(d.muscles) || !Array.isArray(d.exercises) || d.exercises.some((e) => typeof e?.exId !== 'string') || (d.kit !== undefined && !Array.isArray(d.kit)))) err('mine must be a list of workouts');
+    || !Array.isArray(d.muscles) || !Array.isArray(d.exercises) || d.exercises.some((e) => typeof e?.exId !== 'string') || [d.kit, d.must].some((x) => x !== undefined && !Array.isArray(x)) || (d.heft !== undefined && !['heavy', 'medium', 'light'].includes(d.heft)))) err('mine must be a list of workouts');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
   for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');
   for (const g of Array.isArray(s.liftGoals) ? s.liftGoals : (err('liftGoals must be a list'), [])) if (typeof g?.exId !== 'string' || !isDate(g.from) || !isDate(g.by) || !Number.isFinite(g.start) || !Number.isFinite(g.target)) err('liftGoals needs an exercise, numbers and dates');

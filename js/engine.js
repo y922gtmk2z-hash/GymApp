@@ -19,6 +19,13 @@ export const REP_REST = {
   general: { compound: { repMin: 8, repMax: 12, restSec: 90 }, isolation: { repMin: 10, repMax: 15, restSec: 60 } },
 };
 
+/** How heavy a workout someone makes is, whatever the plan's style. Each brings its own rests. */
+export const HEFT = {
+  heavy: { compound: { repMin: 4, repMax: 6, restSec: 180 }, isolation: { repMin: 6, repMax: 10, restSec: 90 } },
+  medium: { compound: { repMin: 8, repMax: 12, restSec: 90 }, isolation: { repMin: 8, repMax: 12, restSec: 60 } },
+  light: { compound: { repMin: 12, repMax: 20, restSec: 60 }, isolation: { repMin: 12, repMax: 20, restSec: 45 } },
+};
+
 /** Holds: seconds, whatever the style. */
 export const HOLD = { repMin: 30, repMax: 60 };
 /** One step up or down: a rep, or 5 seconds of a hold. */
@@ -52,15 +59,17 @@ export function weeklyTargets(goal, focus) {
 }
 
 export function repRest(goal, type, exId, settings = {}) {
-  const base = REP_REST[goal]?.[type] || REP_REST.general[type];
+  const base = (HEFT[goal] || REP_REST[goal] || REP_REST.general)[type];
   const ex = findExercise(exId);
   const body = type === 'compound' && ex && !usesWeight(ex);
   const override = settings.restOverrides?.[exId] ?? settings.restDefaults?.[type] ?? null;
-  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : body ? BODY : {}), restSec: override ?? base.restSec };
+  return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : OWN_REPS[exId] || (body ? BODY : {})), restSec: override ?? base.restSec };
 }
 
 /** Big lifts with nothing but body weight: there's no lighter one to pick, so there's more room in the range, and never heavy sets of 3. */
 const BODY = { repMin: 6, repMax: 12 };
+/** These only make sense for so many reps, however heavy the workout: a swing is quick, and a get-up is a long way there and back. */
+const OWN_REPS = { kb_swing: { repMin: 10, repMax: 20 }, turkish_getup: { repMin: 2, repMax: 5 } };
 
 /** True if the profile has any of the exercise's equipment alternatives. Bodyweight is always available. */
 export function isAvailable(ex, profile) {
@@ -146,7 +155,7 @@ export function cleanGroups(exercises) {
  */
 export function pairSupersets(exercises, goal) {
   const list = exercises.map((e) => { const { group, ...rest } = e; return rest; });
-  const canPair = (e) => !(goal === 'strength' && typeOf(e) === 'compound');
+  const canPair = (e) => !(['strength', 'heavy'].includes(goal) && typeOf(e) === 'compound');
   const paired = new Set();
   const pairs = [];
   const tryPair = (match) => {
@@ -323,13 +332,20 @@ export function isStuck(history, repMin, kind = null) {
 /**
  * Each place remembers its own weights: machines and cables aren't alike, and home dumbbells may stop short.
  * Somewhere new starts from what was lifted elsewhere. Barbells and body weight are the same everywhere.
+ * planned: with quite different reps last time, it goes by the last one with reps like these, if that isn't long ago. A heavy workout and a light
+ * one then each go up on their own, instead of being worked out from the other every time.
  */
 const PLACE_KINDS = ['machine', 'assisted', 'cable', 'dumbbell', 'kettlebell'];
-export function historyAt(history, place, kind) {
-  if (!place || !PLACE_KINDS.includes(kind)) return history;
-  const here = history.filter((h) => h.place == null || h.place === place);
-  return here.length ? here : history;
+export function historyAt(history, place, kind, planned = null, today = null) {
+  const mine = place && PLACE_KINDS.includes(kind) ? history.filter((h) => h.place == null || h.place === place) : [];
+  const here = mine.length ? mine : history;
+  if (!planned || !here.length || likeReps(here[0], planned)) return here;
+  const like = here.filter((h) => likeReps(h, planned));
+  return like.length && daysBetween(like[0].date, today || here[0].date) < RUSTY_DAYS ? like : here;
 }
+/** Do two rep ranges ask for much the same? Not when they only touch, like 4 to 6 and 6 to 10. */
+export const likeReps = (a, b) => !a.repMin || !a.repMax || !b.repMin || !b.repMax || Math.min(a.repMax, b.repMax) > Math.max(a.repMin, b.repMin)
+  || (a.repMin >= b.repMin && a.repMax <= b.repMax) || (b.repMin >= a.repMin && b.repMax <= a.repMax);
 
 // ---------- Time off ----------
 
@@ -417,7 +433,7 @@ export const setsMissing = (sets, kg, planned, kind) => Math.max(0, Math.min(set
 
 /** A weight for a new rep range from what was lifted in the old one, a couple of reps short of the limit. */
 function forNewRange(kg, sets, repMin, units, grid) {
-  const to = Math.min(Math.max(...sets.map((s) => fits(kg, s.reps, repMin))), kg * 1.1);
+  const to = Math.min(Math.max(...sets.map((s) => fits(kg, Math.min(s.reps, MOST_REPS), repMin))), kg * MOST_UP);
   return Math.max(toKg(grid.low, units), toKg(Math.floor(fromKg(to, units) / grid.step + 1e-9) * grid.step, units));
 }
 
@@ -431,7 +447,7 @@ function forNewRange(kg, sets, repMin, units, grid) {
  */
 export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null, barKg = undefined } = {}) {
   if (!fullHistory?.length) return null;
-  const history = historyAt(fullHistory, place, loadKind(ex));
+  const history = historyAt(fullHistory, place, loadKind(ex), planned, today);
   const grid = gridOf(loadKind(ex), units, history.flatMap((h) => h.sets.map((x) => x.kg || 0)), barKg, ex.id);
   const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates, grid });
   if (s.kg) s.grid = grid;
@@ -468,7 +484,7 @@ function nextFrom(ex, fullHistory, planned, units, { deload, maxKg, today, dates
   const top = last.sets.filter((s) => (s.kg || 0) === kg);
   const nSets = planned?.sets || last.sets.length;
   // The plan now asks for quite different reps, so last time's weight doesn't fit.
-  const newRange = kg > 0 && last.repMin && last.repMax && (last.repMax < repMin || last.repMin > repMax);
+  const newRange = kg > 0 && !likeReps(last, planned);
   if (newRange) kg = kind !== 'assisted' ? forNewRange(kg, top, repMin, units, grid) : last.repMax < repMin ? easeWeight(kg, 0.1, kind, units) : kg;
   const lastReps = (i) => (newRange ? repMin : (top[i] ?? top[top.length - 1]).reps);
   const repsArr = (f) => Array.from({ length: nSets }, (_, i) => f(lastReps(i), i));

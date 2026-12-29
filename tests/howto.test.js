@@ -13,7 +13,7 @@ test('every built-in exercise has steps, something to avoid and a diagram', () =
     assert.ok(g, `${ex.id} has no how-to`);
     assert.equal(g.steps.length, 4, ex.id);
     for (const t of [...g.steps, g.avoid]) assert.match(t, /^[A-Z].*\.$/s, `${ex.id}: ${t}`);
-    assert.ok(g.frames.length === (isTimed(ex.id) ? 1 : 2), ex.id);
+    assert.ok(isTimed(ex.id) ? g.frames.length === 1 : g.frames.length >= 2, ex.id);
   }
   for (const a of ACTIVITIES) assert.ok(cardioHowTo(a.id)?.length >= 3, a.id);
   assert.equal(howTo('c_custom'), null);
@@ -49,9 +49,11 @@ test('each diagram renders cleanly, fits its crop and shows the main muscle', ()
 
 const POSES = LIBRARY.map((ex) => [ex, howTo(ex.id)]).filter(([, g]) => g.frames.length > 1);
 
-test('a moving picture starts and ends on its two frames, and nothing jumps or stretches between them', () => {
-  for (const [ex, g] of POSES) {
-    const [a, b] = g.frames.map((x) => x[1]);
+/** Every pair of frames that follow each other. */
+const PAIRS = POSES.flatMap(([ex, g]) => g.frames.slice(1).map((x, i) => [ex, g, g.frames[i][1], x[1]]));
+
+test('a moving picture starts and ends on its frames, and nothing jumps or stretches between them', () => {
+  for (const [ex, g, a, b] of PAIRS) {
     let last = joints(a);
     const limbs = (j) => ['', '2'].flatMap((s) => (j.front ? [] : [[j.sh, j['elbow' + s]], [j['elbow' + s], j['hand' + s]], [j.hip, j['knee' + s]], [j['knee' + s], j['foot' + s]]].map(([p, q]) => dist(p, q))));
     const bones = limbs(joints(a)).map((v, i) => [v, limbs(joints(b))[i]]);
@@ -67,17 +69,16 @@ test('a moving picture starts and ends on its two frames, and nothing jumps or s
 });
 
 test('hands and feet that stay put never slide', () => {
-  for (const [ex, g] of POSES) {
-    const [a, b] = g.frames.map((x) => x[1]);
+  for (const [ex, , a, b] of PAIRS) {
     const [ja, jb] = [joints(a), joints(b)];
     for (const k of ['hand', 'foot']) if (dist(ja[k], jb[k]) < 0.5) assert.ok(dist(joints(between(a, b, 0.5))[k], ja[k]) < 1.6, `${ex.id}: ${k} slides`);
   }
 });
 
 test('a rep is lowered slowly, stops at each end and goes round again', () => {
-  for (const [ex] of POSES) {
+  for (const [ex, g] of POSES) {
     const m = movesOf(ex.id);
-    assert.ok(m.length === 2 && m.every((x) => /^[A-Z]/.test(x.label) && x.sec > 0) && m[0].label !== m[1].label, ex.id);
+    assert.ok(m.length === 2 * (g.frames.length - 1) && m.every((x) => /^[A-Z]/.test(x.label) && x.sec > 0) && m[0].label !== m[1].label, ex.id);
   }
   assert.deepEqual(movesOf('bench_bb'), [{ label: 'Lower', sec: 2 }, { label: 'Push back up', sec: 1 }]);
   assert.deepEqual(movesOf('lat_raise_db'), [{ label: 'Raise', sec: 1 }, { label: 'Lower slowly', sec: 2 }]);
@@ -87,6 +88,10 @@ test('a rep is lowered slowly, stops at each end and goes round again', () => {
   assert.deepEqual([repAt(m, 0), repAt(m, 2.2), repAt(m, 3.6)], [{ k: 0, move: 0 }, { k: 1, move: 0 }, { k: 0, move: 1 }]);
   assert.deepEqual(repAt(m, 1), { k: 0.5, move: 0 });
   assert.ok(Math.abs(repAt(m, 1 + 3.8 * 5).k - 0.5) < 1e-6);
+  const up = movesOf('turkish_getup'); // three moves up and the same three back
+  const ks = Array.from({ length: 200 }, (_, i) => repAt(up, i * 0.1).k);
+  assert.deepEqual([Math.min(...ks), Math.max(...ks)], [0, 3]);
+  assert.ok(ks.slice(1).every((k, i) => Math.abs(k - ks[i]) < 0.12), 'it never jumps');
 });
 
 test('arms are straight where the steps say they are, and the bar goes round the head', () => {

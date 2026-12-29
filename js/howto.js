@@ -1,6 +1,6 @@
 // How to do every built-in exercise: start and finish poses for figure.js, and short written steps. Pure data.
 // Poses are in figure.js units: floor at y 90, a standing hip at y 52, t = forward lean of the trunk in degrees.
-// `palm`: which way a hand bends at the wrist. On a first pose, `sweep` is arms that come towards you, and `clear` a bar that goes up past the face.
+// `palm`: which way a hand bends at the wrist. `bell`: how far a kettlebell is turned in the hand. On a first pose, `sweep` is arms that come towards you, and `clear` a bar that goes up past the face.
 
 // ---------- Shared positions ----------
 const stand = { hip: [56, 52.3], t: 0, foot: [55, 87] };
@@ -131,7 +131,7 @@ add('shrug_bb', ['Start', 'Shrug'], [shrugging(0), shrugging(3.6)], [['line', 'h
   'Lower slowly.'], 'Rolling your shoulders, or bending your arms to help.', 'Seen from behind.');
 add('row_db', ['Start', 'Pull'], [{ hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [68, 69.7] }, { hip: [44, 55], t: 66, foot: [36, 86], foot2: [60, 86], hand2: [62, 67], hand: [56, 55] }], [DB2()], [
   'Step one foot forward and lean over, with your free hand on your thigh or a bench.',
-  'Let the dumbbell hang straight down, back flat.',
+  'Let the weight hang straight down, back flat.',
   'Pull it towards your hip, keeping your elbow close.',
   'Lower until your arm is straight. Finish one side, then switch.'], 'Twisting your body to lift the weight.');
 add('cable_row', ['Start', 'Pull'], [{ hip: [38, 68], t: 14, foot: [70, 74], toe: 165, hand: [67.3, 52.4] }, { hip: [38, 68], t: -3, foot: [70, 74], toe: 165, hand: [49, 56] }], [['seat'], ['line', [73, 62], [73, 82]], ['cable', [108, 58], 'hand']], [
@@ -265,7 +265,7 @@ add('incline_curl', ['Start', 'Curl'], [{ hip: [58, 67], t: -40, foot: [77, 87],
   'Turn your palms forward.',
   'Curl the dumbbells up, keeping your upper arms still.',
   'Lower all the way to feel the stretch.'], 'Lifting your shoulders off the bench.');
-add('hammer_curl', ['Start', 'Curl'], [curl, curled], [['db', 'hand', 0]], curlSteps('Stand tall with a dumbbell in each hand, palms facing each other.'), 'Turning your wrists. Keep your thumbs on top.');
+add('hammer_curl', ['Start', 'Curl'], [curl, curled], [['db', 'hand', 0]], curlSteps('Stand tall with a dumbbell or kettlebell in each hand, palms facing each other.'), 'Turning your wrists. Keep your thumbs on top.');
 add('cable_curl', ['Start', 'Curl'], [curl, curled], [['cable', [102, 86], 'hand'], ['bar', 'hand']], curlSteps('Set the pulley at the bottom. Hold the bar with palms up and step back.'), 'Leaning back as you curl.');
 add('preacher_m', ['Start', 'Curl'], [{ hip: [42, 66], t: 10, foot: [58, 87], arm: [48, 52] }, { hip: [42, 66], t: 10, foot: [58, 87], arm: [48, 168] }], [['seat'], ['line', [61, 60], [61, 90]], ['pad', [53, 51], [65, 63]], ['bar', 'hand']], [
   'Set the seat so your upper arms rest flat on the pad.',
@@ -300,9 +300,9 @@ add('skull_bb', ['Start', 'Lower'], [{ ...flat, arm: [180, 180] }, { ...flat, ar
   'Lower the bar towards the top of your forehead.',
   'Straighten your arms.'], 'Letting your elbows flare out. Start light.');
 add('oh_ext_db', ['Start', 'Lower'], [{ ...stand, arm: [180, 180] }, { ...stand, arm: [174, 305] }], [['db', 'hand', 90]], [
-  'Hold one dumbbell with both hands under the top end, arms straight overhead.',
+  'Hold one dumbbell or kettlebell overhead with both hands, arms straight.',
   'Keep your elbows pointing forward and your stomach tight.',
-  'Lower the dumbbell behind your head.',
+  'Lower it behind your head.',
   'Straighten your arms.'], 'Arching your lower back.');
 const down = { hip: [52, 52.5], t: 8, foot: [54, 87] };
 add('pushdown', ['Start', 'Push down'], [{ ...down, arm: [6, 122] }, { ...down, arm: [4, 14] }], [['cable', [74, -10], 'hand'], ['bar', 'hand']], [
@@ -393,13 +393,13 @@ add('goblet_squat', ['Start', 'Lower'], [{ ...stand, hand: [64, 34] }, { hip: [4
   'Drive up through your whole foot.'], 'Letting the weight pull you forward.');
 add('split_squat_db', ['Start', 'Lower'], [{ hip: [55, 54], t: 6, foot: [64, 87], foot2: [31, 66], toe2: -60, arm: [0, 0] }, { hip: [52, 69], t: 12, foot: [64, 87], foot2: [31, 66], toe2: -60, arm: [0, 0] }], [['pad', [14, 71], [34, 71]], ['line', [24, 71], [24, 90]], DB2()], [
   'Stand a long step in front of a bench and rest the top of your back foot on it.',
-  'Hold a dumbbell in each hand.',
+  'Hold a dumbbell or kettlebell in each hand.',
   'Lower straight down until your back knee is just above the floor.',
   'Push up through your front foot. Finish one side, then switch.'], 'Standing too close to the bench. Your front heel should stay down.');
 const lunge = { hip: [53, 68], t: 4, foot: [70, 87], foot2: [32, 82], toe2: 35 };
 // The back foot stays where it was, and the front one steps.
 add('lunge_db', ['Start', 'Step and lower'], [{ hip: [31, 52.3], t: 0, foot: [30.5, 87], foot2: [29.5, 86.2], arm: [0, 0] }, { ...lunge, arm: [0, 0] }], [DB2()], [
-  'Stand tall with a dumbbell in each hand.',
+  'Stand tall with a dumbbell or kettlebell in each hand.',
   'Take a long step forward.',
   'Lower until both knees are at about 90°, back knee just above the floor.',
   'Push through your front foot and step straight into the next lunge.'], 'Taking short steps, which pushes your front knee too far forward.');
@@ -409,7 +409,7 @@ add('lunge_bb', ['Start', 'Step and lower'], [{ hip: [31, 52.3], t: 0, foot: [30
   'Lower until both knees are at about 90°, back knee just above the floor.',
   'Push through your front foot to stand up. Finish one side, then switch.'], 'Letting your front knee cave in. Get steady with dumbbells first.');
 add('step_up', ['Start', 'Step up'], [{ hip: [50, 54], t: 12, foot: [70, 68], foot2: [44, 87], arm: [0, 0] }, { hip: [70, 34], t: 2, foot: [70, 68], foot2: [66, 68], arm: [0, 0] }], [['box', 58, 71, 32, 19.5], DB2()], [
-  'Stand facing a sturdy bench or box at about knee height, dumbbells at your sides if you use them.',
+  'Stand facing a sturdy bench or box at about knee height, with a weight in each hand if you use them.',
   'Put one whole foot on it.',
   'Push through that foot to stand up on the box.',
   'Lower slowly with the same leg. Finish one side, then switch.'], 'Pushing off the back foot. Let the top leg do the work.');
@@ -455,7 +455,7 @@ const rdl = ['Stand tall and hold the weight at your thighs, feet hip width.', '
 add('rdl_bb', ['Start', 'Hinge'], [{ ...stand, hand: [59, 52.3] }, { ...hinge, hand: [62.8, 71.8] }], [['plate', 'hand']], rdl, 'Rounding your back to reach lower. Stop when your hips stop moving back.');
 add('rdl_db', ['Start', 'Hinge'], [{ ...stand, hand: [60, 52] }, { ...hinge, hand: [62.8, 71.8] }], [['dbe', 'hand']], rdl, 'Letting the dumbbells drift away from your legs.');
 add('sl_rdl_db', ['Start', 'Hinge'], [{ ...stand, hand: [60, 52] }, { hip: [48, 54], t: 80, foot: [55, 87], foot2: [14, 49], toe2: 10, hand: [70, 74] }], [['dbe', 'hand']], [
-  'Stand on one leg with a slight bend in the knee, dumbbells at your thighs.',
+  'Stand on one leg with a slight bend in the knee, a dumbbell or kettlebell in each hand.',
   'Push your hips back and let your free leg rise behind you.',
   'Stop when your body and back leg are close to level.',
   'Drive your hips forward to stand. Finish one side, then switch.'], 'Twisting your hips open. Hold a wall if balance is the limit.');
@@ -623,10 +623,10 @@ add('crunch', ['Start', 'Curl up'], [{ hip: [56, 83], t: -90, foot: [78, 87], ha
   'Curl your shoulders off the floor, bringing your ribs towards your hips.',
   'Lower slowly.'], 'Pulling on your neck. Keep a gap between your chin and chest.');
 add('side_bend_db', ['Start', 'Bend'], [{ ...F, elbow: [73, 40.5], hand: [75, 52], elbowL: [40, 19], handL: [50, 14] }, { ...F, t: 20, elbow: [80, 45.5], hand: [82, 57], elbowL: [55, 14], handL: [64, 10] }], [['db', 'hand', 0, 'one']], [
-  'Stand tall with a dumbbell in one hand, the other hand behind your head.',
-  'Bend sideways towards the dumbbell, sliding it down your leg.',
+  'Stand tall with a dumbbell or kettlebell in one hand, the other hand behind your head.',
+  'Bend sideways towards the weight, sliding it down your leg.',
   'Pull yourself back up with the opposite side of your waist.',
-  'Finish one side, then switch.'], 'Holding a dumbbell in both hands, which cancels the work out.');
+  'Finish one side, then switch.'], 'Holding a weight in both hands, which cancels the work out.');
 
 add('woodchop', ['Start', 'Chop'], [{ ...F, elbow: [80, 20], hand: [74, 11], elbowL: [60, 19], handL: [71, 12] }, { ...F, t: -8, elbow: [57, 38], hand: [47, 47], elbowL: [41, 41], handL: [44, 49] }], [['cable', [106, -6], 'hand', 'one']], [
   'Set the pulley high. Stand side-on to it and hold the handle with both hands.',
@@ -644,6 +644,46 @@ add('hollow_hold', ['Hold'], [{ hip: [58, 83.5], t: -76, curl: 3, leg: [102, 100
   'Stretch your arms past your head and keep your legs straight.',
   'Hold for the time shown, and keep breathing.'], 'Letting your lower back lift. Bend your knees or raise your legs to make it easier.');
 
+// ---------- Kettlebells ----------
+const swung = { ...hinge, hip: [44, 57], t: 68, hand: [51, 66], arm2: [-14, -4] };
+const racked = { ...stand, hand: [62.5, 32], arm2: [4, 10] };
+const overhead = { ...stand, hand: [57.5, 3.6], arm2: [4, 10], bell: 45 };
+add('kb_deadlift', ['Start', 'Stand up'], [{ hip: [42, 66], t: 56, foot: [55, 87], hand: [58, 77.5] }, { ...stand, hand: [60, 52] }], [['kb', 'hand']], [
+  'Stand with the kettlebell between your feet, feet a little wider than your hips.',
+  'Push your hips back, bend your knees and hold the handle with both hands. Back flat, chest up.',
+  'Push the floor away and stand tall.',
+  'Push your hips back to lower it to the same spot.'], 'Rounding your back, or squatting straight down. Your hips go back first.');
+add('kb_clean', ['Start', 'Clean'], [swung, racked], [['kb', 'hand']], [
+  'Hold the kettlebell in one hand and swing it back between your legs, back flat.',
+  'Snap your hips forward and let it rise close to your body.',
+  'Turn your hand around it so it lands softly on your forearm, fist by your collarbone and elbow tucked in.',
+  'Let it drop back into the next swing. Finish one arm, then switch.'], 'Curling it up, or letting it flip over and bang your wrist. Start light.');
+add('kb_press', ['Start', 'Press'], [racked, overhead], [['kb', 'hand']], [
+  'Hold the kettlebell at your shoulder in one hand, resting on your forearm with your elbow tucked in.',
+  'Tighten your stomach and glutes.',
+  'Press up until your arm is straight, with your wrist straight too.',
+  'Lower it back to your shoulder. Finish one arm, then switch.'], 'Leaning back or to the side to get it up.');
+add('kb_clean_press', ['Start', 'Clean', 'Press'], [swung, racked, overhead], [['kb', 'hand']], [
+  'Hold the kettlebell in one hand and swing it back between your legs, back flat.',
+  'Snap your hips forward and guide it up to your shoulder, resting on your forearm.',
+  'Stop for a moment, then press it up until your arm is straight.',
+  'Lower it to your shoulder, then let it swing back down. Finish one arm, then switch.'], 'Rushing into the press. Stand tall and tight first.');
+add('floor_press', ['Start', 'Lower'], [{ hip: [54, 83], t: -90, foot: [76, 87], hand: [31, 58.5] }, { hip: [54, 83], t: -90, foot: [76, 87], hand: [38, 70] }], [['dbe', 'hand']], [
+  'Lie on your back with your knees bent and a dumbbell or kettlebell in each hand.',
+  'Hold them above your chest with straight arms.',
+  'Lower until the backs of your arms touch the floor.',
+  'Stop for a moment, then press back up.'], 'Dropping your elbows onto the floor. Lower them gently, about 45° from your sides.');
+const upHigh = { arm: [180, 180], bell: 45 };
+add('turkish_getup', ['Start', 'Sit up', 'Kneel', 'Stand up'], [
+  { hip: [50, 83], t: -90, foot: [70, 87], foot2: [84, 87], ...upHigh, hand2: [16, 86] },
+  { hip: [50, 82], t: -45, foot: [70, 87], foot2: [84, 87], ...upHigh, hand2: [24, 87] },
+  { hip: [53, 68], t: 0, foot: [70, 87], foot2: [32, 82], toe2: 35, ...upHigh, arm2: [4, 10] },
+  { hip: [71, 52.3], t: 0, foot: [70, 87], foot2: [68, 86.2], ...upHigh, arm2: [4, 10] }], [['kb', 'hand']], [
+  'Lie on your back with the weight held straight up in one hand, that knee bent and foot flat.',
+  'Look at the weight, roll onto your other elbow and push up to sitting on that hand.',
+  'Lift your hips, sweep your straight leg back under you and kneel. Then stand up.',
+  'Go back down the same way, one step at a time. Finish one side, then switch.'], 'Rushing, or letting your arm bend. Learn it without a weight first.');
+
 /** Steps and diagram for a built-in exercise, or null for custom ones. */
 export const howTo = (id) => (Object.hasOwn(G, id) ? G[id] : null);
 
@@ -658,24 +698,33 @@ const LOWERED = ['pullup', 'chinup', 'assisted_pullup', 'row_bb', 'row_ub', 'row
 /** Where the words above don't fit: [there, back] in seconds, and the way back. */
 const OWN = {
   rear_delt_m: [LIFT, LOWER, 'Slowly back'], nordic_curl: [LOWER, LIFT, 'Pull back up'], back_ext: [LOWER, LIFT, 'Lift back up'], leg_press: [LOWER, LIFT, 'Push away'],
-  seated_leg_curl: [LIFT, LOWER, 'Slowly back'], chest_press_m: [LIFT, LOWER, 'Slowly back'], kb_swing: [0.8, 0.8, 'Let it swing back'], band_walk: [LIFT, LIFT, 'Bring your feet in'],
+  seated_leg_curl: [LIFT, LOWER, 'Slowly back'], chest_press_m: [LIFT, LOWER, 'Slowly back'], kb_swing: [0.8, 0.8, 'Let it swing back'], kb_clean: [0.8, 0.8, 'Swing back down'], band_walk: [LIFT, LIFT, 'Bring your feet in'],
 };
 
-/** The two moves of a rep: [{label, sec}, {label, sec}], there and back. Null for holds. Lowering takes 2 seconds, lifting 1. */
+/** With more than two pictures: every move of a rep, there and back again. */
+const MANY = {
+  kb_clean_press: [['Clean', 0.8], ['Press', LIFT], ['Lower to your shoulder', LOWER], ['Swing back down', 0.8]],
+  turkish_getup: [['Sit up', LOWER], ['Kneel', LOWER], ['Stand up', LOWER], ['Back to kneeling', LOWER], ['Back to sitting', LOWER], ['Lie down', LOWER]],
+};
+
+/** The moves of a rep: [{label, sec}], there and back, so two for most. Null for holds. Lowering takes 2 seconds, lifting 1. */
 export function movesOf(id) {
   const [, second] = howTo(id)?.frames || [];
   if (!second) return null;
+  if (MANY[id]) return MANY[id].map(([label, sec]) => ({ label, sec }));
   const down = DOWN_FIRST[second[0]];
   const [there, back, word] = OWN[id] || (down ? [LOWER, LIFT, down] : [LIFT, LOWER, GOES_DOWN.includes(second[0]) || LOWERED.includes(id) ? 'Lower slowly' : 'Slowly back']);
   return [{ label: second[0], sec: there }, { label: word, sec: back }];
 }
 
-/** Where a rep is after `sec` seconds, over and over, with a short stop at each end: {k, move}. k: 0 at the first frame, 1 at the second. */
+/** Where a rep is after `sec` seconds, over and over, with a short stop after each move: {k, move}. k: 0 at the first frame, 1 at the second, 1.5 halfway to a third. */
 export function repAt(moves, sec) {
-  const [there, back] = moves.map((m) => m.sec);
-  const t = sec % (there + back + 2 * PAUSE);
-  const ease = (x) => { const c = Math.min(1, x); return c * c * (3 - 2 * c); };
-  return t < there + PAUSE ? { k: ease(t / there), move: 0 } : { k: 1 - ease((t - there - PAUSE) / back), move: 1 };
+  let t = sec % moves.reduce((a, m) => a + m.sec + PAUSE, 0);
+  let move = 0;
+  while (move < moves.length - 1 && t >= moves[move].sec + PAUSE) { t -= moves[move].sec + PAUSE; move++; }
+  const c = Math.min(1, t / moves[move].sec);
+  const done = c * c * (3 - 2 * c);
+  return { k: move < moves.length / 2 ? move + done : moves.length - move - done, move };
 }
 
 const EASY = 'You should be able to talk in full sentences.';

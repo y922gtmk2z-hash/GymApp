@@ -482,7 +482,7 @@ function whySheet(i) {
   const e = w.exercises[i];
   const ex = exById(st, e.exId);
   const u = units();
-  const hist = E.historyAt(E.exerciseHistory(e.exId, st.workouts), w.profileId, loadKind(ex)).slice(0, 3);
+  const hist = E.historyAt(E.exerciseHistory(e.exId, st.workouts), w.profileId, loadKind(ex), e, todayFn()).slice(0, 3);
   const goal = activeGoals(st.liftGoals).find((g) => g.exId === e.exId || (fromNone(g, st.workouts) && nearLifts(g.exId).includes(e.exId)));
   const planned = st.routine?.sessions.some((d) => d.exercises.some((x) => x.exId === e.exId));
   const priority = st.builder.focus[ex.primary] === 'priority';
@@ -943,8 +943,8 @@ function addSet(i) {
   commitAW((a) => { const x = a.exercises[i]; const l = x.sets.findLast(isMain); x.sets.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, done: false, warmup: false }); });
 }
 
-function lastText(st, w, exId) {
-  const hist = E.historyAt(E.exerciseHistory(exId, st.workouts, { excludeId: w.editingId }), w.profileId, loadKind(exById(st, exId)));
+function lastText(st, w, exId, planned = null) {
+  const hist = E.historyAt(E.exerciseHistory(exId, st.workouts, { excludeId: w.editingId }), w.profileId, loadKind(exById(st, exId)), planned, todayFn());
   if (!hist.length) return null;
   const last = hist[0];
   return `Last ${fmtDate(last.date)}: ${setsText(last.sets, units(), isTimed(exId))}`;
@@ -981,7 +981,7 @@ function exerciseCard(st, w, e, i, next, label) {
   const u = units();
   // Without its weight, a suggestion is only its reps.
   const sug = e.suggestion && !weighted(st, w, e, ex) ? { ...e.suggestion, kg: 0 } : e.suggestion;
-  const last = lastText(st, w, e.exId);
+  const last = lastText(st, w, e.exId, e);
   const setup = st.exerciseNotes?.[e.exId];
   const kg = weighted(st, w, e, ex);
   const fixing = !w.editingId && !!pickedSet(w)?.done; // nothing to suggest while a set's being put right

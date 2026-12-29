@@ -91,6 +91,7 @@ export function between(a, b, k) {
   }
   out.nod = both('nod', 0);
   out.curl = both('curl', 0);
+  if (has('bell')) out.bell = both('bell', 0);
   if (has('palm')) out.palm = swing(a.palm, b.palm, k);
   const turns = (root, mid, end) => [[root, mid], [mid, end]].map(([p, q]) => swing(angle(ja[p], ja[q]), angle(jb[p], jb[q]), k));
   for (const n of ['', '2']) {
@@ -119,6 +120,12 @@ export function between(a, b, k) {
     }
   }
   return out;
+}
+
+/** The pose at k along any number of frames: 0 is the first, 1 the second, 1.5 halfway to the third. */
+export function poseAt(poses, k) {
+  const i = Math.min(Math.floor(k), poses.length - 2);
+  return between(poses[i], poses[i + 1], k - i);
 }
 
 function frontJoints(p) {
@@ -212,7 +219,8 @@ function gear(item, j, pose) {
     case 'bar': return ['', dot(pt(a[0]), 2.1, 'eq')]; // end-on
     case 'db': return ['', bell(pt(a[0]), a[1] || 0)];
     case 'dbe': return ['', dot(pt(a[0]), 4, 'eq') + dot(pt(a[0]), 1.3, 'eq-hole')]; // end-on
-    case 'kb': { const p = pt(a[0]); return ['', path('eq-t', `M${P([p[0] - 2.6, p[1] + 4])}Q${P([p[0] - 3.4, p[1] - 1.5])} ${P(p)}T${P([p[0] + 2.6, p[1] + 4])}`) + dot([p[0], p[1] + 6.8], 4.4, 'eq')]; }
+    // It hangs from the hand. `bell` on a pose turns it, as when it rests against the forearm overhead.
+    case 'kb': return ['', `<g transform="translate(${P(pt(a[0]))}) rotate(${f(pose.bell || 0)})">${path('eq-t', 'M-2.600 4Q-3.400-1.500 0 0T2.600 4')}${dot([0, 6.8], 4.4, 'eq')}</g>`];
     case 'bag': { const [x, y] = pt(a[0]); return ['', path('eq-t', `M${P([x - 3, y + 4])}Q${P([x, y - 3])} ${P([x + 3, y + 4])}`) + `<rect class="eq" x="${f(x - 6)}" y="${f(y + 3)}" width="12" height="14" rx="3.500"/><path class="eq-hole" d="M${P([x - 3.5, y + 11])}h7v3.500h-7z"/>`]; }
     case 'line': return [ln(a[2] || 'eq-t', pt(a[0]), pt(a[1])), ''];
     case 'over': return ['', ln(a[2] || 'eq-t', pt(a[0]), pt(a[1]))];

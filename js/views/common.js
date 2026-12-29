@@ -3,7 +3,7 @@ import { countHelp } from '../counting.js';
 import { h, sheet, icon, bar } from '../ui.js';
 import { iconSvg } from '../icons.js';
 import { exerciseSvg, bodySvg, combinedLevels, exerciseLevels } from '../bodymap.js';
-import { between, cropFor, poseSvg } from '../figure.js';
+import { cropFor, poseAt, poseSvg } from '../figure.js';
 import { howTo, cardioHowTo, movesOf, repAt } from '../howto.js';
 import { goalRole } from '../goals.js';
 import * as store from '../store.js';
@@ -116,10 +116,10 @@ export function exerciseInfo(st, exId, { action = null } = {}) {
 
 /** One rep, over and over, at the speed to do it. Tap to pause. It stops for good once the sheet has gone. */
 function movingPose(ex, how, moves) {
-  const [a, b] = how.frames.map(([, p]) => p);
+  const poses = how.frames.map(([, p]) => p);
   const levels = exerciseLevels(ex);
   // An arm that swings out reaches further than it does at either end.
-  const box = cropFor([0, 0.25, 0.5, 0.75, 1].map((k) => between(a, b, k)), how.gear);
+  const box = cropFor(Array.from({ length: 4 * poses.length - 3 }, (_, i) => poseAt(poses, i / 4)), how.gear);
   const pic = h('div');
   const word = h('span');
   const mark = h('span.pose-mark', icon('pause'));
@@ -127,7 +127,7 @@ function movingPose(ex, how, moves) {
   const draw = () => {
     const { k, move } = repAt(moves, sec);
     const { label, sec: takes } = moves[move];
-    pic.innerHTML = poseSvg(between(a, b, k), how.gear, levels, box);
+    pic.innerHTML = poseSvg(poseAt(poses, k), how.gear, levels, box);
     const text = takes >= 2 ? `${label}, ${takes} seconds` : label;
     if (word.textContent !== text) word.textContent = text;
   };

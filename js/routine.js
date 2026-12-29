@@ -48,12 +48,12 @@ export function fillDay(day, others, ctx) {
   const profile = ctx.profiles.find((p) => p.id === day.profileId) || ctx.profiles[0];
   const load = {};
   for (const d of others) for (const e of d.exercises) load[e.muscle] = (load[e.muscle] || 0) + e.sets;
-  const { exercises, warnings } = fillSession({
+  const { exercises, warnings, missed = [] } = fillSession({
     ...ctx, minutes: day.minutes, muscles: day.muscles, equipment: profile.equipment, shuffle: day.shuffle || 0,
     load, avoid: others.flatMap((d) => d.exercises.map((e) => e.exId)), slots: maxExercises(day.minutes, ctx.supersets), maxSets: 4,
     capOf: (m) => dayCap(1 + others.filter((d) => d.muscles.includes(m)).length),
   });
-  return { day: { ...day, exercises, tuned: false }, warnings };
+  return { day: { ...day, exercises, tuned: false }, warnings, missed };
 }
 
 /** Fill every day in turn, so later days cover what earlier ones had no time for. */

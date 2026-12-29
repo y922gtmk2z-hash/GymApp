@@ -51,7 +51,7 @@ const MADE_MINUTES = 15;
 /** These start with a big lift, so it's warmed up for. */
 const LIFT_WARMUP = 180;
 /** Trained on this many days, today included, is too recent to train again. */
-const TIRED_DAYS = 2;
+export const TIRED_DAYS = 2;
 const AREAS = [
   ['upper', 'Upper body', ['chest', 'back', 'shoulders']],
   ['legs', 'Legs', ['quads', 'hamstrings', 'glutes']],
@@ -61,7 +61,7 @@ const AREAS = [
 ];
 
 /** The day each muscle was last trained directly: {muscle: date}. */
-function lastWorked(workouts, library, today) {
+export function lastWorked(workouts, library, today) {
   const out = {};
   for (const w of workouts) for (const e of w.date <= today ? w.exercises || [] : []) {
     const m = e.sets?.some(isWorking) && findExercise(e.exId, library)?.primary;

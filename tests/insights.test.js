@@ -89,7 +89,7 @@ test('a big muscle the plan has little for gets more', () => {
   const r = only(s);
   assert.equal(r.key, 'gap:back');
   assert.match(r.title, /Back is getting less than chest/);
-  assert.equal(r.act, 'Add 2 sets of one-arm dumbbell row');
+  assert.equal(r.act, 'Add 2 sets of one-arm row');
   chesty[2].pop();
   chesty[1].pop();
   const none = only(trained(chesty));
