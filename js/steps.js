@@ -1,7 +1,7 @@
 // The next weight for each exercise: what it goes up to, and how close that is. Pure.
 // The workout asks nextFor() too, so what's promised here is what it opens with.
 import { isMain } from './data.js';
-import { exerciseHistory, historyAt, liftDates, likeReps, mainWeight, setsMissing, suggestNext } from './engine.js';
+import { exerciseHistory, historyAt, liftDates, likeReps, mainWeight, placeFor, setsMissing, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
 import { lightWeeks } from './goals.js';
 import { BASELINE, isWorking, worth } from './stats.js';
@@ -55,10 +55,10 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
 function comingUp(st, library, today, exId) {
   const ex = library.find((x) => x.id === exId);
   if (!ex || st.resting.some((r) => r.exId === exId)) return null;
-  const items = st.routine?.active ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d.profileId]))
-    : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.filter(isMain).length }, w.place]));
+  const items = st.routine?.active ? upNext(st, today).flatMap((d) => d.exercises.map((e) => [e, d]))
+    : [...st.workouts].filter((w) => w.date >= addDays(today, -RECENT)).reverse().flatMap((w) => (w.exercises || []).filter((e) => !e.test && !e.eased && e.repMax).map((e) => [{ ...e, sets: e.sets.filter(isMain).length }, { profileId: w.place }]));
   const item = items.find(([e]) => e.exId === exId);
-  return item ? { ex, planned: item[0], profile: st.profiles.find((p) => p.id === item[1]) || null } : null;
+  return item ? { ex, planned: item[0], profile: st.profiles.some((p) => p.id === item[1].profileId) ? placeFor(item[1], st.profiles) : null } : null;
 }
 
 /** Where one exercise stands, or null (see comingUp()). */

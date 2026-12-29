@@ -265,6 +265,11 @@ button.all-link { width: 100%; padding: 0; border: 0; background: none; font: in
 .btn.howto { color: var(--accent); }
 .link-btn { white-space: nowrap; background: none; border: 0; color: var(--accent); font-weight: 600; min-height: 44px; padding: 0 4px; cursor: pointer; align-self: center; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .link-btn.bad { color: var(--bad); }
+/* Made by the app */
+.spark, .made { display: inline-flex; align-items: center; gap: 4px; }
+.keep { white-space: nowrap; }
+.spark { margin-left: 6px; vertical-align: -.1em; }
+.spark .ic, .made .ic { width: .9375rem; height: .9375rem; color: var(--accent); }
 .icon-btn { background: none; border: 0; padding: 0; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 14px; flex: none; }
 .plain, .ex-line.tap { background: none; border: 0; padding: 0; color: inherit; text-align: left; cursor: pointer; min-width: 0; }
 button.grow.plain { min-height: 44px; }

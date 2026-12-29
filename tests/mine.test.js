@@ -1,4 +1,4 @@
-// Workouts someone made for themselves: filled in, limited to some weights, and never part of the plan.
+// Every workout: made from answers or by hand, limited to some weights, and in the plan only when it's put there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../js/mine.js';
@@ -198,6 +198,17 @@ test('older data gets an empty list, a broken one is refused, and Export for Cla
   assert.deepEqual(validate({ ...defaults(), mine: [w], workouts: [doing(w, today)] }), []);
   assert.ok(validate({ ...defaults(), mine: [{ id: 'a' }] }).length);
   for (const bad of [{ heft: 'huge' }, { must: 'curl_db' }, { kit: 'none' }]) assert.ok(validate({ ...defaults(), mine: [{ ...w, ...bad }] }).length, JSON.stringify(bad));
-  assert.match(report({ ...defaults(), mine: [w] }, today), /## My own workouts\n[^#]+### Sunday special \(Gym\)\nMade to be medium weight\.\n- /);
-  assert.doesNotMatch(report(defaults(), today), /My own workouts/);
+  assert.match(report({ ...defaults(), mine: [w] }, today), /## My other workouts\n[^#]+### Sunday special \(Gym\)\nMade to be medium weight\.\n- /);
+  assert.doesNotMatch(report(defaults(), today), /My other workouts/);
+});
+
+test('version 19 marks the ones made by hand, and nothing else', () => {
+  const built = { ...make(['chest']), shuffle: 0 };
+  const { shuffle, ...hand } = make(['back']);
+  const before = make(['quads']);
+  const { heft, shuffle: _s, ...old } = before;
+  const up = migrate({ ...defaults(), version: 18, mine: [built, hand, old] });
+  assert.deepEqual(up.mine.map((w) => !!w.own), [false, true, false]);
+  assert.deepEqual(validate(up), []);
+  assert.ok(validate({ ...defaults(), mine: [{ ...built, own: 'yes' }] }).length);
 });

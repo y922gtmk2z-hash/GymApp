@@ -8,6 +8,7 @@ import { MUSCLE_LABEL, muscleGroups } from '../data.js';
 import { rangeText } from '../units.js';
 import { clone, listed, lower, today as todayFn } from '../util.js';
 import { arrange } from '../rotation.js';
+import { isTheirs } from '../routine.js';
 import { coachArgs } from './coach.js';
 import { exName, exNames, icon, library, sessionMinutes } from './common.js';
 import { takeRest } from './away.js';
@@ -57,10 +58,16 @@ export function balanceCard(st, today) {
   const lines = r.fixes.map((p) => says(st, r, p));
   return h('section.card.catchup', { 'aria-label': 'Suggested fix for your plan' }, h('div.row.nowrap', icon('balance'), h('h2', 'Your plan needs a tweak')),
     h('ul.changes', lines.slice(0, MOST).map((l) => h('li', l)), lines.length > MOST ? h('li.muted', `And ${lines.length - MOST} more`) : null),
-    h('div.row.nowrap', h('button.btn.primary.big.grow', { type: 'button', onclick: () => fix(r, fixed(r)) }, 'Fix it'),
+    alsoTheirs(r),
+    // Nothing they made changes without being seen first.
+    h('div.row.nowrap', h('button.btn.primary.big.grow', { type: 'button', onclick: () => (theirs(r).length ? details(st, r) : fix(r, fixed(r))) }, theirs(r).length ? 'See the changes' : 'Fix it'),
       h('button.btn.big', { type: 'button', onclick: () => putOff(r) }, 'Not now')),
-    h('button.link-btn', { type: 'button', onclick: () => details(st, r) }, 'See every change'));
+    theirs(r).length ? null : h('button.link-btn', { type: 'button', onclick: () => details(st, r) }, 'See every change'));
 }
+
+/** The workouts they made that a change touches, which is only when nothing else would do. */
+const theirs = (r) => r.days.filter((d) => d.lines.length && d.before && isTheirs(d.before)).map((d) => d.before.name);
+const alsoTheirs = (r) => (theirs(r).length ? h('p.small', `You added ${listed(theirs(r))} yourself, so it's up to you.`) : null);
 
 /** What's wrong, then what fixing it does. */
 function says(st, r, p) {
@@ -134,6 +141,7 @@ const names = (muscles) => listed(muscles.map((m) => lower(MUSCLE_LABEL[m])));
 function topUpSheet(st, r) {
   const close = sheet('Reach your targets', h('div.stack',
     h('p.muted', `${upper(listed(r.short.filter((m) => r.after[m] > r.before[m]).map((m) => `${lower(MUSCLE_LABEL[m])} from ${r.before[m]} to ${r.after[m]}`)))} sets a week.`),
+    alsoTheirs(r),
     r.days.filter((d) => d.lines.length).map((d) => dayRow(st, d)),
     r.left.length ? h('p.small.muted', `Still a little under: ${names(r.left)}. Your workouts are full, so that takes another one.`) : null,
     h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); fix(r, 'Your plan is updated'); } }, 'Change my plan'))));

@@ -1,6 +1,6 @@
 // Doing a planned workout somewhere else, with what's there. Pure, DOM-free.
 // session.usual = { profileId, exercises, missing: [muscle] } is how it was planned, kept so it can go straight back.
-import { cleanGroups, isAvailable, repRest, suggestAlternatives } from './engine.js';
+import { cleanGroups, isAvailable, placeFor, repRest, styleFor, suggestAlternatives } from './engine.js';
 import { applyResting } from './away.js';
 import { musclesIn, pickMuscles, setExercises } from './routine.js';
 
@@ -11,8 +11,9 @@ function asPlanned(s, others, ctx) {
   const { usual, ...rest } = s;
   if (!usual) return s;
   const want = [...new Set([...musclesIn(s.exercises), ...usual.missing])];
-  const profile = ctx.profiles.find((p) => p.id === usual.profileId) || ctx.profiles[0];
-  const back = setExercises({ ...rest, profileId: profile.id }, pickMuscles(usual.exercises, want, others, { ...ctx, profile }).exercises);
+  const there = { ...rest, profileId: usual.profileId };
+  const [goal, settings] = styleFor(s, ctx.goal, ctx.settings);
+  const back = setExercises(there, pickMuscles(usual.exercises, want, others, { ...ctx, goal, settings, profile: placeFor(there, ctx.profiles) }).exercises);
   // Something may have started to hurt since.
   return applyResting({ goal: ctx.goal, sessions: [back] }, ctx.resting, ctx).sessions[0];
 }
@@ -27,6 +28,7 @@ export function moveToPlace(session, to, others, ctx) {
   const base = asPlanned(session, others, ctx);
   if (to === base.profileId) return { session: base, swapped: 0, missing: [] };
   const profile = ctx.profiles.find((p) => p.id === to);
+  const [goal, settings] = styleFor(session, ctx.goal, ctx.settings);
   const byId = (id) => ctx.library.find((e) => e.id === id);
   const stays = (e) => { const ex = byId(e.exId); return !!ex && isAvailable(ex, profile); };
   const used = new Set(base.exercises.filter(stays).map((e) => e.exId));
@@ -38,7 +40,7 @@ export function moveToPlace(session, to, others, ctx) {
     if (!ex) { spare.push(e); return []; }
     used.add(ex.id);
     swapped += 1;
-    return [{ exId: ex.id, muscle: ex.primary, type: ex.type, sets: e.sets, ...repRest(ctx.goal, ex.type, ex.id, ctx.settings), ...(e.group ? { group: e.group } : {}) }];
+    return [{ exId: ex.id, muscle: ex.primary, type: ex.type, sets: e.sets, ...repRest(goal, ex.type, ex.id, settings), ...(e.group ? { group: e.group } : {}) }];
   });
   for (const { muscle, sets } of spare) {
     let left = sets;

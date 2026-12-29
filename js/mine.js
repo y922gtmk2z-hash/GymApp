@@ -1,29 +1,21 @@
-// My workouts: ones someone makes for themselves, to do instead of what's planned. Pure, DOM-free.
-// state.mine = [day] as in routine.js, plus the answers it was made from: heft? (how heavy), must? (exercises it has to have) and
-// kit? (the only weights to use, out of what the place has). A short one has warmupSec and warm. They're never part of state.routine, so they don't take turns, need no rest days and count towards no targets. Done ones are workouts like any other, with `mine` saying which it was.
-import { applyDeload } from './engine.js';
+// My workouts: every workout there is, made by the app or by hand, in the plan or not. Pure, DOM-free.
+// Each is a day as in routine.js, kept in one place: state.routine.sessions when it's in the plan, and state.mine when it isn't. joinPlan() and
+// leavePlan() move it. Out of the plan it takes no turns, needs no rest days and counts towards no targets. A finished one has `mine` with its id.
+import { BARE, HEFT, KIT, applyDeload, placeFor, styleFor } from './engine.js';
 import { applyResting } from './away.js';
 import { LEGS, MUSCLES, dayName, findExercise } from './data.js';
 import { activeGoals } from './goals.js';
 import { TIRED_DAYS, lastWorked } from './quick.js';
 import { fillDay, newDay } from './routine.js';
+import { arrange, cardsNow, dayOfId, newPlan, upNext } from './rotation.js';
+import { cardsWith } from './balance.js';
 import { addDays } from './util.js';
 
-/** What a workout can be limited to. Racks, benches and pull-up bars only help with these, so they're always there. */
-export const KIT = ['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine', 'bands'];
-/** Limited to nothing at all. */
-export const BARE = 'bodyweight';
-export const HEAVY = ['heavy', 'medium', 'light'];
+export { BARE, KIT, placeFor };
+export const HEAVY = Object.keys(HEFT);
 export const MINUTES = [15, 30, 45, 60];
 
 export const newMine = ({ profileId, minutes }) => ({ ...newDay({ muscles: [], profileId, minutes }), heft: 'medium' });
-
-/** The place it's done at, with only the weights it's limited to. */
-export function placeFor(w, profiles) {
-  const p = profiles.find((x) => x.id === w.profileId) || profiles[0];
-  if (!w.kit?.length) return p;
-  return { ...p, equipment: w.kit.includes(BARE) ? [BARE] : p.equipment.filter((t) => !KIT.includes(t) || w.kit.includes(t)) };
-}
 
 /** Limit it to these weights, or to none ([BARE]). All of them, or an empty list, is no limit. */
 export function kitTo(w, kit, profiles) {
@@ -43,9 +35,11 @@ const restCap = (w) => (w.minutes <= 15 ? (w.heft === 'heavy' ? 90 : 60) : w.min
  * What filling it goes by. Limited to some weights, exercises that use them come first: a cable workout isn't all press-ups because those come
  * first in the library. How heavy it is brings its own reps and rests, whatever the plan's are.
  */
-const at = (w, ctx) => ({ ...ctx, profiles: [placeFor(w, ctx.profiles)], must: w.must || [], restCap: restCap(w), warmupSec: w.warmupSec,
-  lead: w.kit?.length ? ctx.library.filter((e) => e.equip?.some((alt) => alt.some((t) => t !== BARE && w.kit.includes(t)))).map((e) => e.id) : [],
-  ...(w.heft ? { goal: w.heft, settings: { ...ctx.settings, restDefaults: null } } : {}) });
+const at = (w, ctx) => {
+  const [goal, settings] = styleFor(w, ctx.goal, ctx.settings);
+  return { ...ctx, goal, settings, must: w.must || [], restCap: restCap(w), warmupSec: w.warmupSec,
+    lead: w.kit?.length ? ctx.library.filter((e) => e.equip?.some((alt) => alt.some((t) => t !== BARE && w.kit.includes(t)))).map((e) => e.id) : [] };
+};
 
 /**
  * The exercises for the answers given: muscles, minutes, profileId, kit, heft and must (exercises it has to have). Returns {day, missing}: missing is the muscles there was no time for, leaving out any that
@@ -53,7 +47,7 @@ const at = (w, ctx) => ({ ...ctx, profiles: [placeFor(w, ctx.profiles)], must: w
  * ctx: planCtx(), with `known`: exercises done before. The plan's own exercises don't matter here: it's done instead of them.
  */
 export function build(w, ctx) {
-  const { warmupSec, warm, ...x } = w;
+  const { warmupSec, warm, own, ...x } = w; // the app's picking them now
   const asked = (w.must || []).map((id) => ctx.library.find((e) => e.id === id)?.primary);
   const muscles = MUSCLES.filter((m) => w.muscles.includes(m) || asked.includes(m));
   const d = { ...x, muscles, ...(w.named ? {} : { name: dayName(muscles) }), ...(w.minutes <= SHORT ? { warmupSec: SHORT_WARMUP, warm: true } : {}) };
@@ -92,14 +86,42 @@ export function choose({ goals, workouts, library, today, bare = false }) {
 
 /** As it would be done today: something else for an exercise being rested, and lighter in a lighter week. ctx: planCtx(). */
 export function readyMine(w, ctx, { resting = [], deload = false } = {}) {
-  const [s] = applyResting({ goal: w.heft || ctx.goal, sessions: [w] }, resting, at(w, ctx)).sessions;
+  const [s] = applyResting({ goal: ctx.goal, sessions: [w] }, resting, ctx).sessions;
   const { exercises } = deload ? applyDeload({ sessions: [s] }).sessions[0] : s;
   return { kind: 'lift', name: w.name, minutes: w.minutes, profileId: w.profileId, cardio: [], exercises, mine: w.id, deload, ...(w.heft ? { goal: w.heft } : {}), ...(w.warmupSec ? { warmupSec: w.warmupSec, warm: !!w.warm } : {}) };
 }
 
-/** When each was last done: {id: date}. */
+/** When each was last done, in the plan or out of it: {id: date}. */
 export function mineDone(workouts) {
   const out = {};
-  for (const w of workouts) if (w.mine && !(out[w.mine] > w.date)) out[w.mine] = w.date;
+  for (const w of workouts) { const id = w.mine || dayOfId(w.sessionId); if (id && !(out[id] > w.date)) out[id] = w.date; }
   return out;
+}
+
+// ---------- In and out of the plan ----------
+
+const planOf = (st) => (st.routine?.active && st.routine.sessions.length ? st.routine : null);
+/** Every workout: the plan's in turn, next one first, then the rest. */
+export const everyWorkout = (st, today) => [...(planOf(st) ? upNext(st, today) : []), ...st.mine];
+export const inPlan = (st, id) => !!planOf(st)?.sessions.some((d) => d.id === id);
+
+/** One of theirs takes turns in the plan, where it leaves muscles the most time to recover. The first one starts a plan. Returns {routine, mine}. */
+export function joinPlan(st, id, now, { library }) {
+  const w = st.mine.find((x) => x.id === id);
+  const mine = st.mine.filter((x) => x !== w);
+  if (!planOf(st)) return { mine, routine: newPlan(st, [w], now) };
+  return { mine, routine: arrange(st, cardsWith(st, w, { today: now.date, library }), now, { sessions: [...st.routine.sessions, w] }) };
+}
+
+/** Out of the plan, and kept to do on any day. The last one leaves no plan. */
+export function leavePlan(st, id, now) {
+  const d = st.routine.sessions.find((x) => x.id === id);
+  const cards = cardsNow(st, now.date).filter((c) => c.day !== id);
+  return { mine: [...st.mine, d], routine: cards.some((c) => c.day) ? arrange(st, cards, now) : null };
+}
+
+/** Gone from everywhere. */
+export function dropWorkout(st, id, now) {
+  const { mine, routine } = inPlan(st, id) ? leavePlan(st, id, now) : st;
+  return { routine, mine: mine.filter((x) => x.id !== id) };
 }

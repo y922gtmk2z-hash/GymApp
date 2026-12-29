@@ -1,16 +1,16 @@
 // Setting up the plan in three steps, and changing one of its workouts.
 import { h, sheet, segmented, field, toast, chipScroll } from '../ui.js';
-import { MAIN_MUSCLES } from '../data.js';
 import * as store from '../store.js';
 import * as R from '../routine.js';
 import * as I from '../ideas.js';
-import { arrange, cardsNow, newPlan, upNext } from '../rotation.js';
+import { arrange, cardsNow, newPlan } from '../rotation.js';
 import { madeWell } from '../balance.js';
 import { cardsOf, mostDays, newCard } from '../schedule.js';
 import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone, lower } from '../util.js';
 import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
+import { addToPlan, editMine, everyRows, keepOrGo, madeBy, suggestOne } from './mine.js';
 import { DEFAULT_REST, SHORT_REST } from '../schema.js';
 
 const MINUTES = [30, 45, 60, 90];
@@ -94,13 +94,16 @@ export function setupWizard({ first = false, from = null } = {}) {
   };
   const create = () => {
     const now = store.get();
-    const before = clone({ routine: now.routine, game: now.game, goal: now.builder.goal, onboarded: now.onboarded, settings: now.settings, plans: now.plans });
+    const before = clone({ routine: now.routine, mine: now.mine, game: now.game, goal: now.builder.goal, onboarded: now.onboarded, settings: now.settings, plans: now.plans });
     const settings = { ...now.settings, restDefaults: { ...d.rest } };
     const sessions = R.fillAll(days().map((x) => R.newDay({ muscles: x.muscles, minutes: d.minutes, profileId: d.where })), { ...planCtx(now, d.goal), settings });
+    const own = clone((now.routine?.sessions || []).filter(R.isTheirs));
     finished = true;
     close();
     store.commit((s) => {
       for (const type of Object.keys(d.rest)) if (s.settings.restDefaults[type] !== d.rest[type]) Object.assign(s, R.setRest(s, d.rest[type], { type }));
+      // Ones made to order aren't lost with the old plan.
+      s.mine = [...s.mine, ...own];
       s.routine = newPlan(s, sessions, { date: todayFn(), at: Date.now() });
       s.builder.goal = d.goal;
       s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count(), count() > 1 ? 1 : 0)));
@@ -109,7 +112,7 @@ export function setupWizard({ first = false, from = null } = {}) {
       s.onboarded = true;
     });
     location.hash = '#/plan';
-    toast('Your plan is ready', before.routine ? { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before.routine; s.game = before.game; s.builder.goal = before.goal; s.settings = before.settings; s.plans = before.plans; }) } : {});
+    toast(own.length ? `Your plan is ready. ${own.length > 1 ? 'The ones' : 'The one'} you added ${own.length > 1 ? 'are' : 'is'} in My workouts.` : 'Your plan is ready', before.routine ? { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before.routine; s.mine = before.mine; s.game = before.game; s.builder.goal = before.goal; s.settings = before.settings; s.plans = before.plans; }) } : {});
   };
   draw();
   const close = sheet('Set up my plan', body, { onClose: () => {
@@ -120,7 +123,7 @@ export function setupWizard({ first = false, from = null } = {}) {
 // ---------- Changing one workout ----------
 
 /** Change a workout in the plan. Saved as you go, for every time it comes round. card: the one tapped, when it's there more than once. */
-export function editDay(id, card = null) {
+export function editDay(id, { card = null } = {}) {
   const start = clone(store.get().routine);
   const goal = store.get().builder.goal;
   const day = () => store.get().routine.sessions.find((d) => d.id === id);
@@ -191,7 +194,7 @@ export function editDay(id, card = null) {
   const draw = () => {
     const st = store.get();
     const at = body.contains(document.activeElement) ? document.activeElement.dataset.m : null;
-    body.replaceChildren(h('div.stack', time, times() > 1 ? h('p.small.muted', `In your plan ${times() === 2 ? 'twice' : `${times()} times`}. Changes here are for ${times() === 2 ? 'both' : 'all of them'}.`) : null,
+    body.replaceChildren(h('div.stack', h('div.stack.tight', h('p.small.muted', madeBy(d)), time), times() > 1 ? h('p.small.muted', `In your plan ${times() === 2 ? 'twice' : `${times()} times`}. Changes here are for ${times() === 2 ? 'both' : 'all of them'}.`) : null,
       musclePick(d.muscles, (ms) => change(R.setMuscles(d, ms, others(), ctx())), { pictures: true }),
       d.muscles.length ? h('div.row.between.nowrap', h('h3', 'Exercises'), h('button.link-btn.shuffle', { type: 'button', 'aria-label': 'Shuffle the exercises', onclick: shuffle }, icon('shuffle'), 'Shuffle')) : null,
       d.muscles.length ? exerciseListEditor({ get: () => d.exercises, set: (xs) => { const was = d.muscles.join(); put(R.setExercises(d, xs)); if (d.muscles.join() !== was) draw(); }, profile: profileOf(st, d.profileId), goal, onDraw: head }) : null,
@@ -208,17 +211,7 @@ export function editDay(id, card = null) {
           e.target.value = d.name;
           head();
         } }))) : null,
-      others().length || times() > 1 ? h('button.link-btn.bad', { type: 'button', onclick: () => {
-        removed = true;
-        const before = clone(store.get().routine);
-        close();
-        store.commit((s) => {
-          const one = times() > 1 && card;
-          if (!one) dropNext(s, id);
-          s.routine = arrange(s, cardsNow(s, todayFn()).filter((c) => (one ? c.id !== card : c.day !== id)), { date: todayFn(), at: Date.now() });
-        });
-        toast(`${d.name} taken out`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before; }) });
-      } }, times() > 1 ? 'Take this one out' : 'Take this workout out') : null,
+      keepOrGo(id, card, () => { removed = true; close(); }),
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => close() }, 'Done'))));
     head();
     if (at) body.querySelector(`[data-m="${at}"]`)?.focus();
@@ -244,24 +237,17 @@ function addCard(card, said) {
   store.commit((s) => { s.routine = arrange(s, [...cardsNow(s, todayFn()), card], now()); });
   toast(said, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.routine = before; }) });
 }
-export const addRest = () => addCard(newCard(), 'Rest day added. Drag it where you want it.');
 
-/** One more workout in the schedule: one that's already in the plan again, or a new one. */
-export function addWorkout() {
+/** Something more for the plan: one the app suggests, a new one, a rest day, or one that's been made. */
+export function addSheet() {
   const st = store.get();
-  sheet('Add a workout', (close) => h('div.stack.tight',
-    upNext(st, todayFn()).map((d) => h('button.swap-row', { type: 'button', onclick: () => { close(); addCard(newCard(d.id), `${d.name} added again. Drag it where you want it.`); } },
-      bodyFig(levels(d.muscles), '.small-fig'), h('span.grow', h('b', d.name), h('span.small.muted', 'Do it again in your plan')), icon('plus'))),
-    h('button.swap-row', { type: 'button', onclick: () => { close(); addDay(); } }, h('span.own-ic', icon('edit')), h('span.grow', h('b', 'New workout'), h('span.small.muted', 'Pick what it trains')), icon('chev_r'))));
-}
-
-/** A new workout, last in line, starting with muscles the plan leaves out. */
-function addDay() {
-  const st = store.get();
-  const all = st.routine.sessions;
-  const gap = MAIN_MUSCLES.filter((m) => !all.some((d) => d.muscles.includes(m)));
-  const empty = R.newDay({ muscles: gap.length ? gap : ['chest'], profileId: all[0].profileId, minutes: all[0].minutes });
-  const day = R.fillDay(empty, all, planCtx(st)).day;
-  store.commit((s) => { s.routine = arrange(s, [...cardsNow(s, todayFn()), newCard(day.id)], now(), { sessions: [...s.routine.sessions, day] }); });
-  editDay(day.id);
+  const planned = !!st.routine?.active && st.routine.sessions.length > 0;
+  sheet('Add to my plan', (close) => {
+    const row = (ic, label, sub, run) => h('button.swap-row', { type: 'button', onclick: () => { close(); run(); } }, h('span.own-ic', icon(ic)), h('span.grow', h('b', label), h('span.small.muted', sub)), icon('chev_r'));
+    const mine = everyRows(st, close, (w) => (st.mine.includes(w) ? addToPlan(w.id) : addCard(newCard(w.id), `${w.name} added again. Drag it where you want it.`)), { end: 'plus' });
+    return h('div.stack',
+      h('div.stack.tight', row('spark', 'Suggest one', planned ? 'Made for what your plan is missing' : 'Made for you', suggestOne), row('edit', 'New workout', 'Answer a few questions, or pick the exercises', () => editMine(null, { plan: true })),
+        planned ? row('moon', 'Rest day', 'Drag it where you want it', () => addCard(newCard(), 'Rest day added. Drag it where you want it.')) : null),
+      mine.length ? h('div.stack.tight', h('h3.group', 'One of my workouts'), mine) : null);
+  });
 }

@@ -2,7 +2,7 @@
 // Every suggestion shows its evidence, and nothing changes until it's accepted. At most one a week.
 // st.coach = { log: [{key, date, answer}], trials: [...] }
 import { MUSCLE_LABEL, inSeconds, isTimed, needsWork } from './data.js';
-import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, repRest, roomSec, suggestAlternatives, weeklyTargets } from './engine.js';
+import { MUSCLE_PRIORITY, SET_TARGETS, availableExercises, cleanGroups, estimateSessionSec, exerciseHistory, isAvailable, placeFor, repRest, roomSec, suggestAlternatives, weeklyTargets } from './engine.js';
 import { list as L, musclesIn, setExercises } from './routine.js';
 import { lastLighterWeek, weeklySets } from './rotation.js';
 import { isLight, takingItEasy } from './day.js';
@@ -190,7 +190,7 @@ function repeatedSwaps({ st, weeks, library, profiles, name, quiet }) {
     const to = [...new Set(subs)].sort((a, b) => subs.filter((x) => x === b).length - subs.filter((x) => x === a).length)[0];
     if (subs.length >= 3 && last[0] !== 'none') {
       const ex = library.find((e) => e.id === to);
-      const ok = days.filter((d) => !d.exercises.some((e) => e.exId === to) && isAvailable(ex, profiles.find((p) => p.id === d.profileId)));
+      const ok = days.filter((d) => !d.exercises.some((e) => e.exId === to) && isAvailable(ex, placeFor(d, profiles)));
       if (ok.length) return { key: `swap:${exId}`, kind: 'swap', title: `Swap ${lower(name(exId))} for good?`, evidence: `You've done something else instead ${subs.length} of the last ${last.length} times, most often ${lower(name(to))}.`,
         options: [{ label: `Use ${lower(name(to))}`, edits: ok.map((d) => ({ type: 'swap', dayId: d.id, exId, to })) }] };
     }
@@ -248,7 +248,7 @@ export function goalOptions(g, s, a) {
 const deep = (weeks) => weeks.filter((w) => w.workouts.length).length >= 6;
 
 /** Whether every one of these days has the kit for an exercise. */
-const fits = (ex, days, profiles) => days.every((d) => isAvailable(ex, profiles.find((p) => p.id === d.profileId) || profiles[0]));
+const fits = (ex, days, profiles) => days.every((d) => isAvailable(ex, placeFor(d, profiles)));
 
 /** Every lift in the plan with enough history: {exId: trend}. */
 function trends({ st, today }) {
@@ -284,7 +284,7 @@ function oneStuck(a) {
     const up = Object.values(t).find((y) => y.state === 'up' && y.pct >= 3 && muscle(y.exId) === muscle(x.exId));
     if (!up) continue;
     const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === x.exId));
-    const to = suggestAlternatives(x.exId, profiles.find((p) => p.id === days[0].profileId) || profiles[0], library, prefs).find((e) => !inPlan.has(e.id) && fits(e, days, profiles));
+    const to = suggestAlternatives(x.exId, placeFor(days[0], profiles), library, prefs).find((e) => !inPlan.has(e.id) && fits(e, days, profiles));
     if (!to) continue;
     return { key: `change:${x.exId}`, kind: 'swap', trial: 6, watch: [to.id], title: `Try something instead of ${lower(name(x.exId))}?`,
       evidence: `It hasn't moved in ${x.weeks} weeks, while ${lower(name(up.exId))} keeps going up. A similar exercise can get things going again.`,
@@ -320,7 +320,7 @@ function stalledMuscle(a) {
     }
     const days = st.routine.sessions.filter((d) => d.exercises.some((e) => e.exId === main.exId));
     const inPlan = new Set(st.routine.sessions.flatMap((d) => d.exercises.map((e) => e.exId)));
-    const to = days.length && suggestAlternatives(main.exId, profiles.find((p) => p.id === days[0].profileId) || profiles[0], library, prefs).find((e) => !inPlan.has(e.id) && fits(e, days, profiles));
+    const to = days.length && suggestAlternatives(main.exId, placeFor(days[0], profiles), library, prefs).find((e) => !inPlan.has(e.id) && fits(e, days, profiles));
     if (!to || a.quiet.has(`change:${main.exId}`) || activeGoals(st.liftGoals).some((g) => g.exId === main.exId || (fromNone(g, st.workouts) && nearLifts(g.exId).includes(main.exId)))) continue;
     return { key: `change:${main.exId}`, kind: 'swap', trial: 6, watch: [to.id], title: `Something new for ${label}?`, evidence: `${evidence} That's already plenty, so a different exercise is worth trying before more sets.`,
       options: [{ label: 'Change my plan', edits: days.map((d) => ({ type: 'swap', dayId: d.id, exId: main.exId, to: to.id })) }] };
@@ -426,7 +426,7 @@ function muscleGap(a) {
     const done = (id) => st.workouts.filter((w) => w.exercises.some((e) => e.exId === id)).length;
     // The shortest workout has the most room.
     for (const d of [...st.routine.sessions].sort((x, y) => estimateSessionSec(x) - estimateSessionSec(y))) {
-      const place = profiles.find((p) => p.id === d.profileId) || profiles[0];
+      const place = placeFor(d, profiles);
       const ex = availableExercises(library, place).filter((e) => e.primary === m && e.type === 'compound' && !no.has(e.id)).map((e, i) => [e, i]).sort((x, y) => done(y[0].id) - done(x[0].id) || x[1] - y[1])[0]?.[0];
       if (!ex) continue;
       const rr = repRest(goal, ex.type, ex.id, settings);

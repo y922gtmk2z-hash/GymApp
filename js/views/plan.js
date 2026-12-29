@@ -1,4 +1,4 @@
-// Workouts tab (#/plan): the suggested workouts in the order they come round. Also editing one for next time only, and the plan's goal. Setting up and changing the plan itself is in setup.js.
+// Workouts tab: My plan (#/plan), the workouts done regularly in the order they come round, and My workouts (#/plan/mine), all of them. Also editing one for next time only, and the plan's goal. Setting up and changing the plan itself is in setup.js.
 import { h, segmented, sheet, toast, empty, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
@@ -11,11 +11,11 @@ import { goalFor, setGoal } from '../streak.js';
 import { moveToPlace } from '../place.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 import { mostOf } from '../schedule.js';
-import { STYLES, addRest, addWorkout, editDay, setupWizard } from './setup.js';
+import { STYLES, addSheet, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayNext, awayRow, openAway } from './away.js';
 import { balanceCard, topUpRow } from './balance.js';
-import { mineSection } from './mine.js';
+import { editAny, mineSection, named } from './mine.js';
 import { perWeek, plannedSets } from '../balance.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText, library } from './common.js';
 
@@ -24,12 +24,12 @@ export function render(root, ctx) {
   const today = todayFn();
   ctx.setTitle('Workouts');
   const mine = ctx.params[0] === 'mine';
-  root.append(h('div.plan-which', segmented({ label: 'Workouts', value: mine, options: [{ value: false, label: 'Suggested' }, { value: true, label: 'My workouts' }], onChange: (v) => ctx.navigate(v ? 'plan/mine' : 'plan') })));
+  root.append(h('div.plan-which', segmented({ label: 'Workouts', value: mine, options: [{ value: true, label: 'My workouts' }, { value: false, label: 'My plan' }], onChange: (v) => ctx.navigate(v ? 'plan/mine' : 'plan') })));
   if (mine) { root.append(mineSection(st)); return; }
   const plan = ensurePlan();
   if (!plan) {
-    root.append(h('div.card', empty('No plan yet', 'Choose how often you train and what to work on. The exercises are filled in for you.',
-      h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan'))));
+    root.append(h('div.card', empty('No plan yet', 'Your plan is the workouts you do regularly, in order, with rest days. The app can build it, or you can choose what goes in.',
+      h('div.stack.tight', h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, icon('spark'), 'Build it all for me'), h('button.btn.block.big', { type: 'button', onclick: addSheet }, 'Choose the workouts myself')))));
     return;
   }
   const stack = h('div.stack');
@@ -41,8 +41,7 @@ export function render(root, ctx) {
     plan.deload ? h('div.note', icon('moon'), h('span', h('b', 'Lighter week. '), plan.forGoal ? 'Fewer sets and lower weights, so your goal lift can climb after it.' : 'Fewer sets and lower weights, to recover.')) : null].filter(Boolean));
 
   stack.append(h('p.small.muted', 'The top one is next, then it repeats. Drag to reorder, tap to change.'), queue(st, today),
-    h('div.row.nowrap.even', h('button.btn', { type: 'button', 'aria-label': 'Add a workout', onclick: () => addWorkout() }, icon('plus'), 'Workout'),
-      h('button.btn', { type: 'button', 'aria-label': 'Add a rest day', onclick: () => addRest() }, icon('plus'), 'Rest day')));
+    h('button.btn.block', { type: 'button', 'aria-label': 'Add to my plan', onclick: addSheet }, icon('plus'), 'Add'));
   const fits = check || coach?.dataset.kind === 'aim' ? null : goalFits(st, today); // it's already being asked about
   if (fits) stack.append(fits);
   stack.append(volumeCard(st, today, !check), moreRow(today));
@@ -104,8 +103,8 @@ function queue(st, today) {
     const facts = [did ? h('span.done-tag', icon('check'), 'Done today') : i === next ? h('span.accent-text', 'Next') : null,
       `${sessionMinutes(d)} min`, did || !first ? null : last[d.id] ? `Done ${agoText(last[d.id].date, today)}` : 'Not done yet', s?.edited ? 'Changed for next time' : null, s?.test ? 'Test day' : null];
     return h('section.card.day.sortable', { role: 'listitem', 'data-id': d.id, 'data-card': c.id, class: i === next && !did && !daysOff.length ? 'today' : '', 'aria-label': d.name }, h('div.row.nowrap',
-      h('button.day-head', { type: 'button', onclick: () => editDay(d.id, c.id) }, bodyFig(sessionLevels(st, d), '.small-fig'),
-        h('span.grow', h('b.day-title', d.name), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))), n > 1 ? null : icon('chev_r', '.go')),
+      h('button.day-head', { type: 'button', onclick: () => editAny(d.id, c.id) }, bodyFig(sessionLevels(st, d), '.small-fig'),
+        h('span.grow', h('b.day-title', named(d)), h('span.small.muted.dot-list', facts.filter(Boolean).map((f) => h('span', f)))), n > 1 ? null : icon('chev_r', '.go')),
       grip(c, i, d.name)));
   };
   const list = h('div.days', { role: 'list' }, chosen ? h('div.rest-row.one-off.due', { role: 'listitem' }, icon('moon'), h('b.grow', 'Rest day'), h('span.small.muted', chosen)) : null,
@@ -195,8 +194,8 @@ export function editSession(id, { startWith = null, after = null } = {}) {
   const plan = ensurePlan();
   const s0 = clone(findOpen(id));
   const start = JSON.stringify(s0.exercises);
-  const profile = profileOf(store.get(), s0.profileId);
-  const { goal } = plan;
+  const profile = E.placeFor(s0, store.get().profiles);
+  const [goal, settings] = E.styleFor(s0, plan.goal, store.get().settings);
   const others = Rot.openSessions(plan, store.get().workouts).filter((x) => x.id !== id);
   const stash = {};
   let order = [];
@@ -227,7 +226,7 @@ export function editSession(id, { startWith = null, after = null } = {}) {
   };
   const change = (want) => {
     const st = store.get();
-    const r = R.pickMuscles(xs, want, others, { ...planCtx(st, goal), profile, deload: !!plan.deload }, stash, order);
+    const r = R.pickMuscles(xs, want, others, { ...planCtx(st, goal), settings, profile, deload: !!plan.deload }, stash, order);
     if (r.removed.length) order = xs.map((e) => e.exId);
     for (const m of R.musclesIn(r.removed)) stash[m] = r.removed.filter((e) => e.muscle === m);
     save(r.exercises);

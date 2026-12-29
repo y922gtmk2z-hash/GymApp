@@ -71,6 +71,19 @@ const BODY = { repMin: 6, repMax: 12 };
 /** These only make sense for so many reps, however heavy the workout: a swing is quick, and a get-up is a long way there and back. */
 const OWN_REPS = { kb_swing: { repMin: 10, repMax: 20 }, turkish_getup: { repMin: 2, repMax: 5 } };
 
+/** What a workout can be limited to. Racks, benches and pull-up bars only help with these, so they're always there. */
+export const KIT = ['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine', 'bands'];
+/** Limited to nothing at all. */
+export const BARE = 'bodyweight';
+/** The place a workout's done at, with only the weights it's limited to. Anything that picks an exercise for one goes by this. */
+export function placeFor(w, profiles) {
+  const p = profiles.find((x) => x.id === w.profileId) || profiles[0];
+  if (!w.kit?.length) return p;
+  return { ...p, equipment: w.kit.includes(BARE) ? [BARE] : p.equipment.filter((t) => !KIT.includes(t) || w.kit.includes(t)) };
+}
+/** The reps and rests a new exercise in it gets: [goal, settings]. How heavy it was asked to be comes before the training style. */
+export const styleFor = (w, goal, settings = {}) => (w.heft ? [w.heft, { ...settings, restDefaults: null }] : [goal, settings]);
+
 /** True if the profile has any of the exercise's equipment alternatives. Bodyweight is always available. */
 export function isAvailable(ex, profile) {
   const have = new Set([...(profile?.equipment || []), 'bodyweight']);

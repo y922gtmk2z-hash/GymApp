@@ -8,7 +8,7 @@ import { recomputeAllPRs } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 18;
+export const VERSION = 19;
 
 /** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
@@ -255,6 +255,8 @@ MIGRATIONS[15] = (s) => ({ ...s, version: 16, workouts: newRecords(s) });
 MIGRATIONS[16] = (s) => ({ ...s, version: 17, mine: s.mine ?? [] });
 // Their own workouts can say how heavy they are, and what has to be in them. Ones made before don't, and follow the training style.
 MIGRATIONS[17] = (s) => ({ ...s, version: 18 });
+// `own` marks one whose exercises they picked themselves. Only one made to answers says so, by never having been filled.
+MIGRATIONS[18] = (s) => ({ ...s, version: 19, mine: (s.mine || []).map((d) => (d.heft && d.shuffle === undefined ? { ...d, own: true } : d)) });
 
 export function migrate(input) {
   let s = input;
@@ -277,6 +279,9 @@ export function migrate(input) {
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isDate = (x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
 const isNumOrNull = (x) => x === null || x === undefined || (typeof x === 'number' && Number.isFinite(x));
+
+/** The answers a workout was made from, if it has any (mine.js). */
+const madeWith = (d) => [d.kit, d.must].every((x) => x === undefined || Array.isArray(x)) && (d.heft === undefined || ['heavy', 'medium', 'light'].includes(d.heft)) && (d.own === undefined || d.own === true);
 
 /** Validate a (migrated) state document. Returns a list of human-readable errors. */
 export function validate(s) {
@@ -329,13 +334,13 @@ export function validate(s) {
   if (!isObj(s.exercisePrefs) || !Array.isArray(s.exercisePrefs.exclude) || !Array.isArray(s.exercisePrefs.favourite)) err('exercisePrefs must have exclude and favourite lists');
   if (!isObj(s.exerciseNotes)) err('exerciseNotes must be an object');
   if (s.routine !== null && (!isObj(s.routine) || !Array.isArray(s.routine.sessions)
-    || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !Array.isArray(d.exercises))
+    || s.routine.sessions.some((d) => !isObj(d) || typeof d.id !== 'string' || !Array.isArray(d.exercises) || !madeWith(d))
     || (s.routine.cards !== undefined && (!Array.isArray(s.routine.cards) || s.routine.cards.some((c) => typeof c?.id !== 'string' || (c.rest !== true && typeof c.day !== 'string'))))
     || [s.routine.from, s.routine.pick].some((x) => x !== undefined && (!isDate(x?.date) || !Number.isFinite(x?.at)))
     || (s.routine.round !== undefined && !isDate(s.routine.round))
     || (s.routine.since !== undefined && (!isDate(s.routine.since?.date) || !Number.isFinite(s.routine.since?.at))))) err('routine must be null or a list of workouts');
   if (!Array.isArray(s.mine) || s.mine.some((d) => !isObj(d) || typeof d.id !== 'string' || typeof d.name !== 'string' || typeof d.profileId !== 'string' || !Number.isFinite(d.minutes)
-    || !Array.isArray(d.muscles) || !Array.isArray(d.exercises) || d.exercises.some((e) => typeof e?.exId !== 'string') || [d.kit, d.must].some((x) => x !== undefined && !Array.isArray(x)) || (d.heft !== undefined && !['heavy', 'medium', 'light'].includes(d.heft)))) err('mine must be a list of workouts');
+    || !Array.isArray(d.muscles) || !Array.isArray(d.exercises) || d.exercises.some((e) => typeof e?.exId !== 'string') || !madeWith(d))) err('mine must be a list of workouts');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
   for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');
   for (const g of Array.isArray(s.liftGoals) ? s.liftGoals : (err('liftGoals must be a list'), [])) if (typeof g?.exId !== 'string' || !isDate(g.from) || !isDate(g.by) || !Number.isFinite(g.start) || !Number.isFinite(g.target)) err('liftGoals needs an exercise, numbers and dates');

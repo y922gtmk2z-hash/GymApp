@@ -1,9 +1,9 @@
 // Putting right a plan that needs it: too much one day, too little the next, the same muscles two days running, or a muscle or goal
 // nothing trains. planCheck() says nothing about a plan without one of those, and changes no more than it takes. Pure and deterministic.
 import { LEGS, MUSCLES, findExercise, needsWork, setShares } from './data.js';
-import { cleanGroups, estimateSessionSec, isAvailable, maxExercises, weeklyTargets, worthwhile, WARMUP_SEC, SEC_PER_SET, CHANGEOVER_SEC } from './engine.js';
+import { cleanGroups, estimateSessionSec, isAvailable, maxExercises, placeFor, styleFor, weeklyTargets, worthwhile, WARMUP_SEC, SEC_PER_SET, CHANGEOVER_SEC } from './engine.js';
 import { cardsOf, daysApart, mostDays, mostOf, newCard } from './schedule.js';
-import { fillDay, newDay, setExercises, list as L } from './routine.js';
+import { fillDay, isTheirs, newDay, setExercises, list as L } from './routine.js';
 import { cardsNow, lastDone, openSessions, pickedSince, restOn, upNext } from './rotation.js';
 import { isWorking } from './stats.js';
 import { activeGoals, goalEdits, goalRole, liftFor, notYet, tooSoon } from './goals.js';
@@ -37,12 +37,15 @@ function insert(xs, item, type) {
 }
 
 /** What a goal trains in a workout: the lift, or its stand-in until the first full one. */
-const liftIn = (g, d, { library, settings, workouts, profiles, prefs }) => liftFor(g, { library, settings, workouts,
-  can: (e) => isAvailable(e, profiles.find((p) => p.id === d.profileId) || profiles[0]) && !prefs.exclude?.includes(e.id) });
+export const liftIn = (g, d, { library, settings, workouts, profiles, prefs }) => liftFor(g, { library, settings, workouts,
+  can: (e) => isAvailable(e, placeFor(d, profiles)) && !prefs.exclude?.includes(e.id) });
 // One not to be suggested yet can still be what someone's working up to.
-const goalsOf = (st, prefs, library) => activeGoals(st.liftGoals).filter((g) => (!prefs.exclude?.includes(g.exId) || prefs.quiet?.includes(g.exId)) && (library.find((e) => e.id === g.exId) || findExercise(g.exId)));
+export const goalsOf = (st, prefs, library) => activeGoals(st.liftGoals).filter((g) => (!prefs.exclude?.includes(g.exId) || prefs.quiet?.includes(g.exId)) && (library.find((e) => e.id === g.exId) || findExercise(g.exId)));
 /** How many times each time round a goal is trained. */
-const timesOn = (g, routine, ctx) => sum(routine.sessions, (d) => (d.exercises.some((e) => e.exId === liftIn(g, d, ctx)?.exId) ? cardsOf(routine).filter((c) => c.day === d.id).length : 0));
+export const timesOn = (g, routine, ctx) => sum(routine.sessions, (d) => (d.exercises.some((e) => e.exId === liftIn(g, d, ctx)?.exId) ? cardsOf(routine).filter((c) => c.day === d.id).length : 0));
+
+/** The same plan, with the workouts that aren't to be touched as they were. */
+const held = (was, now, hold) => (hold?.length ? { ...now, sessions: now.sessions.map((d) => (hold.includes(d.id) ? was.sessions.find((x) => x.id === d.id) || d : d)) } : now);
 
 /**
  * Every goal's lift in the plan, with the reps that suit it: twice each time round where there's a workout that suits it, at least two days apart.
@@ -68,12 +71,13 @@ function withGoals(routine, goals, ctx) {
         const near = own.filter((e) => e.muscle !== 'core' && !goals.some((x) => x !== g && x.exId === e.exId) && library.find((x) => x.id === exId).secondary.includes(e.muscle)).length;
         return mine ? 20 + mine : near ? 10 + near : 0;
       };
-      const [best] = r.sessions.filter((d) => !has.includes(d) && lift(d) && has.every((x) => apart(r, x.id, d.id) >= 2)).map((d) => [d, suits(d) - setsOf(d.exercises) / 100]).filter(([, s]) => s > 5 || !has.length).sort((a, b) => b[1] - a[1]);
+      const [best] = r.sessions.filter((d) => !has.includes(d) && !ctx.hold?.includes(d.id) && lift(d) && has.every((x) => apart(r, x.id, d.id) >= 2)).map((d) => [d, suits(d) - setsOf(d.exercises) / 100]).filter(([, s]) => s > 5 || !has.length).sort((a, b) => b[1] - a[1]);
       if (!best) break;
       const item = lift(best[0]);
       r = { ...r, sessions: r.sessions.map((d) => (d === best[0] ? { ...d, exercises: [item, ...d.exercises] } : d)) };
     }
     kinds(['reps']);
+    r = held(routine, r, ctx.hold);
     lifts.push({ goal: g, exId: (on()[0] && lift(on()[0]).exId) || null });
   }
   // Goals come first in a workout, while they're fresh. Two in one keep the order they're in.
@@ -82,7 +86,7 @@ function withGoals(routine, goals, ctx) {
     const mine = d.exercises.filter((e) => ids.includes(e.exId));
     return mine.every((e, i) => d.exercises[i] === e) ? d : { ...d, exercises: cleanGroups([...mine.map(bare), ...d.exercises.filter((e) => !mine.includes(e))]) };
   });
-  return { routine: { ...r, sessions }, lifts };
+  return { routine: held(routine, { ...r, sessions }, ctx.hold), lifts };
 }
 
 // ---------- The schedule ----------
@@ -192,14 +196,14 @@ function missing(routine, ctx, need) {
   const all = routine.sessions;
   const muscles = unsuited(routine, ctx);
   if (!muscles.length) return null;
-  const like = all[0];
+  const like = all.find((d) => !isTheirs(d)) || all[0];
   const sets = (m) => sum(all, (d) => sum(d.exercises, (e) => (e.muscle === m ? e.sets : 0)));
   const mates = MUSCLES.filter((m) => m !== 'core' && !muscles.includes(m) && muscles.some((x) => WITH[x].includes(m)) && sets(m) < need[m].min / 2);
   const day = newDay({ muscles: MUSCLES.filter((m) => muscles.includes(m) || mates.includes(m)), profileId: like.profileId, minutes: like.minutes });
   const out = fillDay(day, all, { ...ctx, prefs: { ...ctx.prefs, exclude: [...(ctx.prefs.exclude || []), ...notYet({ goals: st.liftGoals, workouts: st.workouts, known: all.flatMap((d) => d.exercises.map((e) => e.exId)) })] } }).day;
   // About the size of the others.
   let xs = out.exercises;
-  const most = Math.max(12, (1.2 * sum(all, (d) => setsOf(d.exercises))) / all.length);
+  const most = Math.max(12, (1.2 * sum(typical(all), (d) => setsOf(d.exercises))) / typical(all).length);
   for (let i = xs.length - 1; i > 0 && setsOf(xs) > most; i--) if (xs.filter((e) => e.muscle === xs[i].muscle).length > 1) xs = L.remove(xs, i);
   return xs.length ? { ...setExercises(out, xs), tuned: true } : null;
 }
@@ -230,10 +234,25 @@ function longest(cards) {
   for (const c of [...cards, ...cards]) { n = c.rest ? 0 : n + 1; most = Math.max(most, Math.min(n, cards.length)); }
   return most;
 }
+/** The cards with one more, never first: away from the same muscles, in the shortest run. */
+const bestSpot = (list, card, load) => list.map((_, i) => [...list.slice(0, i + 1), card, ...list.slice(i + 1)])
+  .map((l, i) => [l, sum(clashes(l, load), (c) => c.bad) + longest(l) - i / 100]).sort((a, b) => a[1] - b[1])[0][0];
+/** The plan's cards from the next one on, with a workout added where it leaves muscles the most time to recover. When that isn't enough, a rest day goes in too, as long as the weekly goal still fits. */
+export function cardsWith(st, day, { today, library }) {
+  const load = Object.fromEntries([...st.routine.sessions, day].map((d) => [d.id, loads(d, library)]));
+  const close = (l) => clashes(l, load).filter((c) => c.muscles.length).length;
+  const was = cardsNow(st, today);
+  // The second workout brings the first rest day, or one after each when they train the same muscles.
+  if (was.length === 1) { const two = [...was, newCard(day.id), newCard()]; return clashes(two, load).length ? [was[0], newCard(), ...two.slice(1)] : two; }
+  const list = bestSpot(was, newCard(day.id), load);
+  const work = list.filter((c) => c.day).length;
+  if (close(list) <= close(was) || mostDays(work, list.length - work + 1) < goalFor(st.game.goals, weekStart(today))) return list;
+  const rested = bestSpot(list, newCard(), load);
+  return close(rested) < close(list) ? rested : list;
+}
 /** The best place for one more workout: away from the same muscles, in the shortest run. A rest day comes with it if that run would be too long, or it's only the second. */
 function fitIn(cards, day, load, goal) {
-  const best = (list, card) => list.map((_, i) => [...list.slice(0, i + 1), card, ...list.slice(i + 1)])
-    .map((l, i) => [l, sum(clashes(l, load), (c) => c.bad) + longest(l) - i / 100]).sort((a, b) => a[1] - b[1])[0][0];
+  const best = (list, card) => bestSpot(list, card, load);
   const list = best(cards, newCard(day.id));
   const work = list.filter((c) => c.day).length;
   return (cards.length === 1 || longest(list) > Math.max(3, longest(cards))) && mostDays(work, list.length - work + 1) >= goal ? best(list, newCard()) : list;
@@ -243,6 +262,9 @@ function fitIn(cards, day, load, goal) {
 
 /** Seconds a workout may take: its time, and what it already runs over by when that's only someone's own pace. Learning that never cuts a plan by itself. */
 const timeFor = (d, pace) => d.minutes * 60 + Math.max(0, estimateSessionSec(d, pace) - Math.max(d.minutes * 60, estimateSessionSec(d)));
+
+/** The ones that say how big a workout usually is. One made to order is the size it was asked to be, so it says nothing about the others. */
+export const typical = (days) => { const own = days.filter((d) => !isTheirs(d)); return own.length ? own : days; };
 
 /** This far from the usual size, both as a share and in sets, is too much or too little. */
 const [TOO_MUCH, TOO_LITTLE, BY] = [1.35, 0.6, 6];
@@ -255,18 +277,19 @@ export function problems(routine, args) {
   const ctx = { ...args, prefs: args.prefs || {}, workouts: st.workouts };
   const days = routine.sessions;
   const out = goalsOf(st, ctx.prefs, library).filter((g) => !timesOn(g, routine, ctx)).map((g) => ({ key: `goal:${g.id}`, type: 'goal', goal: g }));
-  const early = new Set(goalsOf(st, ctx.prefs, library).flatMap((g) => tooSoon(routine, g, ctx)));
+  // What someone picked by hand, they mean to do.
+  const early = new Set(goalsOf(st, ctx.prefs, library).flatMap((g) => tooSoon({ ...routine, sessions: days.filter((d) => !d.own) }, g, ctx)));
   out.push(...[...early].map((exId) => ({ key: `early:${exId}`, type: 'early', exId })));
   const none = unsuited(routine, ctx);
   if (none.length) out.push({ key: `missing:${none}`, type: 'missing', muscles: none });
   const load = Object.fromEntries(days.map((d) => [d.id, loads(d, library)]));
   out.push(...clashes(cardsOf(routine), load).filter((c) => c.muscles.length).map((c) => ({ key: `close:${c.a}:${c.b}`, type: 'close', ...c })));
-  const usual = sum(days, (d) => setsOf(d.exercises)) / sum(days, (d) => d.minutes);
+  const usual = sum(typical(days), (d) => setsOf(d.exercises)) / sum(typical(days), (d) => d.minutes);
   for (const d of days) {
     const [n, mean] = [setsOf(d.exercises), usual * d.minutes];
     // One that only runs over at someone's own pace isn't a bad plan: the coach asks whether to trim it or allow longer.
-    if (estimateSessionSec(d, Math.min(0, args.pace || 0)) > d.minutes * 66 || (n > mean * TOO_MUCH && n - mean >= BY)) out.push({ key: `long:${d.id}`, type: 'long', day: d.id });
-    else if (n < mean * TOO_LITTLE && mean - n >= BY) out.push({ key: `thin:${d.id}`, type: 'thin', day: d.id });
+    if (estimateSessionSec(d, Math.min(0, args.pace || 0)) > d.minutes * 66 || (!isTheirs(d) && n > mean * TOO_MUCH && n - mean >= BY)) out.push({ key: `long:${d.id}`, type: 'long', day: d.id });
+    else if (!isTheirs(d) && n < mean * TOO_LITTLE && mean - n >= BY) out.push({ key: `thin:${d.id}`, type: 'thin', day: d.id });
   }
   // Work that helps counts for half, as squats do for glutes. Nobody needs telling about calves, core or forearms.
   const all = cardsOf(routine).filter((c) => c.day);
@@ -279,12 +302,26 @@ export function problems(routine, args) {
 }
 
 /**
+ * The app's own workouts change first. One made to order (isTheirs()) only when that puts right more than leaving it alone would,
+ * and what's said about it says so. rule: check or fill, each with `hold`: the ids it can't touch. count: how much a result leaves undone.
+ */
+function gently(rule, args, count) {
+  const hold = (args.st.routine?.sessions || []).filter(isTheirs).map((d) => d.id);
+  if (!hold.length) return rule(args);
+  const first = rule({ ...args, hold });
+  if (first && !count(first)) return first;
+  const any = rule(args);
+  return first && (!any || count(any) >= count(first)) ? first : any;
+}
+export const planCheck = (args) => gently(check, args, (r) => problems(r.routine, args).length);
+
+/**
  * A plan that needs a change, put right: {routine, fixes, days, goals, schedule, short}. Null when it's fine, there's nothing to be done, or it
  * was all put off lately (dismissed['balance:<key>']). args are the coach's: planCtx(st) with st, today.
  * fixes: the problems it solves. A goal only trained once that's now trained twice is one too, but never on its own.
  * Every change that isn't needed to solve them is left out. left: what it couldn't solve, to be said and never passed off as fixed.
  */
-export function planCheck(args) {
+function check(args) {
   const { st, today } = args;
   if (!st.routine?.sessions?.length) return null;
   const ctx = { ...args, prefs: args.prefs || {}, workouts: st.workouts };
@@ -350,7 +387,7 @@ function toTime(routine, args, ctx) {
       const last = d.exercises.findLastIndex((e) => !goals.includes(e.exId));
       return d.exercises.length > 3 && last >= 0 ? { ...d, exercises: L.remove(d.exercises, last) } : d;
     };
-    r = { ...r, sessions: r.sessions.map((d) => (long.includes(d.id) ? cut(d) : d)) };
+    r = { ...r, sessions: r.sessions.map((d) => (long.includes(d.id) && !args.hold?.includes(d.id) ? cut(d) : d)) };
   }
   return r;
 }
@@ -384,7 +421,7 @@ function evenOut(routine, args) {
 /** One go at evening out the exercises. */
 function once({ st, today, ...rest }) {
   const ctx = { ...rest, st, today, workouts: st.workouts, prefs: rest.prefs || {} };
-  const { library, profiles, goal, focus, settings, prefs, supersets, pace } = ctx;
+  const { library, profiles, goal, focus, settings, prefs, supersets, pace, hold = [] } = ctx;
   const was = clone(st.routine);
   const byId = (id) => library.find((e) => e.id === id) || findExercise(id);
   const no = new Set(prefs.exclude || []);
@@ -404,7 +441,7 @@ function once({ st, today, ...rest }) {
   const times = Object.fromEntries(was.sessions.map((d) => [d.id, cards.filter((c) => c.day === d.id).length]));
   const week = (n) => (n * weekly) / cards.length;
 
-  const place = Object.fromEntries(was.sessions.map((d) => [d.id, profiles.find((p) => p.id === d.profileId) || profiles[0]]));
+  const place = Object.fromEntries(was.sessions.map((d) => [d.id, placeFor(d, profiles)]));
   const pool = Object.fromEntries(was.sessions.map((d) => [d.id, library.filter((e) => isAvailable(e, place[d.id]) && !no.has(e.id) && !hard.includes(e.id))]));
   const slots = (d) => maxExercises(d.minutes, supersets);
   const limit = Object.fromEntries(was.sessions.map((d) => [d.id, timeFor(d, pace)]));
@@ -414,8 +451,8 @@ function once({ st, today, ...rest }) {
   const rest1 = rests[Math.floor(rests.length / 2)] || 60;
   const fits = (d) => Math.min(slots(d) * 3.5, (limit[d.id] - WARMUP_SEC) / (SEC_PER_SET + (pace || 0) + rest1 + CHANGEOVER_SEC / 3.5));
   const there = MUSCLES.filter((m) => was.sessions.some((d) => d.exercises.some((e) => e.muscle === m)));
-  const enough = Math.max(sum(start.routine.sessions, (d) => setsOf(d.exercises)) / was.sessions.length, sum(there, (m) => need[m].min) / weekly);
-  const usual = sum(was.sessions, (d) => d.minutes) / was.sessions.length;
+  const enough = Math.max(sum(typical(start.routine.sessions), (d) => setsOf(d.exercises)) / typical(was.sessions).length, sum(there, (m) => need[m].min) / weekly);
+  const usual = sum(typical(was.sessions), (d) => d.minutes) / typical(was.sessions).length;
   const size = Object.fromEntries(was.sessions.map((d) => [d.id, Math.min(fits(d), (enough * d.minutes) / usual)]));
   // What each one is about. Only what goes with that can come in.
   const about = Object.fromEntries(was.sessions.map((d) => [d.id, [...new Set(d.exercises.map((e) => e.muscle))]]));
@@ -478,6 +515,7 @@ function once({ st, today, ...rest }) {
     const out = [];
     const put = (...pairs) => out.push(days.map((d) => { const p = pairs.find(([x]) => x === d); return p ? { ...d, exercises: p[1] } : d; }));
     for (const d of days) {
+      if (hold.includes(d.id)) continue;
       d.exercises.forEach((e, i) => {
         if (e.sets > (keep.has(e.exId) ? 3 : 2) && !goalIds.includes(e.exId)) put([d, L.patch(d.exercises, i, { sets: e.sets - 1 })]);
         if (e.sets < 4) put([d, L.patch(d.exercises, i, { sets: e.sets + 1 })]);
@@ -485,14 +523,14 @@ function once({ st, today, ...rest }) {
         const less = L.remove(d.exercises, i);
         put([d, less]);
         for (const x of days) {
-          if (x === d || x.exercises.some((y) => y.exId === e.exId) || !isAvailable(byId(e.exId), place[x.id])) continue;
+          if (x === d || hold.includes(x.id) || x.exercises.some((y) => y.exId === e.exId) || !isAvailable(byId(e.exId), place[x.id])) continue;
           if (strict ? about[x.id].includes(e.muscle) : goes(e.muscle, x.id)) put([d, less], [x, insert(x.exercises, bare(e), e.type)]);
         }
       });
       for (const m of MUSCLES) {
         if (!(strict ? about[d.id].includes(m) : goes(m, d.id))) continue;
         const ex = pick(d, m);
-        if (ex) put([d, insert(d.exercises, L.add([], ex, goal, settings)[0], ex.type)]);
+        if (ex) put([d, insert(d.exercises, L.add([], ex, ...styleFor(d, goal, settings))[0], ex.type)]);
       }
     }
     return out;
@@ -526,7 +564,7 @@ function once({ st, today, ...rest }) {
 /** Workouts in a normal week: the weekly goal, or what the rest days leave room for. */
 export const perWeek = (routine, st, today) => Math.min(goalFor(st.game.goals, weekStart(today)), mostOf(routine));
 /** Sets for each muscle in a normal week, unrounded. Exercises that also work a muscle count for half. */
-function weekSets(routine, { st, today, library }) {
+export function weekSets(routine, { st, today, library }) {
   const cards = cardsOf(routine).filter((c) => c.day);
   const load = Object.fromEntries(routine.sessions.map((d) => [d.id, loads(d, library)]));
   const share = perWeek(routine, st, today) / cards.length;
@@ -542,8 +580,9 @@ const LONGER = 15;
  * gives one up, and when that isn't enough it gets up to `longer` minutes more (15 unless it's said otherwise). A goal's lifts never give any up, and it never makes a
  * plan that needs a tweak.
  */
-export function topUp(args) {
-  const { st, library, profiles, goal, focus, settings, supersets, pace, longer = LONGER } = args;
+export const topUp = (args) => gently(fill, args, (r) => r.left.length);
+function fill(args) {
+  const { st, library, profiles, goal, focus, settings, supersets, pace, longer = LONGER, hold = [] } = args;
   const prefs = args.prefs || {};
   if (!st.routine?.sessions?.length) return null;
   const need = weeklyTargets(goal, focus);
@@ -581,7 +620,7 @@ export function topUp(args) {
   };
   /** The best new exercise for a muscle in a workout: one a goal needs, for a movement it lacks. */
   const pick = (r, d, m) => {
-    const profile = profiles.find((p) => p.id === d.profileId) || profiles[0];
+    const profile = placeFor(d, profiles);
     const planned = r.sessions.flatMap((x) => x.exercises.map((e) => e.exId));
     const pool = library.filter((e) => isAvailable(e, profile) && !prefs.exclude?.includes(e.id) && !hard.includes(e.id));
     const score = (e) => (planned.includes(e.id) ? 4 : 0) + (d.exercises.some((x) => byId(x.exId)?.pattern === e.pattern) ? 3 : 0) - (helps(e.id) ? 3 : 0) - (prefs.favourite?.includes(e.id) ? 2 : 0) - (e.type === 'compound' ? 1 : 0);
@@ -589,13 +628,13 @@ export function topUp(args) {
     return worthwhile(mine).sort((a, b) => score(a) - score(b) || pool.indexOf(a) - pool.indexOf(b))[0];
   };
   /** Every way to do one more thing for a muscle. */
-  const ways = (r, m) => r.sessions.flatMap((d) => {
+  const ways = (r, m) => r.sessions.filter((d) => !hold.includes(d.id)).flatMap((d) => {
     const own = d.exercises.filter((e) => e.muscle === m);
     const more = own.filter((e) => e.sets < 4).map((e) => ({ d: { ...d, exercises: L.patch(d.exercises, d.exercises.indexOf(e), { sets: e.sets + 1 }) }, exId: e.exId, price: 1 }));
     // Something new only goes where most of the workout goes with it: no squats on a back day for the sake of one deadlift.
     const suits = m === 'core' || sum(d.exercises, (e) => (e.muscle === m || WITH[m].includes(e.muscle) ? e.sets : 0)) * 2 >= setsOf(d.exercises);
     const ex = suits ? pick(r, d, m) : null;
-    const [item] = ex ? L.add([], ex, goal, settings) : [];
+    const [item] = ex ? L.add([], ex, ...styleFor(d, goal, settings)) : [];
     return [...more, ...(item ? [2, 3].map((sets) => ({ d: { ...d, exercises: insert(d.exercises, { ...item, sets }, ex.type) }, exId: ex.id, price: own.length ? 2 : 2.5 })) : [])];
   });
 

@@ -2,11 +2,16 @@
 // routine = { active, sessions: [day], cards: [the order they come round, with rest days], from?, since?, pick? }  (see schedule.js and rotation.js)
 // day = { id, name, named?, muscles, profileId, minutes, tuned?, shuffle?,
 //         exercises: [{exId, muscle, type, sets, repMin, repMax, restSec, group?}] }
+// Made in My workouts (mine.js), it also has the answers it was made from: heft? (how heavy), kit? (the only weights to use), must? (exercises it has to have),
+// and own: true when they picked the exercises themselves. One that isn't in the plan is in state.mine, and moves here when it joins.
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.
 import { clone, weekday, uid } from './util.js';
-import { cleanGroups, repRest, applyDeload, maxExercises, orderSession, pairSupersets, estimateSessionSec, REP_REST } from './engine.js';
+import { cleanGroups, placeFor, repRest, applyDeload, maxExercises, orderSession, pairSupersets, estimateSessionSec, REP_REST } from './engine.js';
 import { MAIN_MUSCLES, MUSCLES, LEGS, dayName, muscleGroups, isTimed } from './data.js';
 import { fillSession } from './fill.js';
+
+/** Made to order: by hand, or from someone's answers. The app changes these last, and only when asked to. */
+export const isTheirs = (d) => !!(d.own || d.heft || d.kit?.length);
 
 /** Which workout in the plan a session is: stays the same every time it comes round. Very old ones only have a splitKey. */
 export const dayIdOf = (s) => s.dayId || s.splitKey;
@@ -29,7 +34,7 @@ export function routineFromPlan(plan) {
 export function sessionFromDay(day, weekStart) {
   return { id: `s-${weekStart}-${day.id}`, dayId: day.id, kind: 'lift', name: day.name,
     ...(day.named ? { named: true } : {}), muscles: [...(day.muscles || musclesIn(day.exercises))],
-    profileId: day.profileId, minutes: day.minutes,
+    profileId: day.profileId, minutes: day.minutes, ...(day.kit ? { kit: [...day.kit] } : {}), ...(day.heft ? { heft: day.heft } : {}), ...(day.warmupSec ? { warmupSec: day.warmupSec, warm: !!day.warm } : {}),
     exercises: clone(day.exercises), cardio: [] };
 }
 
@@ -45,7 +50,7 @@ export const dayCap = (appearances) => (appearances <= 1 ? 12 : Math.max(3, Math
  * others: the plan's other days. ctx: {goal, focus, supersets, library, profiles, settings, prefs, pace}
  */
 export function fillDay(day, others, ctx) {
-  const profile = ctx.profiles.find((p) => p.id === day.profileId) || ctx.profiles[0];
+  const profile = placeFor(day, ctx.profiles);
   const load = {};
   for (const d of others) for (const e of d.exercises) load[e.muscle] = (load[e.muscle] || 0) + e.sets;
   const { exercises, warnings, missed = [] } = fillSession({
@@ -66,14 +71,14 @@ export function fillAll(days, ctx) {
 /** Refill the days nobody has edited by hand, e.g. after a change of goal or priorities. */
 export function refresh(routine, ctx) {
   const r = clone(routine);
-  r.sessions.forEach((d, i) => { if (!d.tuned && d.muscles?.length) r.sessions[i] = fillDay(d, r.sessions.filter((x) => x !== d), ctx).day; });
+  r.sessions.forEach((d, i) => { if (!d.tuned && !isTheirs(d) && d.muscles?.length) r.sessions[i] = fillDay(d, r.sessions.filter((x) => x !== d), ctx).day; });
   return r;
 }
 
 /** Pair or unpair every day's exercises. */
 export function setSupersets(routine, on, goal) {
   const r = clone(routine);
-  for (const d of r.sessions) d.exercises = on ? pairSupersets(d.exercises, goal) : d.exercises.map(({ group, ...e }) => e);
+  for (const d of r.sessions) if (!d.own) d.exercises = on ? pairSupersets(d.exercises, goal) : d.exercises.map(({ group, ...e }) => e);
   return r;
 }
 
@@ -137,7 +142,8 @@ export function setExercises(day, exercises) {
 export function retarget(routine, from, to, settings = {}, keep = []) {
   if (from === to) return routine;
   const r = clone(routine);
-  for (const d of r.sessions) for (const e of d.exercises) {
+  // One made heavy or light stays that way.
+  for (const d of r.sessions) if (!d.heft) for (const e of d.exercises) {
     const was = REP_REST[from]?.[e.type];
     if (!was || keep.includes(e.exId)) continue;
     const now = repRest(to, e.type, e.exId, settings);

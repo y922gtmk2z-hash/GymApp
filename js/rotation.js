@@ -17,7 +17,7 @@ import { addDays, clone, weekStart } from './util.js';
 const later = (a, b) => (a.date !== b.date ? a.date > b.date : a.at > b.at);
 
 /** The workout in the plan that a finished one belongs to, from its session id. */
-const dayOfId = (id) => /^s-\d{4}-\d\d-\d\d-(.+?)(~\d+)?$/.exec(id || '')?.[1] || null;
+export const dayOfId = (id) => /^s-\d{4}-\d\d-\d\d-(.+?)(~\d+)?$/.exec(id || '')?.[1] || null;
 
 /** The workout in the plan that something else amounts to: one made on the spot, or from an earlier plan. It covers all of the
  * workout's muscles, and they're at least half of what was trained. Null when nothing's close. */
@@ -44,7 +44,7 @@ function turns(st) {
   const known = {};
   for (const p of Object.values(st.plans)) for (const s of p.sessions) if (s.kind !== 'cardio') known[s.id] = dayIdOf(s);
   return st.workouts.flatMap((w) => {
-    const from = w.sessionId && (known[w.sessionId] || dayOfId(w.sessionId));
+    const from = inPlan.has(w.mine) ? w.mine : w.sessionId && (known[w.sessionId] || dayOfId(w.sessionId));
     const id = inPlan.has(from) ? from : isExtra(w) ? null : dayLike(w, st);
     return id ? [{ id, date: w.date, at: w.endedAt || 0 }] : [];
   });

@@ -1,6 +1,6 @@
 // Other exercises for a workout in the plan: a shuffle, and a couple worth a try with the reason. Pure and deterministic.
 // Neither ever touches an exercise in `keep`: lifts with a goal, and changes being tried out.
-import { availableExercises, estimateSessionSec, exerciseHistory, maxExercises, worthwhile } from './engine.js';
+import { availableExercises, estimateSessionSec, exerciseHistory, maxExercises, placeFor, worthwhile } from './engine.js';
 import { dayCap, list as L } from './routine.js';
 import { LIBRARY, MUSCLE_LABEL, findExercise } from './data.js';
 import { isWorking } from './stats.js';
@@ -46,7 +46,7 @@ export function keepIds(st, library) {
 }
 
 const setting = (day, { library, profiles, prefs = {} }) => {
-  const profile = profiles.find((p) => p.id === day.profileId) || profiles[0];
+  const profile = placeFor(day, profiles);
   const no = new Set(prefs.exclude || []);
   return { profile, pool: worthwhile(availableExercises(library, profile).filter((e) => !no.has(e.id))), byId: (id) => library.find((e) => e.id === id) || findExercise(id) };
 };

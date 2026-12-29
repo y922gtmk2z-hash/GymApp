@@ -2,7 +2,7 @@
 // away = [{from, to}] inclusive dates. One or two days are rest days someone chose, more is time away. resting = [{exId, since, until, use, back?}]: `use` stands in for it (null: go without), `until` is when
 // to ask about bringing it back, `back` is the day it returned.
 import { addDays, clone, daysBetween } from './util.js';
-import { isAvailable, painAlternatives, repRest } from './engine.js';
+import { isAvailable, painAlternatives, placeFor, repRest, styleFor } from './engine.js';
 
 // ---------- Away ----------
 
@@ -75,7 +75,7 @@ export function applyResting(plan, resting, { library, profiles, settings = {}, 
   const other = (exId, profile, free) => { const r = painAlternatives(exId, profile, library, prefs); return r.same ? null : r.list.find(free); };
   for (const s of p.sessions) {
     if (!s.exercises.some((e) => list.some((r) => r.exId === e.exId))) continue;
-    const profile = profiles.find((x) => x.id === s.profileId) || profiles[0];
+    const profile = placeFor(s, profiles);
     s.exercises = s.exercises.flatMap((e) => {
       const r = list.find((x) => x.exId === e.exId);
       if (!r) return [e];
@@ -84,7 +84,8 @@ export function applyResting(plan, resting, { library, profiles, settings = {}, 
       const mine = library.find((x) => x.id === r.use);
       const ex = mine && isAvailable(mine, profile) && free(mine) ? mine : other(e.exId, profile, free);
       if (!ex) return []; // nothing else trains it here, so that day goes without
-      const rr = repRest(p.goal, ex.type, ex.id, settings);
+      const [goal, set] = styleFor(s, p.goal, settings);
+      const rr = repRest(goal, ex.type, ex.id, set);
       return [{ exId: ex.id, muscle: ex.primary, type: ex.type, sets: e.sets, ...rr, ...(e.group ? { group: e.group } : {}), was: e }];
     });
   }

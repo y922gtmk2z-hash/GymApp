@@ -1,16 +1,20 @@
-// My workouts: made and changed in the Workouts tab, picked on Home. The rules are in js/mine.js.
-import { h, field, sheet, segmented, toast } from '../ui.js';
+// My workouts: every workout, made by the app or by hand, in the plan or not. Made and changed in the Workouts tab, picked on Home. The rules are in js/mine.js.
+import { h, confirmSheet, field, sheet, segmented, toast } from '../ui.js';
 import * as store from '../store.js';
 import * as M from '../mine.js';
 import * as R from '../routine.js';
-import { MUSCLE_LABEL } from '../data.js';
+import { MUSCLE_LABEL, muscleGroups } from '../data.js';
 import { MUSCLE_PRESETS } from '../quick.js';
-import { countsAs } from '../rotation.js';
+import { arrange, cardsNow, countsAs } from '../rotation.js';
+import { cardsOf } from '../schedule.js';
+import { suggestWorkout } from '../suggest.js';
 import { nextFor } from '../steps.js';
 import { loadText, rangeText, usesWeight } from '../units.js';
-import { clone, listed, today as todayFn, weekStart } from '../util.js';
+import { clone, listed, lower, today as todayFn, weekStart } from '../util.js';
 import { aboutTime, agoText, bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, sessionLevels, sessionMinutes, supersetLabels } from './common.js';
 import { exerciseListEditor, exercisePicker, musclePick } from './edit.js';
+import { dropNext, editDay } from './setup.js';
+import { coachArgs } from './coach.js';
 import { startWorkout } from './workout.js';
 
 /** Ready-made answers to what to train. */
@@ -21,12 +25,31 @@ const WHY = {
   rested: () => 'Chosen because these muscles are the most rested.',
   all: () => 'Chosen for a bit of everything.',
 };
-const find = (id) => store.get().mine.find((w) => w.id === id);
+const find = (id) => { const st = store.get(); return [...(st.routine?.sessions || []), ...st.mine].find((w) => w.id === id); };
+const now = () => ({ date: todayFn(), at: Date.now() });
+const snap = () => clone((({ routine, mine, plans }) => ({ routine, mine, plans }))(store.get()));
+const undo = (before) => ({ action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, before); }) });
 const lastTime = (st, id) => { const d = M.mineDone(st.workouts)[id]; return d ? `done ${agoText(d, todayFn())}` : 'not done yet'; };
 const ready = (st, w) => M.readyMine(w, planCtx(st), { resting: st.resting, deload: !!st.plans[weekStart(todayFn())]?.deload });
 
-const row = (st, w, onclick) => h('button.swap-row', { type: 'button', onclick }, bodyFig(sessionLevels(st, w), '.small-fig'),
-  h('span.grow', h('b', w.name), h('span.small.muted', `${sessionMinutes(w)} min · ${lastTime(st, w.id)}`)));
+/** A workout's name, with a mark when the app picked its exercises. The mark never wraps away from the last word. */
+export function named(w) {
+  if (w.own) return w.name;
+  const at = w.name.lastIndexOf(' ') + 1;
+  return [w.name.slice(0, at), h('span.keep', w.name.slice(at), h('span.spark', { role: 'img', 'aria-label': 'Made by the app' }, icon('spark')))];
+}
+/** The same in words, where one's open. */
+export const madeBy = (w) => (w.own ? 'Made by you' : h('span.made', icon('spark'), 'Made by the app'));
+
+/** Every workout, as rows to choose from. pick(w) runs once the sheet has closed. */
+export function everyRows(st, close, pick, { end = null } = {}) {
+  const all = M.everyWorkout(st, todayFn());
+  return all.map((w, i) => {
+    const mine = st.mine.includes(w);
+    return h('button.swap-row', { type: 'button', onclick: () => { close(); pick(w); } }, bodyFig(sessionLevels(st, w), '.small-fig'),
+      h('span.grow', h('b', named(w)), h('span.small.muted', `${mine ? '' : i ? 'In your plan · ' : 'Next · '}${sessionMinutes(w)} min · ${lastTime(st, w.id)}`)), end && icon(end));
+  });
+}
 
 // ---------- Workouts tab ----------
 
@@ -38,14 +61,83 @@ export function toCreate(ctx) {
   ctx.navigate('plan/mine');
 }
 
+/** One in the plan that the app made has its own editor, with muscles to tap. Everything else opens on its answers. */
+export const editAny = (id, card = null) => { const st = store.get(); (M.inPlan(st, id) && !R.isTheirs(find(id)) ? editDay : editMine)(id, card ? { card } : {}); };
+
 export function mineSection(st) {
+  const all = M.everyWorkout(st, todayFn());
   const el = h('div.stack',
-    h('p.small.muted', st.mine.length ? 'Do one any day, from Home. Tap to edit or rename.' : 'Make your own for days you fancy something else, then start it from Home.'),
-    st.mine.length ? h('div.days', st.mine.map((w) => h('section.card.day', { 'aria-label': w.name }, h('button.day-head', { type: 'button', onclick: () => editMine(w.id) }, bodyFig(sessionLevels(st, w), '.small-fig'),
-      h('span.grow', h('b.day-title', w.name), h('span.small.muted.dot-list', h('span', `${sessionMinutes(w)} min`), h('span', lastTime(st, w.id).replace(/^./, (c) => c.toUpperCase())))), icon('chev_r', '.go'))))) : null,
-    h('button.btn.block', { type: 'button', onclick: () => editMine() }, icon('plus'), 'Create workout'));
+    h('p.small.muted', !all.length ? 'Make a workout and it\'s kept here. Do it any day, or add it to your plan.'
+      : all.every((w) => w.own) ? 'Do any of them, any day. Tap one to change it.' : ['Do any of them, any day. ', h('span.spark', icon('spark')), ' means the app made it.']),
+    all.length ? h('div.days', all.map((w) => h('section.card.day', { 'aria-label': w.name }, h('button.day-head', { type: 'button', onclick: () => editAny(w.id) }, bodyFig(sessionLevels(st, w), '.small-fig'),
+      h('span.grow', h('b.day-title', named(w)), h('span.small.muted.dot-list', st.mine.includes(w) ? null : h('span', 'In your plan'), h('span', `${sessionMinutes(w)} min`), h('span', lastTime(st, w.id).replace(/^./, (c) => c.toUpperCase())))), icon('chev_r', '.go'))))) : null,
+    h('button.btn.primary.block', { type: 'button', onclick: () => editMine() }, icon('plus'), 'Create workout'));
   if (making) { making = false; setTimeout(() => editMine()); }
   return el;
+}
+
+// ---------- In and out of the plan ----------
+
+/** One of theirs takes turns in the plan. */
+export function addToPlan(id, before = snap()) {
+  store.commit((s) => { Object.assign(s, M.joinPlan(s, id, now(), { library: library(s) })); s.onboarded = true; });
+  toast(`${find(id).name} is in your plan`, undo(before));
+}
+
+/** At the end of a workout: into the plan or out of it, and deleting it. card: the one tapped, when it's there more than once. close() shuts it without saying it's saved. */
+export function keepOrGo(id, card, close) {
+  const st = store.get();
+  const w = find(id);
+  const planned = M.inPlan(st, id);
+  const one = planned && card && cardsOf(st.routine).filter((c) => c.day === id).length > 1;
+  const run = (fn, said) => { const before = snap(); close(); store.commit((s) => { if (planned) dropNext(s, id); fn(s); }); toast(said, undo(before)); };
+  const out = () => (one ? run((s) => { s.routine = arrange(s, cardsNow(s, todayFn()).filter((c) => c.id !== card), now()); }, `${w.name} comes round once less`)
+    : run((s) => { Object.assign(s, M.leavePlan(s, id, now())); }, `${w.name} is out of your plan. It's still in My workouts.`));
+  const drop = async () => {
+    if (planned && !await confirmSheet(`Delete ${w.name}?`, 'It\'s in your plan, so it comes out of that too.', { ok: 'Delete', danger: true })) return;
+    run((s) => { Object.assign(s, M.dropWorkout(s, id, now())); }, `${w.name} deleted`);
+  };
+  return h('div.stack.tight',
+    planned ? h('button.btn.block', { type: 'button', onclick: out }, icon('minus'), one ? 'Take this one out of my plan' : 'Take out of my plan')
+      : h('button.btn.block', { type: 'button', onclick: () => { const before = snap(); close(); addToPlan(id, before); } }, icon('plus'), 'Add to my plan'),
+    h('button.link-btn.bad', { type: 'button', onclick: drop }, 'Delete this workout'));
+}
+
+/** Why the app suggests it. */
+function whyText(st, why) {
+  const parts = lower(listed(muscleGroups(why.muscles).map(lower)));
+  if (why.type === 'goal') return `Your ${lower(exName(st, why.goal.exId))} goal isn't in your plan yet${why.muscles.length ? `, and you're short of ${parts}` : ''}.`;
+  if (why.type === 'short') return `Your plan is short of ${parts}.`;
+  return why.type === 'start' ? 'A good one to start your plan with.' : `Your plan covers the main muscles already. This is extra work for ${parts}.`;
+}
+
+/** One more workout for the plan, with why. Nothing's kept until it's added. */
+export function suggestOne() {
+  const st = store.get();
+  let turn = 0;
+  const body = h('div');
+  const close = sheet('A workout for your plan', body);
+  const draw = () => {
+    const { day, why } = suggestWorkout({ ...coachArgs(st, todayFn()), known: M.knownIds(st.workouts), profileId: st.profiles[0].id, minutes: 45 }, turn);
+    body.replaceChildren(h('div.stack',
+      h('div.quick-top', bodyFig(sessionLevels(st, day), '.mid', 'Muscles worked'), h('div', h('b', day.name), h('div.muted', aboutTime(day)), h('div.small.muted', madeBy(day)))),
+      h('p', { role: 'status' }, whyText(st, why)), exList(st, day, day.exercises),
+      h('div.sheet-foot', h('div.row.nowrap', h('button.btn.big', { type: 'button', onclick: () => { turn++; draw(); body.closest('.sheet-body')?.scrollTo(0, 0); } }, 'Another idea'),
+        h('button.btn.primary.big.grow', { type: 'button', disabled: !day.exercises.length, onclick: () => {
+          const before = snap();
+          close();
+          store.commit((s) => { s.mine = [...s.mine, clone(day)]; }, { silent: true });
+          addToPlan(day.id, before);
+        } }, 'Add to my plan')))));
+  };
+  draw();
+}
+
+/** What's in one: each exercise with its sets, reps and today's weight. */
+function exList(st, w, exercises, deload = false) {
+  const labels = supersetLabels(exercises);
+  return h('div', exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
+    h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', [`${e.sets} × ${rangeText(e)}`, weightNow(st, w, e, deload), `rest ${e.restSec}s`].filter(Boolean).join(' · ')), goalLine(st, e.exId)))));
 }
 
 /** What each choice of weight means. */
@@ -69,9 +161,10 @@ function weightNow(st, w, e, deload = false) {
 const firstTimes = (st, w, exercises) => exercises.filter((e) => usesWeight(exById(st, e.exId), M.placeFor(w, st.profiles).equipment) && !weightNow(st, w, e)).length;
 const firstText = (n) => (n ? `${n === 1 ? 'One is' : `${n} are`} new to you, so set the weight on the first set.` : null);
 
-/** Make one, or change one: a few questions, already answered, then the workout they make. Saved as you go, once there's an exercise in it. done(id) runs when it closes. */
-export function editMine(id = null, { done = null } = {}) {
-  const before = clone(store.get().mine);
+/** Make one, or change one: a few questions, already answered, then the workout they make. Saved as you go, once there's an exercise in it. done(id) runs when it closes.
+ * plan: a new one starts off going in the plan. card: which of its cards was tapped there. */
+export function editMine(id = null, { done = null, plan = false, card = null } = {}) {
+  const before = snap();
   const st0 = store.get();
   const like = st0.routine?.sessions[0];
   let d = id ? clone(find(id)) : M.newMine({ profileId: like?.profileId || st0.profiles[0].id, minutes: like?.minutes || 45 });
@@ -83,9 +176,15 @@ export function editMine(id = null, { done = null } = {}) {
   let note = null; // why these muscles, or what there was no time for
   let removed = false;
   let go = false;
+  let join = plan;
   const put = (next) => {
     d = next;
-    if (d.exercises.length) store.commit((s) => { s.mine = s.mine.some((x) => x.id === d.id) ? s.mine.map((x) => (x.id === d.id ? clone(d) : x)) : [...s.mine, clone(d)]; });
+    if (!d.exercises.length) return;
+    store.commit((s) => {
+      const swap = (xs) => xs.map((x) => (x.id === d.id ? clone(d) : x));
+      if (M.inPlan(s, d.id)) { s.routine.sessions = swap(s.routine.sessions); dropNext(s, d.id); }
+      else s.mine = s.mine.some((x) => x.id === d.id) ? swap(s.mine) : [...s.mine, clone(d)];
+    });
   };
   const body = h('div');
   const setTitle = (t) => { const el = body.closest('.sheet')?.querySelector('.sheet-head h2'); if (el) el.textContent = t; };
@@ -128,7 +227,7 @@ export function editMine(id = null, { done = null } = {}) {
       ask_('How heavy?', segmented({ small: true, label: 'How heavy', value: w.heft, options: M.HEAVY.map((k) => ({ value: k, label: HEFTS[k][0] })), onChange: (v) => { ask.w.heft = v; body.querySelector('.heft').textContent = HEFTS[v][1]; } }), h('p.small.muted.heft', { role: 'status' }, HEFTS[w.heft][1])),
       ask_('Anything it must have?', h('div.row.tight-row', w.must.map((x) => h('button.chip.sub', { type: 'button', 'aria-pressed': 'true', 'aria-label': `Take out ${exName(st, x)}`, onclick: () => set({ must: w.must.filter((y) => y !== x) }) }, exName(st, x), icon('close'))),
         h('button.chip', { type: 'button', onclick: () => exercisePicker({ title: 'It must have', profile: M.placeFor(ask.w, st.profiles), onPick: (ex) => { if (!ask.w.must.includes(ex.id)) set({ must: [...ask.w.must, ex.id] }); } }) }, icon('plus'), 'Add an exercise'))),
-      d.exercises.length ? null : h('button.link-btn', { type: 'button', onclick: () => { const { must, ...w } = ask.w; d = { ...w, muscles: [] }; asking = false; draw(); } }, 'Choose the exercises myself'),
+      d.exercises.length ? null : h('button.link-btn', { type: 'button', onclick: () => { const { must, ...w } = ask.w; d = { ...w, muscles: [], own: true }; asking = false; draw(); } }, 'Choose the exercises myself'),
       h('div.sheet-foot', h('div.row.nowrap', d.exercises.length ? h('button.btn.big.grow', { type: 'button', onclick: () => { asking = false; draw(); } }, 'Cancel') : null,
         h('button.btn.primary.big.grow', { type: 'button', disabled: !ready, onclick: make }, 'Build it'))));
   }
@@ -162,12 +261,12 @@ export function editMine(id = null, { done = null } = {}) {
   const fresh = h('p.small.muted');
   const name = h('input', { type: 'text', maxlength: '40', oninput: () => {
     const v = name.value.trim();
-    const { named, ...x } = d;
+    const { named: _, ...x } = d;
     put(v ? { ...x, name: v, named: true } : { ...x, name: R.newDay({ muscles: d.muscles }).name });
     head();
   } });
   const ok = h('button.btn.primary.big.grow', { type: 'button', onclick: () => close() }, isNew ? 'Save' : 'Done');
-  const now = h('button.btn.big.grow', { type: 'button', onclick: () => { go = true; close(); } }, icon('play'), 'Start now');
+  const start_ = h('button.btn.big.grow', { type: 'button', onclick: () => { go = true; close(); } }, icon('play'), 'Start now');
   function head() {
     const n = d.exercises.length;
     const m = n ? sessionMinutes(d) : 0;
@@ -177,7 +276,7 @@ export function editMine(id = null, { done = null } = {}) {
     fresh.textContent = firstText(firstTimes(st, d, d.exercises)) || '';
     fresh.hidden = !fresh.textContent;
     ok.disabled = !n;
-    now.disabled = !n;
+    start_.disabled = !n;
     name.placeholder = d.muscles.length ? d.name : 'Such as Kettlebells';
     setTitle(n && (d.named || !isNew) ? d.name : isNew ? 'New workout' : 'Edit workout');
   }
@@ -189,18 +288,15 @@ export function editMine(id = null, { done = null } = {}) {
     const place = st.profiles.find((p) => p.id === d.profileId);
     const kit = d.kit?.includes(M.BARE) ? 'No equipment' : d.kit?.map((t, i) => (i ? WITH[t].toLowerCase() : WITH[t])).join(' and ');
     return h('div.stack',
-      h('button.edit-main.answers', { type: 'button', onclick: startAsking }, h('span.grow', h('b', 'Your answers'), h('div.small.muted', [d.muscles.length ? R.newDay({ muscles: d.muscles }).name : null, `${d.minutes} min`, d.heft && HEFTS[d.heft][0], kit || place?.name].filter(Boolean).join(' · '))), icon('edit', '.go')),
+      h('p.small.muted', madeBy(d)),
+      h('button.edit-main.answers', { type: 'button', onclick: startAsking }, h('span.grow', h('b', d.own ? 'Build it for me instead' : 'Your answers'), h('div.small.muted', d.own ? 'Answer a few questions' : [d.muscles.length ? R.newDay({ muscles: d.muscles }).name : null, `${d.minutes} min`, d.heft && HEFTS[d.heft][0], kit || place?.name].filter(Boolean).join(' · '))), icon(d.own ? 'spark' : 'edit', '.go')),
       note ? h('p.small', note) : null,
       field('Name', name),
-      h('div.row.between.nowrap', h('h3', 'Exercises'), d.muscles.length ? h('button.link-btn.shuffle', { type: 'button', 'aria-label': 'Shuffle the exercises', onclick: shuffle }, icon('shuffle'), 'Shuffle') : null),
+      h('div.row.between.nowrap', h('h3', 'Exercises'), d.muscles.length && !d.own ? h('button.link-btn.shuffle', { type: 'button', 'aria-label': 'Shuffle the exercises', onclick: shuffle }, icon('shuffle'), 'Shuffle') : null),
       h('div.stack.tight', time, fresh), list,
-      isNew ? null : h('button.link-btn.bad', { type: 'button', onclick: () => {
-        removed = true;
-        close();
-        store.commit((s) => { s.mine = s.mine.filter((x) => x.id !== d.id); });
-        toast(`${d.name} deleted`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.mine = before; }) });
-      } }, 'Delete this workout'),
-      h('div.sheet-foot', h('div.row.nowrap', isNew && !st.activeWorkout ? now : null, ok)));
+      isNew ? h('label.check.switch', h('span.grow', 'Add to my plan', h('span.small.muted.block', 'It takes turns with the others')), h('input', { type: 'checkbox', role: 'switch', checked: join, onchange: (e) => { join = e.target.checked; } }))
+        : keepOrGo(d.id, card, () => { removed = true; close(); }),
+      h('div.sheet-foot', h('div.row.nowrap', isNew && !st.activeWorkout ? start_ : null, ok)));
   }
   const draw = () => {
     const at = body.contains(document.activeElement) ? document.activeElement.textContent : null;
@@ -210,10 +306,12 @@ export function editMine(id = null, { done = null } = {}) {
   };
   const close = sheet(isNew ? 'New workout' : d.name, body, { onClose: () => {
     const made = find(d.id);
+    const joins = isNew && join && made;
+    if (joins) addToPlan(d.id, before);
     if (go && made) { setTimeout(() => startMine(d.id)); return; }
     if (done && made && !removed) setTimeout(() => done(d.id)); // once this sheet has gone
-    if (removed || !made || JSON.stringify(made) === start) return;
-    toast(isNew ? `${made.name} saved` : 'Workout saved', { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { s.mine = before; }) });
+    if (removed || joins || !made || JSON.stringify(made) === start) return;
+    toast(isNew ? `${made.name} saved` : 'Workout saved', undo(before));
   } });
   if (asking) startAsking(); else draw();
 }
@@ -235,14 +333,12 @@ export function lookMine(id) {
   const st = store.get();
   const w = find(id);
   const s = ready(st, w);
-  const labels = supersetLabels(s.exercises);
   const as = st.routine?.active ? countsAs(st, s.exercises.map((e) => e.exId)) : null;
   const close = sheet(w.name, h('div.stack',
-    h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'), h('div', h('b', 'My workout'), h('div.muted', aboutTime(s)), h('div.muted', lastTime(st, id).replace(/^./, (c) => c.toUpperCase())))),
+    h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'), h('div', h('b', aboutTime(s)), h('div.muted', lastTime(st, id).replace(/^./, (c) => c.toUpperCase())), h('div.small.muted', madeBy(w)))),
     h('div.acts.plain-acts', h('button.act', { type: 'button', onclick: () => { close(); setTimeout(() => editMine(id, { done: lookMine })); } }, icon('edit'), 'Edit')),
-    st.routine?.active ? h('p.small.muted', as ? `Counts as ${as.name} in your plan: it trains the same muscles.` : 'Your suggested workout stays next.') : null,
-    h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
-      h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', [`${e.sets} × ${rangeText(e)}`, weightNow(st, w, e, s.deload), `rest ${e.restSec}s`].filter(Boolean).join(' · ')), goalLine(st, e.exId))))),
+    st.routine?.active ? h('p.small.muted', as ? `Counts as ${as.name} in your plan: it trains the same muscles.` : 'Your plan stays as it is.') : null,
+    exList(st, w, s.exercises, s.deload),
     firstText(firstTimes(st, w, s.exercises)) ? h('p.small.muted', firstText(firstTimes(st, w, s.exercises))) : null,
     h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', disabled: !s.exercises.length, onclick: () => { close(); startMine(id); } }, icon('play'), 'Start workout'))));
 }
@@ -250,15 +346,4 @@ export function lookMine(id) {
 function startMine(id) {
   const st = store.get();
   startWorkout(null, { quick: ready(st, find(id)) });
-}
-
-/** The ones to choose from. pick(id) runs once the sheet has closed. */
-export const mineRows = (st, close, pick = lookMine) => st.mine.map((w) => row(st, w, () => { close(); pick(w.id); }));
-
-/** Tapped on Home: the only one, or a choice. */
-export function pickMine(ctx) {
-  const st = store.get();
-  if (st.mine.length === 1) { lookMine(st.mine[0].id); return; }
-  sheet('My workouts', (close) => h('div.stack.tight', mineRows(st, close),
-    h('button.link-btn', { type: 'button', onclick: () => { close(); toCreate(ctx); } }, 'Create another')));
 }

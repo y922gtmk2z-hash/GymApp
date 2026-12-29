@@ -134,7 +134,7 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   const profile = session?.profileId ? profileOf(st, session.profileId) : equipment ? st.profiles.find((p) => kit(p.equipment) === kit(equipment)) || null : null;
   const w = {
     id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(quick?.extra ? { extra: true } : {}), ...(quick?.mine ? { mine: quick.mine } : {}), ...(equipment ? { equipment } : {}),
-    name: session?.name || 'Workout', goal: quick?.goal || plan?.goal || st.builder.goal, profileId: profile?.id || null, deload,
+    name: session?.name || 'Workout', goal: quick?.goal || session?.heft || plan?.goal || st.builder.goal, profileId: profile?.id || null, deload,
     note: '', exercises: [], cardio: [],
   };
   if (session) {
@@ -183,7 +183,7 @@ export function logPast(date, dayId = null) {
   const d = own || (dayId && st.routine.sessions.find((x) => x.id === dayId));
   const id = uid();
   const o = { profile: d ? profileOf(st, d.profileId) : null, deload: !!st.plans[weekStart(date)]?.deload, today: date, past: true };
-  const exercises = (d?.exercises || []).filter((e) => exById(st, e.exId)).map((e) => makeEntry(st, exById(st, e.exId), { ...e, goal: st.builder.goal }, o));
+  const exercises = (d?.exercises || []).filter((e) => exById(st, e.exId)).map((e) => makeEntry(st, exById(st, e.exId), { ...e, goal: d.heft || st.builder.goal }, o));
   openEdit({ id, editingId: id, adding: true, date, sessionId: d && !own ? pastId(now, d.id, date) : null, ...(own ? { mine: own.id } : {}), profileId: d?.profileId || null, place: d?.profileId || null, name: d?.name || 'Workout', note: '', cardio: [],
     exercises: exercises.map((e) => ({ ...e, suggestion: null, sets: e.sets.map((s) => ({ ...s, done: true })) })) });
 }

@@ -5,7 +5,8 @@ import { fromKg, isHarder, loadKind, roundDownToIncrement, toKg } from './units.
 import { LEGS, isTimed } from './data.js';
 import { cardsOf, daysApart } from './schedule.js';
 import { buildWith, isBodyLift, readyFor } from './ready.js';
-import { exerciseHistory, isAvailable, mainWeight, orderSession, repRest, repStep, roomSec } from './engine.js';
+import { exerciseHistory, isAvailable, mainWeight, orderSession, placeFor, repRest, repStep, roomSec } from './engine.js';
+import { isTheirs } from './routine.js';
 import { e1rmSeries, isBodyweightOnly, repsSeries, isWorking } from './stats.js';
 import { isAway, isAwayWeek } from './away.js';
 import { addDays, clone, daysBetween, weekStart } from './util.js';
@@ -357,6 +358,9 @@ export function asSet(value, ex, units, reps = 5) {
   return { kg, reps: kg ? Math.max(reps, Math.min(12, Math.ceil((value / kg - 1) * 30 - 0.25))) : reps };
 }
 
+/** The app's own workouts change before ones made to order. */
+const leaveBe = (d) => (isTheirs(d) ? 8 : 0);
+
 /**
  * Changes that make the weekly plan work towards a goal: the lift first, twice a week, in heavier sets. For applyEdits().
  * Before the first full rep, the closest lift with a weight goes in instead (buildEdits()), and stays when the lift itself joins it.
@@ -366,10 +370,10 @@ export function goalEdits(routine, g, { library, profiles, settings = {}, pace =
   if (!ex || !routine?.sessions.length) return [];
   if (fromNone(g, workouts)) return buildEdits(routine, ex, { library, profiles, settings, pace, blocked: blockedBy(g, workouts) });
   const has = routine.sessions.filter((d) => d.exercises.some((e) => e.exId === g.exId));
-  const can = routine.sessions.filter((d) => !has.includes(d) && isAvailable(ex, profiles.find((p) => p.id === d.profileId)));
+  const can = routine.sessions.filter((d) => !has.includes(d) && isAvailable(ex, placeFor(d, profiles)));
   const rr = repRest(g.kind === 'kg' ? 'strength' : 'general', ex.type, ex.id, settings);
   const heavy = g.kind === 'kg' && ex.type === 'compound';
-  const { on, add } = twiceRound(routine, has, can, (d) => (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1);
+  const { on, add } = twiceRound(routine, has, can, (d) => (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1 - leaveBe(d));
   const few = doesFew(g, ex, workouts);
   const edits = [];
   for (const d of on) {
@@ -381,7 +385,7 @@ export function goalEdits(routine, g, { library, profiles, settings = {}, pace =
       continue;
     }
     if (d.exercises[0].exId !== ex.id) edits.push({ type: 'first', dayId: d.id, exId: ex.id });
-    if (was.repMin !== reps.repMin || was.repMax !== reps.repMax) edits.push({ type: 'reps', dayId: d.id, exId: ex.id, ...reps });
+    if (!d.heft && (was.repMin !== reps.repMin || was.repMax !== reps.repMax)) edits.push({ type: 'reps', dayId: d.id, exId: ex.id, ...reps });
   }
   return edits;
 }
@@ -438,13 +442,13 @@ export function endEdits(routine, g, ctx) {
 function buildEdits(routine, ex, { library, profiles, settings, pace, blocked = [ex.id] }) {
   const edits = [];
   const at = routine.sessions.map((d) => {
-    const place = profiles.find((p) => p.id === d.profileId);
+    const place = placeFor(d, profiles);
     const with_ = buildWith(ex, library, (e) => isAvailable(e, place));
     const out = d.exercises.filter((e) => blocked.includes(e.exId)).map((e) => e.exId);
     const had = out.length > 0;
     const does = !!with_ && d.exercises.some((e) => e.exId === with_.id);
     if (with_) edits.push(...out.map((id, i) => (does || i ? { type: 'drop', dayId: d.id, exId: id } : { type: 'swap', dayId: d.id, exId: id, to: with_.id })));
-    return { d, by: with_, was: out[0], on: !!with_ && (had || does), score: (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1 };
+    return { d, by: with_, was: out[0], on: !!with_ && (had || does), score: (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1 - leaveBe(d) };
   });
   const of = (d) => at.find((x) => x.d === d);
   const { on, add: added } = twiceRound(routine, at.filter((x) => x.on).map((x) => x.d), at.filter((x) => !x.on && x.by).map((x) => x.d), (d) => of(d).score);
@@ -456,7 +460,7 @@ function buildEdits(routine, ex, { library, profiles, settings, pace, blocked = 
       continue;
     }
     if (d.exercises[0].exId !== (was ? by.id : swapped)) edits.push({ type: 'first', dayId: d.id, exId: by.id });
-    if (was?.repMin !== BUILD.repMin || was?.repMax !== BUILD.repMax) edits.push({ type: 'reps', dayId: d.id, exId: by.id, ...BUILD });
+    if (!d.heft && (was?.repMin !== BUILD.repMin || was?.repMax !== BUILD.repMax)) edits.push({ type: 'reps', dayId: d.id, exId: by.id, ...BUILD });
   }
   return edits;
 }
