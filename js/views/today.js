@@ -24,7 +24,7 @@ import { winOf, winState } from '../win.js';
 import { loadText, rangeText } from '../units.js';
 import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
-import { aboutTime, agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, goalTag, howBtn, library, supersetLabels } from './common.js';
+import { aboutTime, agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, howBtn, library, supersetLabels } from './common.js';
 
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -70,7 +70,9 @@ export function render(root, ctx) {
 
   const backup = away || st.activeWorkout ? null : backupLine(ctx, today);
 
-  const goal = homeGoal(st, today);
+  // Everything is said once: a goal the insight is about has no line of its own.
+  const mainGoal = homeGoal(st, today);
+  const goal = mainGoal && insight?.key.split(':')[1] === mainGoal.id ? null : mainGoal;
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
   const free = done && !st.activeWorkout;
@@ -222,9 +224,9 @@ function pastSheet(ctx, date) {
 const dayDetail = (st, s, name, facts, brief = false) => [s.exercises.length ? bodyFig(sessionLevels(st, s), '.small-fig') : null,
   h('span.grow', h('b', name), h('span.small.muted.num', facts.join(' · ')), s.exercises.length && !brief ? h('span.small.day-exs', [...new Set(s.exercises.map((e) => exName(st, e.exId)))].join(', ')) : null)];
 
-/** The days, under how many this week against the goal. Tap the top to change the goal, or a day for what's in it. next: show the next workout from the start, when the card above isn't about one. */
+/** The days, under how many this week against the goal. Tap the top to change the goal, or a day for what's in it. Today isn't named: the card above, or the line for what's done, says it. next: show the next workout from the start, when the card above isn't about one. */
 function weekCard(ctx, g, today, plan, main, next) {
-  const days = dayCells(ctx, today, plan, main);
+  const days = dayCells(ctx, today, plan, main).map((d) => (d.date === today ? { ...d, said: true } : d));
   return h('div.card.week-card',
     h('button.week-top', { type: 'button', 'aria-label': `${weekText(g)}.${g.streak ? ` ${g.streak} week streak.` : ''} Change your weekly goal`, onclick: () => weekGoalSheet(ctx, g, today) }, h('b.grow', weekText(g)), g.streak ? h('span.streak.num', icon('flame'), String(g.streak)) : null, icon('chev_r', '.go')),
     dayStrip(days, today, next ? days.find((d) => d.kind === 'plan') : null));
@@ -373,10 +375,10 @@ function sessionCard(ctx, s, { last, today }) {
     h('div.acts.plain-acts', sessionActs(ctx, s, { resume })));
 }
 
-/** What's in it. Shows as many lines as there's room for, so Home never needs scrolling for it. */
+/** What's in it. Shows as many lines as there's room for, so Home never needs scrolling for it. Goal lifts are marked everywhere but here: the goal has its own line below. */
 function heroList(st, s) {
   const rows = s.exercises.map((e) => [e.exId, `${e.sets} × ${rangeText(e)}`]);
-  return h('div.hero-list', rows.map(([id, text]) => h('div', h('span.ex-part', h('span.clip', exName(st, id)), goalTag(st, id)), h('span.num.muted', text))));
+  return h('div.hero-list', rows.map(([id, text]) => h('div', h('span.clip', exName(st, id)), h('span.num.muted', text))));
 }
 
 const atPlace = (name) => (/^home$/i.test(name) ? 'At home' : /^gym$/i.test(name) ? 'At the gym' : `At ${name}`);

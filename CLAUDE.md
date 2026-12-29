@@ -72,7 +72,7 @@ Every place that asks one of these uses the same function. Never work one out a 
 - Milestones, lighter weeks and the test day are derived, never stored. Never ask for less than they've done (`weeksAhead()`). The first active goal with `plan: true` sets the lighter weeks (`plan.forGoal`), which are calendar weeks (`lastLighterWeek()`).
 - Goals keep a day between two workouts with the same lift, rest cards counted (`twiceRound()`, `daysApart()`). All end through `finishGoal()`: `endEdits()` says what stays in the plan before the tap, with Undo.
 - Where one is heading is `outlook()`, and what to do about it `goalOptions()` (`js/coach.js`). It's only behind when the plan and the pace both say so. Put off on Home, it's back after 2 weeks (`late:<id>`).
-- Mark exercises from `goalRole()` with `goalLine()`, or `goalTag()` where only a name fits. Always say "Goal" in words. Smaller exercises aren't marked.
+- Mark exercises from `goalRole()` with `goalLine()`, or `goalTag()` where only a name fits (not on Home's main card). Always say "Goal" in words. Smaller exercises aren't marked.
 - Suggested ones are `suggestGoals()`/`recommend()`: quiet for 8 weeks after a no (`dismissed['goal:<exId>']`), and nothing starts by itself. Never for a lift that's short of its reps or easing back (`struggling()`).
 - A bodyweight goal can start from 0. Until a first full rep (`fromNone()`) it trains the closest weighted lift (`buildWith()`), a try is asked for when `readyFor()` says so (`dismissed['tried:<exId>']`, 3 weeks), then `moveOn()` asks before the real thing joins the plan.
 
@@ -91,6 +91,7 @@ Every place that asks one of these uses the same function. Never work one out a 
 
 ## Home
 - One screen: check it fits 390×763, with and without an insight, before adding anything. The strength bar, the insight, the workout whose turn it is, other ways to train side by side (`ways()`: Something else, My workouts, Quick workout), a goal, then the strip of days. With an insight the strip folds into half a line. Trends and records belong in Progress.
+- **Everything is said once.** The strip never names today (`said`): the main card or the Done today line does. The goal has no line while the insight is about it, and goal lifts aren't tagged on the main card.
 - **The strength bar** (`strengthBar()`) is always at the top, straight under the greeting, whatever else is there.
 - **One insight at most** (`js/views/insight.js`): what's happening, the numbers behind it, a button that acts on it and a way to put it off. Never fill the space, never add one without an action. `insights` (`banners.js`) is the order. Once one's answered nothing takes its place until tomorrow (`answeredToday()`), except a goal reached. The button is one tap only when it says exactly what will change (`act`).
 - **Backups** are a small line, not an insight: after 3 workouts, then every 8 or once a month, one day a week at most (`askBackup()`).

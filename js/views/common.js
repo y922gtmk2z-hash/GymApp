@@ -201,7 +201,7 @@ export function dayStrip(days, today, first = null) {
     return h(detail ? 'button.d' : 'div.d', { ...(detail ? { type: 'button', 'aria-expanded': 'false', onclick: () => show(shown === day ? null : day) } : { role: 'img' }),
       class: [kind && `day-${kind}`, day.extra && 'spare', date === today ? 'today' : date < today ? 'past' : ''].filter(Boolean).join(' '),
       'aria-current': date === today ? 'date' : null, 'aria-label': `${date === today ? 'Today' : fmtDate(date, { weekday: true })}${says ? `: ${says}` : ''}` },
-    h('span', label), h('strong', ic ? icon(ic) : '–'), h('span.what', kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
+    h('span', label), h('strong', ic ? icon(ic) : '–'), h('span.what', day.said ? '' : kind === 'rest' ? 'Rest' : kind === 'away' ? 'Away' : name || ''));
   }));
   if (first) show(first, true);
   requestAnimationFrame(() => { const t = strip.querySelector('.today'); if (t) strip.scrollLeft = t.offsetLeft - strip.firstChild.offsetLeft; });
