@@ -10,11 +10,12 @@ import { availableExercises, estimateSessionSec, repRest, pairSupersets, orderSe
  *   load       {muscle: sets} already planned on other days: untrained muscles go before covered ones
  *   avoid      exercise ids used on other days (chosen last, for variety)
  *   capOf(m)   most sets for one muscle in this session
+ *   lead       exercise ids that go before any others, shuffled or not: the ones that use the weights someone asked for
  *   slots      most exercises; maxSets most sets per exercise; restCap; warmupSec
  * Returns { exercises, warnings }.
  */
 export function fillSession({ minutes, muscles, equipment, goal = 'general', supersets = false, library, settings = {}, prefs = {}, shuffle = 0,
-  focus = {}, load = {}, avoid = [], capOf = () => Infinity, slots = 8, maxSets = 5, restCap = Infinity, warmupSec, pace = 0 }) {
+  focus = {}, load = {}, avoid = [], lead = [], capOf = () => Infinity, slots = 8, maxSets = 5, restCap = Infinity, warmupSec, pace = 0 }) {
   const warnings = [];
   const exclude = new Set(prefs.exclude || []);
   const fav = new Set(prefs.favourite || []);
@@ -28,8 +29,8 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
     // New to the week first, then favourites, then big lifts. Library order is preference order.
     const rank = (e) => (elsewhere.has(e.id) ? 4 : 0) + (fav.has(e.id) ? 0 : 2) + (e.type === 'compound' ? 0 : 1);
     const sorted = mine.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
-    const k = sorted.length ? shuffle % sorted.length : 0;
-    byMuscle[m] = [...sorted.slice(k), ...sorted.slice(0, k)];
+    const turned = (xs) => { const k = xs.length ? shuffle % xs.length : 0; return [...xs.slice(k), ...xs.slice(0, k)]; };
+    byMuscle[m] = [...turned(sorted.filter((e) => lead.includes(e.id))), ...turned(sorted.filter((e) => !lead.includes(e.id)))];
   }
   const none = wanted.filter((m) => !byMuscle[m].length);
   if (none.length) warnings.push(`No ${none.map((m) => MUSCLE_LABEL[m].toLowerCase()).join(' or ')} exercises for this equipment.`);

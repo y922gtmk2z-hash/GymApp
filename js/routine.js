@@ -148,11 +148,11 @@ export function retarget(routine, from, to, settings = {}, keep = []) {
 }
 
 /**
- * Change rest times for what's still to come: settings, the plan and workouts changed for next time. Returns {settings, routine, plans}.
+ * Change rest times for what's still to come: settings, the plan and workouts changed for next time. Returns {settings, routine, mine, plans}.
  * all: every exercise, replacing rests saved for single ones. exId: that exercise. type: one kind of lift, except where a rest was set by hand.
  */
 export function setRest(st, sec, { all = false, exId = null, type = null }) {
-  const s = clone({ settings: st.settings, routine: st.routine, plans: st.plans });
+  const s = clone({ settings: st.settings, routine: st.routine, mine: st.mine || [], plans: st.plans });
   const set = s.settings;
   const was = set.restDefaults[type];
   if (all) { set.restDefaults = { compound: sec, isolation: sec }; set.restOverrides = {}; }
@@ -160,7 +160,7 @@ export function setRest(st, sec, { all = false, exId = null, type = null }) {
   else set.restDefaults = { ...set.restDefaults, [type]: sec };
   const hit = (e) => all || (exId ? e.exId === exId : e.type === type && e.restSec === was && !set.restOverrides?.[e.exId]);
   const each = (xs) => { for (const e of xs || []) if (hit(e)) e.restSec = sec; };
-  for (const d of s.routine?.sessions || []) each(d.exercises);
+  for (const d of [...(s.routine?.sessions || []), ...s.mine]) each(d.exercises);
   for (const p of Object.values(s.plans)) for (const x of p.sessions) if (!x.date && !st.workouts.some((w) => w.sessionId === x.id)) each(x.exercises);
   return s;
 }

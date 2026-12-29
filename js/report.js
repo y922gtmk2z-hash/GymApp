@@ -27,7 +27,7 @@ export function report(st, today) {
   const sets = (list, id, timed) => setLinesText(list, u, timed).map((t) => (isAssisted(id) ? t.replace(` ${u} ×`, ` ${u} of help ×`) : body(id) ? t.replace(` ${u} ×`, ` ${u} added ×`) : t)).join('; ');
   const workouts = [...st.workouts].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (a.endedAt || 0) - (b.endedAt || 0)));
   const done = [...new Set(workouts.flatMap((w) => (w.exercises || []).map((e) => e.exId)))];
-  const used = [...new Set([...done, ...(st.routine?.sessions || []).flatMap((d) => d.exercises.map((e) => e.exId))])].map(byId).filter(Boolean);
+  const used = [...new Set([...done, ...[...(st.routine?.sessions || []), ...(st.mine || [])].flatMap((d) => d.exercises.map((e) => e.exId))])].map(byId).filter(Boolean);
   const names = (list) => list.map((e) => lower(e.name)).join(', ');
 
   const about = () => {
@@ -47,14 +47,16 @@ export function report(st, today) {
     const n = (x) => (g.kind === 'reps' ? countText(x, isTimed(g.exId)) : `${fmtWeight(x, u)} for 1 rep`);
     return `- ${name(g.exId)}: ${n(g.target)} by ${day(g.by)}. Started at ${g.kind === 'reps' ? '' : 'about '}${n(g.start)} on ${day(g.from)}.${g.done ? ` Ended ${day(g.done)}.` : ''}`;
   });
+  const whatsIn = (d) => ['', `### ${typed(d.name)}${place(d.profileId) ? ` (${place(d.profileId)})` : ''}`,
+    ...d.exercises.map((e) => `- ${name(e.exId)}: ${plural(e.sets, 'set')} of ${rangeText(e)}${rangeText(e).endsWith('sec') ? '' : ' reps'}${e.restSec ? `, ${e.restSec} sec rest` : ''}`)];
   const plan = () => {
     const r = st.routine;
     if (!r?.sessions?.length) return [];
     const title = (id) => typed(r.sessions.find((d) => d.id === id)?.name);
     return [`Workouts and rest days in order, then round again. If a day is missed, the next one waits: ${cardsOf(r).map((c) => (c.rest ? 'rest' : title(c.day))).join(' → ')}.`,
-      ...r.sessions.flatMap((d) => ['', `### ${title(d.id)}${place(d.profileId) ? ` (${place(d.profileId)})` : ''}`,
-        ...d.exercises.map((e) => `- ${name(e.exId)}: ${plural(e.sets, 'set')} of ${rangeText(e)}${rangeText(e).endsWith('sec') ? '' : ' reps'}${e.restSec ? `, ${e.restSec} sec rest` : ''}`)])];
+      ...r.sessions.flatMap(whatsIn)];
   };
+  const mine = () => (st.mine?.length ? ['Ones I made myself, to do on any day instead of what\'s planned.', ...st.mine.flatMap(whatsIn)] : []);
   const reading = () => {
     const kinds = (k) => used.filter((e) => loadKind(e) === k);
     const pairs = used.filter(isPair);
@@ -105,6 +107,7 @@ export function report(st, today) {
     ...part('About me', about()),
     ...part('Goals', goals()),
     ...part('My plan', plan()),
+    ...part('My own workouts', mine()),
     ...part('Each exercise so far', rows.length ? table(['Exercise', 'Sessions', 'First time', 'Latest', 'Best set', 'Estimated 1 rep max'], rows) : []),
     ...part('Every workout, oldest first', log().slice(1)),
   ].join('\n') + '\n';

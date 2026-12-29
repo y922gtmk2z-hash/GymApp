@@ -168,6 +168,7 @@ function endResting(r, { keep = false } = {}) {
     const fix = (xs, goal) => (sub ? Aw.keepSwap(xs, r.exId, sub, goal, s.settings) : Aw.bringBack(xs, r.exId));
     s.resting = keep ? s.resting.filter((x) => x.exId !== r.exId) : s.resting.map((x) => (x.exId === r.exId ? { ...x, back: todayFn() } : x));
     if (s.routine) s.routine.sessions = fix(s.routine.sessions, s.builder.goal);
+    s.mine = fix(s.mine, s.builder.goal);
     // The one that's next may have been changed by hand, so it isn't made afresh from the plan.
     const p = s.plans[weekStart(todayFn())];
     const open = openSessions(p, s.workouts);

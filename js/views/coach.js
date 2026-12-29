@@ -44,7 +44,7 @@ function choose(s, o, today, trial = 0) {
     return;
   }
   if (o.rest) {
-    const was = clone((({ settings, plans }) => ({ settings, plans }))(store.get()));
+    const was = clone((({ settings, plans, mine }) => ({ settings, plans, mine }))(store.get()));
     const undo = changePlan([], (x) => { say(s, 'yes', today)(x); for (const exId of o.rest.exIds) Object.assign(x, setRest(x, o.rest.sec, { exId })); });
     toast(`${o.rest.sec} sec rests from your next workout`, { action: 'Undo', ms: 7000, onAction: () => { undo(); store.commit((x) => { Object.assign(x, was); }); } });
     return;

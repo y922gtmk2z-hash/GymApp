@@ -8,7 +8,7 @@ import { recomputeAllPRs } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 16;
+export const VERSION = 17;
 
 /** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
@@ -41,6 +41,7 @@ export function defaults() {
     exercisePrefs: { exclude: [], favourite: [] },
     exerciseNotes: {},
     routine: null, // the user's own plan, see routine.js and rotation.js
+    mine: [], // workouts they made for themselves, see mine.js
     quick: { minutes: 30, muscles: ['chest', 'back', 'quads'], equipment: null, goal: 'general', supersets: false },
     game: { goals: [] }, // weekly training-day goals, see streak.js
     block: null,
@@ -250,6 +251,9 @@ MIGRATIONS[14] = (s) => ({ ...s, version: 15 });
 // Version 16: no records until an exercise's third session. The ones from first tries go.
 MIGRATIONS[15] = (s) => ({ ...s, version: 16, workouts: newRecords(s) });
 
+// Version 17: a list of workouts someone made for themselves.
+MIGRATIONS[16] = (s) => ({ ...s, version: 17, mine: s.mine ?? [] });
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -301,6 +305,7 @@ export function validate(s) {
   if (Array.isArray(s.workouts)) s.workouts.forEach((w, i) => {
     if (!w || typeof w.id !== 'string' || !isDate(w.date)) { err(`workouts[${i}] needs id and date`); return; }
     if (w.place != null && typeof w.place !== 'string') err(`workouts[${i}].place must be a profile id`);
+    if (w.mine !== undefined && typeof w.mine !== 'string') err(`workouts[${i}].mine must be a workout id`);
     if (w.extra !== undefined && typeof w.extra !== 'boolean') err(`workouts[${i}].extra must be true or false`);
     if (!Array.isArray(w.exercises)) { err(`workouts[${i}].exercises must be a list`); return; }
     w.exercises.forEach((e, j) => {
@@ -327,6 +332,8 @@ export function validate(s) {
     || [s.routine.from, s.routine.pick].some((x) => x !== undefined && (!isDate(x?.date) || !Number.isFinite(x?.at)))
     || (s.routine.round !== undefined && !isDate(s.routine.round))
     || (s.routine.since !== undefined && (!isDate(s.routine.since?.date) || !Number.isFinite(s.routine.since?.at))))) err('routine must be null or a list of workouts');
+  if (!Array.isArray(s.mine) || s.mine.some((d) => !isObj(d) || typeof d.id !== 'string' || typeof d.name !== 'string' || typeof d.profileId !== 'string' || !Number.isFinite(d.minutes)
+    || !Array.isArray(d.muscles) || !Array.isArray(d.exercises) || d.exercises.some((e) => typeof e?.exId !== 'string') || (d.kit !== undefined && !Array.isArray(d.kit)))) err('mine must be a list of workouts');
   for (const a of Array.isArray(s.away) ? s.away : (err('away must be a list'), [])) if (!isDate(a?.from) || !isDate(a?.to)) err('away needs from and to dates');
   for (const r of Array.isArray(s.resting) ? s.resting : (err('resting must be a list'), [])) if (typeof r?.exId !== 'string' || !isDate(r.since) || !isDate(r.until)) err('resting needs an exercise and dates');
   for (const g of Array.isArray(s.liftGoals) ? s.liftGoals : (err('liftGoals must be a list'), [])) if (typeof g?.exId !== 'string' || !isDate(g.from) || !isDate(g.by) || !Number.isFinite(g.start) || !Number.isFinite(g.target)) err('liftGoals needs an exercise, numbers and dates');

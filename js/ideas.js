@@ -10,9 +10,9 @@ import { activeGoals, fromNone, notYet } from './goals.js';
 import { activeTrial } from './trends.js';
 import { daysBetween } from './util.js';
 
-/** Exercises to keep quiet about: kit many gyms don't have, or a hard move, until it's been done, or is in the plan, a goal or a favourite. And what can't be done yet (notYet()). */
-export function quietIds({ workouts = [], routine = null, liftGoals = [], exercisePrefs = {} }) {
-  const chosen = [...(exercisePrefs.favourite || []), ...(routine?.sessions || []).flatMap((d) => d.exercises.map((e) => e.exId))];
+/** Exercises to keep quiet about: kit many gyms don't have, or a hard move, until it's been done, or is in the plan, one of their own workouts, a goal or a favourite. And what can't be done yet (notYet()). */
+export function quietIds({ workouts = [], routine = null, mine = [], liftGoals = [], exercisePrefs = {} }) {
+  const chosen = [...(exercisePrefs.favourite || []), ...[...(routine?.sessions || []), ...mine].flatMap((d) => d.exercises.map((e) => e.exId))];
   const known = new Set([...chosen, ...activeGoals(liftGoals).map((g) => g.exId),
     ...workouts.flatMap((w) => (w.exercises || []).filter((e) => (e.sets || []).some(isWorking)).map((e) => e.exId))]);
   return [...new Set([...LIBRARY.filter((e) => e.seldom && !known.has(e.id)).map((e) => e.id), ...notYet({ goals: liftGoals, workouts, known: chosen })])];

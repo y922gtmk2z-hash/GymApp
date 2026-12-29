@@ -15,6 +15,7 @@ import { STYLES, addRest, addWorkout, editDay, setupWizard } from './setup.js';
 import { coachCard, trialNote } from './coach.js';
 import { awayNext, awayRow, openAway } from './away.js';
 import { balanceCard, topUpRow } from './balance.js';
+import { mineSection } from './mine.js';
 import { perWeek, plannedSets } from '../balance.js';
 import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscleText, planCtx, volRow, dragGrip, agoText, library } from './common.js';
 
@@ -22,6 +23,9 @@ export function render(root, ctx) {
   const st = ctx.state;
   const today = todayFn();
   ctx.setTitle('Plan');
+  const mine = ctx.params[0] === 'mine';
+  root.append(h('div.plan-which', segmented({ label: 'Workouts', value: mine, options: [{ value: false, label: 'Planned' }, { value: true, label: 'My workouts' }], onChange: (v) => ctx.navigate(v ? 'plan/mine' : 'plan') })));
+  if (mine) { root.append(mineSection(st)); return; }
   const plan = ensurePlan();
   if (!plan) {
     root.append(h('div.card', empty('No plan yet', 'Choose how often you train and what to work on. The exercises are filled in for you.',
@@ -304,13 +308,15 @@ function openBuilder() {
     const st = store.get();
     // The plan follows the new goal. Workouts edited by hand keep their exercises.
     const same = MUSCLES.every((m) => (d.focus[m] === 'priority') === (st.builder.focus[m] === 'priority'));
-    let routine = R.retarget(st.routine, st.builder.goal, d.goal, st.settings, lifts.map((g) => g.exId));
+    const to = (x) => R.retarget(x, st.builder.goal, d.goal, st.settings, lifts.map((g) => g.exId));
+    let routine = to(st.routine);
     if (!same) routine = R.refresh(routine, { ...planCtx(st, d.goal), focus: d.focus, supersets: !!d.supersets });
     if (!!d.supersets !== !!st.builder.supersets) routine = R.setSupersets(routine, !!d.supersets, d.goal);
     const startWeek = running?.weeks === d.weeks ? running.startWeek : wk;
     const ends = (b) => (b?.deloadLast ? addDays(b.startWeek, 7 * (b.weeks - 1)) : null);
     store.commit((s) => {
       s.routine = routine;
+      s.mine = to({ sessions: st.mine }).sessions;
       s.builder = { ...s.builder, goal: d.goal, focus: { ...d.focus }, supersets: !!d.supersets };
       // A lighter week the old block had coming goes with it.
       if (running && s.lastDeloadWeek === ends(running) && s.lastDeloadWeek > wk) s.lastDeloadWeek = null;

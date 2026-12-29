@@ -9,6 +9,7 @@ import { rangeText } from '../units.js';
 import { today as todayFn, clone, weekStart } from '../util.js';
 import { aboutTime, goalLine, library, exById, exIcon, exName, bodyFig, sessionLevels, icon, muscleText, profileOf, supersetLabels, howBtn, prefsOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, swapPicker } from './edit.js';
+import { saveMine } from './mine.js';
 import { quickCardio, startWorkout } from './workout.js';
 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
@@ -99,7 +100,8 @@ export function quickSheet() {
         h('div.row.nowrap', h('button.btn', { type: 'button', onclick: () => { if (made) offer(); else ask(); top(); } }, 'Back'),
           h('button.btn.grow', { type: 'button', onclick: () => { d.shuffle++; if (made) preview(ready(d.shuffle).find((x) => x.key === made)?.session || session, [], { made }); else build(); } }, icon('shuffle'), 'Shuffle'),
           h('button.btn.grow', { type: 'button', onclick: () => edit(session, warnings, { made }) }, icon('edit'), 'Edit')),
-        h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); startWorkout(null, { quick: session, equipment: kit }); } }, icon('play'), 'Start workout'))));
+        h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); startWorkout(null, { quick: session, equipment: kit }); } }, icon('play'), 'Start workout'),
+        h('button.link-btn', { type: 'button', onclick: (e) => { e.target.disabled = true; saveMine(session, made ? place.id : (s.profiles.find((p) => same(kitOf(p), kit)) || place).id, kit); } }, 'Save to My workouts'))));
     top();
   };
 

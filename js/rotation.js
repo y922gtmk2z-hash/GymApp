@@ -29,6 +29,12 @@ function dayLike(w, st) {
   return fits.sort((a, b) => b.ms.length - a.ms.length)[0]?.id || null;
 }
 
+/** The workout in the plan that doing these exercises would count as, or null. */
+export function countsAs(st, exIds) {
+  const id = dayLike({ exercises: exIds.map((exId) => ({ exId, sets: [{ done: true, reps: 1 }] })) }, st);
+  return st.routine?.sessions.find((d) => d.id === id) || null;
+}
+
 /** A short one from Quick workout is on top of the plan, so it never takes a planned workout's turn. More exercises added make it a workout like any other. */
 const isExtra = (w) => !!w.extra && (w.exercises || []).filter((e) => (e.sets || []).some(isWorking)).length <= 3;
 

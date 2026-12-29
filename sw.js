@@ -1,6 +1,6 @@
 // Service worker: versioned precache, cache-first, update on next load.
 // Bump VERSION whenever any file in SHELL changes (see CLAUDE.md).
-const VERSION = 98;
+const VERSION = 99;
 const CACHE = `gym-v${VERSION}`;
 
 const SHELL = [
@@ -30,7 +30,7 @@ const SHELL = [
   './js/data.js',
   './js/loading.js',
   './js/counting.js',
-  './js/ideas.js',
+  './js/ideas.js', './js/mine.js',
   './js/level.js',
   './js/engine.js',
   './js/stats.js',
@@ -40,7 +40,7 @@ const SHELL = [
   './js/views/strength.js',
   './js/views/banners.js',
   './js/views/edit.js',
-  './js/views/quick.js', './js/views/setup.js', './js/views/away.js', './js/views/balance.js', './js/views/coach.js', './js/views/goals.js',
+  './js/views/quick.js', './js/views/mine.js', './js/views/setup.js', './js/views/away.js', './js/views/balance.js', './js/views/coach.js', './js/views/goals.js',
   './js/views/common.js',
   './js/views/today.js',
   './js/views/workout.js',

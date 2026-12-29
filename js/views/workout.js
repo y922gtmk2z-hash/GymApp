@@ -128,12 +128,12 @@ export async function startWorkout(sessionId, { minutes = null, quick = null, eq
   const found = sessionId ? findSession(st, sessionId) : { plan: null, session: null };
   const plan = found.plan;
   const session = quick || (found.session && minutes ? E.shortenSession(found.session, minutes, plan.focus, E.paceOf(st.workouts)) : found.session);
-  const deload = !!plan?.deload;
+  const deload = !!(plan?.deload || quick?.deload);
   // A quick workout with a place's kit is done at that place.
   const kit = (xs) => STRENGTH_EQUIPMENT.filter((t) => t !== 'bodyweight' && xs.includes(t)).join();
   const profile = session?.profileId ? profileOf(st, session.profileId) : equipment ? st.profiles.find((p) => kit(p.equipment) === kit(equipment)) || null : null;
   const w = {
-    id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(quick?.extra ? { extra: true } : {}), ...(equipment ? { equipment } : {}),
+    id: uid(), date: todayFn(), startedAt: Date.now(), sessionId: session?.id || null, named: !!quick, ...(quick?.extra ? { extra: true } : {}), ...(quick?.mine ? { mine: quick.mine } : {}), ...(equipment ? { equipment } : {}),
     name: session?.name || 'Workout', goal: quick?.goal || plan?.goal || st.builder.goal, profileId: profile?.id || null, deload,
     note: '', exercises: [], cardio: [],
   };
@@ -174,16 +174,17 @@ export function editWorkout(id) {
   openEdit(copy);
 }
 
-/** A workout that was done but not logged. dayId: which one in the plan, with what it would have asked for that day filled in, or null for an empty one. */
+/** A workout that was done but not logged. dayId: which one in the plan, or of their own, with what it would have asked for that day filled in, or null for an empty one. */
 export function logPast(date, dayId = null) {
   if (!canEdit()) return;
   const now = store.get();
   const st = { ...now, workouts: now.workouts.filter((w) => w.date <= date) };
-  const d = dayId && st.routine.sessions.find((x) => x.id === dayId);
+  const own = dayId && st.mine.find((x) => x.id === dayId);
+  const d = own || (dayId && st.routine.sessions.find((x) => x.id === dayId));
   const id = uid();
   const o = { profile: d ? profileOf(st, d.profileId) : null, deload: !!st.plans[weekStart(date)]?.deload, today: date, past: true };
   const exercises = (d?.exercises || []).filter((e) => exById(st, e.exId)).map((e) => makeEntry(st, exById(st, e.exId), { ...e, goal: st.builder.goal }, o));
-  openEdit({ id, editingId: id, adding: true, date, sessionId: d ? pastId(now, d.id, date) : null, profileId: d?.profileId || null, place: d?.profileId || null, name: d?.name || 'Workout', note: '', cardio: [],
+  openEdit({ id, editingId: id, adding: true, date, sessionId: d && !own ? pastId(now, d.id, date) : null, ...(own ? { mine: own.id } : {}), profileId: d?.profileId || null, place: d?.profileId || null, name: d?.name || 'Workout', note: '', cardio: [],
     exercises: exercises.map((e) => ({ ...e, suggestion: null, sets: e.sets.map((s) => ({ ...s, done: true })) })) });
 }
 
@@ -321,7 +322,7 @@ function render() {
     list.append(open ? exerciseCard(st, w, e, i, next, labels[i]) : collapsedCard(st, w, e, i, labels[i]));
   });
   dragToReorder(list, reorder);
-  if (w.editingId) body.append(field('Date', h('input', { type: 'date', value: w.date, max: todayFn(), onchange: (ev) => { const d = ev.target.value; if (d && d <= todayFn()) commitAW((a) => { a.date = d; }); render(); } }), w.adding && w.exercises.length ? 'Filled in with what your plan asked for. Change anything that was different.' : null));
+  if (w.editingId) body.append(field('Date', h('input', { type: 'date', value: w.date, max: todayFn(), onchange: (ev) => { const d = ev.target.value; if (d && d <= todayFn()) commitAW((a) => { a.date = d; }); render(); } }), w.adding && w.exercises.length ? 'Filled in with what it asked for. Change anything that was different.' : null));
   const feel = feelCard(st, w);
   if (feel) body.append(feel);
   if (w.exercises.length) body.append(list);
@@ -1223,7 +1224,7 @@ function changeRest(i, sec, all, message = null) {
   const st = store.get();
   const editing = !!aw().editingId;
   const exId = aw().exercises[i].exId;
-  const before = clone({ settings: st.settings, routine: st.routine, plans: st.plans, rests: aw().exercises.map((e) => e.restSec) });
+  const before = clone({ settings: st.settings, routine: st.routine, mine: st.mine, plans: st.plans, rests: aw().exercises.map((e) => e.restSec) });
   commitAW((a, s) => {
     Object.assign(s, R.setRest(s, sec, { all, exId: all ? null : exId }));
     if (editing) return; // a past workout keeps the rests it had
@@ -1579,7 +1580,7 @@ async function finish() {
   const name = autoName(w, st);
   if (w.editingId) {
     // How long one added afterwards took isn't known.
-    const orig = st.workouts.find((x) => x.id === w.editingId) || { id: w.id, startedAt: null, endedAt: now, durationSec: null, sessionId: w.sessionId, place: w.place, prs: [] };
+    const orig = st.workouts.find((x) => x.id === w.editingId) || { id: w.id, startedAt: null, endedAt: now, durationSec: null, sessionId: w.sessionId, ...(w.mine ? { mine: w.mine } : {}), place: w.place, prs: [] };
     const saved = { ...orig, date: w.date, name, note: w.note || '', exercises, cardio };
     store.commit((s) => { s.workouts = putWorkout(s.workouts, saved); s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true, finished: saved.id });
     closeOverlay();
@@ -1587,7 +1588,7 @@ async function finish() {
     return;
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((end - w.startedAt) / 1000),
-    sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}) };
+    sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}), ...(w.mine ? { mine: w.mine } : {}) };
   const win = todaysWin(st, w);
   const less = w.deload ? [] : wentLight(st, w.exercises, library(st), saved.place);
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));

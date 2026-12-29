@@ -258,7 +258,7 @@ function renderProfiles(root, ctx) {
 }
 
 function profileInUse(st, id) {
-  if (st.routine?.sessions.some((d) => d.profileId === id)) return true;
+  if ([...(st.routine?.sessions || []), ...st.mine].some((d) => d.profileId === id)) return true;
   return Object.values(st.plans).some((p) => openSessions(p, st.workouts).some((s) => s.profileId === id || s.usual?.profileId === id));
 }
 

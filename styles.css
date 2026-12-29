@@ -664,6 +664,13 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 .hero-list > div { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .92rem; line-height: 1.25; }
 .week-card { gap: 10px; overflow: clip; padding: 12px 14px; }
 .week-top { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: .95rem; color: inherit; cursor: pointer; }
+/* Planned or My workouts, at the top of Plan. */
+.plan-which { margin-bottom: 12px; }
+/* Three ways to train side by side: the icon goes over the words. */
+html:not(.big-text) .home-split.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html:not(.big-text) .home-split.three .home-line { flex-direction: column; justify-content: center; gap: 4px; min-height: 58px; padding: 6px 4px; text-align: center; font-size: .88rem; }
+html:not(.big-text) .home-split.three .home-line > .ic:first-child { color: var(--accent); }
+html:not(.big-text) .home-split.three .grow { flex: none; }
 /* After finishing and on a rest day, the card takes some of the spare height. */
 @media (min-width: 375px) { html:not(.big-text) .home > :is(.hero.is-done, .hero.rest-day) { flex: 1 0 auto; max-height: 300px; justify-content: space-between; } }
 .home-split .home-line:only-child { grid-column: 1 / -1; }
