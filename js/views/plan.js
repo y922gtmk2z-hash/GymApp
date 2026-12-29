@@ -1,4 +1,4 @@
-// Plan tab: the workouts in the order they come round. Also editing one for next time only, and the plan's goal. Setting up and changing the plan itself is in setup.js.
+// Workouts tab (#/plan): the suggested workouts in the order they come round. Also editing one for next time only, and the plan's goal. Setting up and changing the plan itself is in setup.js.
 import { h, segmented, sheet, toast, empty, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import { MUSCLES, MUSCLE_LABEL } from '../data.js';
@@ -22,9 +22,9 @@ import { exName, profileOf, sessionMinutes, icon, bodyFig, sessionLevels, muscle
 export function render(root, ctx) {
   const st = ctx.state;
   const today = todayFn();
-  ctx.setTitle('Plan');
+  ctx.setTitle('Workouts');
   const mine = ctx.params[0] === 'mine';
-  root.append(h('div.plan-which', segmented({ label: 'Workouts', value: mine, options: [{ value: false, label: 'Planned' }, { value: true, label: 'My workouts' }], onChange: (v) => ctx.navigate(v ? 'plan/mine' : 'plan') })));
+  root.append(h('div.plan-which', segmented({ label: 'Workouts', value: mine, options: [{ value: false, label: 'Suggested' }, { value: true, label: 'My workouts' }], onChange: (v) => ctx.navigate(v ? 'plan/mine' : 'plan') })));
   if (mine) { root.append(mineSection(st)); return; }
   const plan = ensurePlan();
   if (!plan) {

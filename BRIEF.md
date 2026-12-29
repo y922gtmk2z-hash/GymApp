@@ -37,7 +37,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work. Forearms are there to pick, but never expected.
 - **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it, and it says what it couldn't fix. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
-- **My workouts:** make your own, name them, and do one instead on any day. They sit apart from the planned ones, so rest days and targets don't change, and the planned workout waits unless yours trains the same muscles.
+- **My workouts:** make your own, name them, and do one instead on any day. They sit apart from the suggested ones, so rest days and targets don't change, and the suggested workout waits unless yours trains the same muscles. The app takes them in all the same: if yours tired the muscles that are up next, it offers a different workout first the day after.
 - **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
 ### The workout
@@ -70,7 +70,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home
-One screen, no scrolling: how strong you are, at most one insight, the workout that's next, then three other ways to train (something else, my workouts, a quick one), and the days: what's planned on each for a week ahead, and what was done by scrolling back. Days past the weekly goal are faint, so three days a week never looks like six. The dates ahead are a forecast. They move along when a day is missed. Nothing is said twice.
+One screen, no scrolling: how strong you are, at most one insight, today's workout, then the other choices (one of my own, something else, or rest today), and the days: what's planned on each for a week ahead, and what was done by scrolling back. Days past the weekly goal are faint, so three days a week never looks like six. The dates ahead are a forecast. They move along when a day is missed. Nothing is said twice.
 
 ### Secondary
 Body weight, waist and cardio can be logged. They don't drive the plan.

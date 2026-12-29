@@ -75,15 +75,16 @@ export function render(root, ctx) {
   const goal = mainGoal && insight?.key.split(':')[1] === mainGoal.id ? null : mainGoal;
   // What's been done today isn't offered again until tomorrow.
   const then = todo.filter((s) => s !== main && s.id !== st.activeWorkout?.sessionId && last[s.dayId]?.date !== today);
-  const free = done && !st.activeWorkout;
+  // Nothing to rest from once something's been lifted, and an insight can offer it instead.
+  const canRest = main && insight?.key !== 'tired:rest' && !did.some((w) => w.exercises?.length);
   const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // A backup to do takes this line's room, or sits beside the goal, so Home stays one screen.
     backup && (insight || !goal) ? backupRow(backup) : null,
-    // On a rest day, Train anyway has all of these.
-    rest ? null : free ? ways([todo[0] ? tomorrowBtn(isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow) : null, mineBtn(ctx), quickBtn()])
-      : done ? null : ways([line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today, { canRest: !!plan && !away && !running && !st.activeWorkout }) }), ...(st.activeWorkout ? [] : [mineBtn(ctx), quickBtn()])]),
+    // On a rest day, Train anyway has all of these. Mid-workout there's only carrying on.
+    rest || st.activeWorkout ? null : done ? ways([todo[0] ? tomorrowBtn(isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow) : null, line('plus', 'Do more', { onclick: () => moreSheet(ctx) })])
+      : ways([mineBtn(ctx), line('swap', 'Something else', { onclick: () => elseSheet(ctx, then, last, today) }), canRest ? line('moon', 'Rest today', { onclick: () => takeRest(today) }) : null]),
     insight ? h('div.home-split', weekLine(ctx, g, today, () => dayCells(ctx, today, plan, main?.dayId || null)), goalHalf)
       : goal && backup ? h('div.home-split', goalHalf, backupRow(backup, true))
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
@@ -100,8 +101,7 @@ const line = (ic, text, { onclick, end = null, label = null, tone = '' }) => h('
 const weekText = (g) => (g.week.away ? 'Week paused' : g.week.hit ? `Weekly goal met: ${g.week.days} of ${g.week.goal} days` : `${g.week.days} of ${g.week.goal} days this week`);
 
 /** Other things to do today, side by side. */
-const ways = (list) => { const xs = list.filter(Boolean); return h('div.home-split', { class: xs.length === 3 ? 'three' : '' }, xs); };
-const quickBtn = () => line('bolt', 'Quick workout', { onclick: () => quickSheet() });
+const ways = (list) => h('div.home-split.ways', list.filter(Boolean));
 /** The ones they made themselves, or a way to make the first. */
 const mineBtn = (ctx) => (ctx.state.mine.length ? line('dumbbell', 'My workouts', { onclick: () => pickMine(ctx) }) : line('plus', 'Create workout', { onclick: () => toCreate(ctx) }));
 
@@ -116,10 +116,13 @@ function restCard(ctx, todo, last, today, chosen) {
 function trainSheet(ctx, todo, last, today) {
   sheet('Train anyway', (close) => h('div.stack',
     h('p.small.muted', 'Take a look at any of them. It stays a rest day until you start one.'),
-    todo.length ? h('div.stack.tight', h('h3.group', 'Planned workouts'), todo.map((s, i) => sessionRow(ctx.state, s, last, today, { next: !i, onclick: () => { close(); lookSheet(ctx, s.id, i ? { where: 'In your plan' } : {}); } }))) : null,
-    h('div.stack.tight', h('h3.group', 'My workouts'), ctx.state.mine.length ? mineRows(ctx.state, close) : h('button.btn.block', { type: 'button', onclick: () => { close(); toCreate(ctx); } }, icon('plus'), 'Create workout')),
-    otherWays(ctx, close)));
+    todo.length ? h('div.stack.tight', h('h3.group', 'Suggested'), todo.map((s, i) => sessionRow(ctx.state, s, last, today, { next: !i, onclick: () => { close(); lookSheet(ctx, s.id, i ? { where: 'In your plan' } : {}); } }))) : null,
+    ownWorkouts(ctx, close), otherWays(ctx, close)));
 }
+const ownWorkouts = (ctx, close) => h('div.stack.tight', h('h3.group', 'My workouts'), ctx.state.mine.length ? mineRows(ctx.state, close) : h('button.btn.block', { type: 'button', onclick: () => { close(); toCreate(ctx); } }, icon('plus'), 'Create workout'));
+
+/** More after a workout. The next suggested one is in the strip of days, or waits for its turn. */
+const moreSheet = (ctx) => sheet('Do more', (close) => h('div.stack', ownWorkouts(ctx, close), otherWays(ctx, close)));
 
 /** Everything done today, whether or not it was in the plan. */
 function doneCard(ctx, did) {
@@ -308,8 +311,8 @@ const cardioBtn = (ctx, close) => h('button.quick-btn', { type: 'button', onclic
 const otherWays = (ctx, close) => h('div.quick-row',
   h('button.quick-btn.main', { type: 'button', onclick: () => { close(); quickSheet(); } }, icon('bolt'), h('span', h('b', 'Quick workout'), h('small', 'Made for you now'))), cardioBtn(ctx, close));
 
-/** Not this workout: another from the plan, cardio or a rest. Quick workout has its own button beside this one. */
-function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
+/** Not this workout: another suggested one, a quick one or cardio. */
+function elseSheet(ctx, others, last, today) {
   const st = ctx.state;
   sheet('Something else', (close) => {
     const row = (s) => sessionRow(st, s, last, today, { onclick: () => {
@@ -320,8 +323,8 @@ function elseSheet(ctx, others, last, today, { canRest = false } = {}) {
       toast(`${s.name} is next`, { action: 'Undo', ms: 7000, onAction: () => ctx.commit((x) => { x.routine = routine; }) });
     } });
     return h('div.stack',
-      others.length && !st.activeWorkout ? h('div.stack.tight', h('h3.group', 'Planned workouts'), h('p.small.muted', 'It goes first, and the others keep their turn.'), others.map(row)) : null,
-      h('div.quick-row', cardioBtn(ctx, close), canRest ? h('button.quick-btn', { type: 'button', onclick: () => { close(); takeRest(today); } }, icon('moon'), h('span', h('b', 'Rest today'), h('small', 'Your plan waits'))) : null));
+      others.length ? h('div.stack.tight', h('h3.group', 'Suggested'), h('p.small.muted', 'It goes first, and the others keep their turn.'), others.map(row)) : null,
+      otherWays(ctx, close));
   });
 }
 
@@ -371,7 +374,7 @@ function sessionCard(ctx, s, { last, today }) {
         winLine(st, s, today) || h('div.small.muted', trainedLine(st, s, today, last))),
       bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     heroList(st, s),
-    h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : 'Start workout'),
+    h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, 'aria-label': `${resume ? 'Resume workout' : 'Today\'s workout'}: ${s.name}`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : 'Today\'s workout'),
     h('div.acts.plain-acts', sessionActs(ctx, s, { resume })));
 }
 

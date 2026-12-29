@@ -4,12 +4,13 @@ import { LEGS, MUSCLES, findExercise, needsWork, setShares } from './data.js';
 import { cleanGroups, estimateSessionSec, isAvailable, maxExercises, weeklyTargets, worthwhile, WARMUP_SEC, SEC_PER_SET, CHANGEOVER_SEC } from './engine.js';
 import { cardsOf, daysApart, mostDays, mostOf, newCard } from './schedule.js';
 import { fillDay, newDay, setExercises, list as L } from './routine.js';
-import { cardsNow, lastDone } from './rotation.js';
+import { cardsNow, lastDone, openSessions, pickedSince, restOn, upNext } from './rotation.js';
+import { isWorking } from './stats.js';
 import { activeGoals, goalEdits, goalRole, liftFor, notYet, tooSoon } from './goals.js';
 import { applyEdits } from './coach.js';
 import { keepIds } from './ideas.js';
 import { goalFor } from './streak.js';
-import { clone, daysBetween, weekStart } from './util.js';
+import { addDays, clone, daysBetween, weekStart } from './util.js';
 
 /** Muscles that go well together, so a workout stays about something. Core goes anywhere. */
 const WITH = { chest: ['shoulders', 'triceps'], back: ['biceps'], shoulders: ['chest', 'triceps'], biceps: ['back', 'triceps', 'forearms'], triceps: ['chest', 'shoulders', 'biceps', 'forearms'], forearms: ['back', 'biceps', 'triceps'], core: MUSCLES,
@@ -112,6 +113,27 @@ function clashes(cards, load) {
     if (both.length) out.push({ a, b, muscles: both.filter(([, x]) => x >= CLOSE).map(([m]) => m), bad: sum(both, ([, x]) => x - 2.5) });
   }
   return out;
+}
+
+/**
+ * Did a workout of their own yesterday leave the next one's muscles tired? {muscles, next, instead: a workout that isn't hard on them, or null}, or null.
+ * The plan's own workouts are spaced already, and one picked by hand is up to them.
+ */
+export function tiredNext(st, today, library) {
+  if (!st.routine?.active || st.workouts.some((w) => w.date === today && w.exercises?.length) || restOn(st, today, today) || pickedSince(st, today)) return null;
+  const done = st.workouts.filter((w) => w.date === addDays(today, -1));
+  const work = (ws) => loads({ exercises: ws.flatMap((w) => w.exercises || []).filter((e) => !e.eased).flatMap((e) => {
+    const sets = (e.sets || []).filter(isWorking).length;
+    return sets ? [{ exId: e.exId, muscle: (library.find((x) => x.id === e.exId) || findExercise(e.exId))?.primary, sets }] : [];
+  }) }, library);
+  const tired = (was, d) => clashes([{ day: 'was' }, { day: d.id }], { was, [d.id]: loads(d, library) }).find((c) => c.a === 'was')?.muscles || [];
+  // As it stands this week: anything changed for next time counts.
+  const open = openSessions(st.plans[weekStart(today)], st.workouts);
+  const [next, ...others] = upNext(st, today).map((d) => ({ ...d, exercises: (open.find((s) => s.dayId === d.id) || d).exercises }));
+  const muscles = next ? tired(work(done.filter((w) => !w.sessionId)), next) : [];
+  if (!muscles.length) return null;
+  const all = work(done);
+  return { muscles, next, instead: others.find((d) => !tired(all, d).length) || null };
 }
 
 const orders = (xs) => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));

@@ -1,4 +1,4 @@
-// My workouts: made and changed in Plan, picked on Home. The rules are in js/mine.js.
+// My workouts: made and changed in the Workouts tab, picked on Home. The rules are in js/mine.js.
 import { h, field, sheet, segmented, toast, chipScroll } from '../ui.js';
 import * as store from '../store.js';
 import * as M from '../mine.js';
@@ -20,11 +20,11 @@ const ready = (st, w) => M.readyMine(w, planCtx(st), { resting: st.resting, delo
 const row = (st, w, onclick) => h('button.swap-row', { type: 'button', onclick }, bodyFig(sessionLevels(st, w), '.small-fig'),
   h('span.grow', h('b', w.name), h('span.small.muted', `${sessionMinutes(w)} min · ${lastTime(st, w.id)}`)));
 
-// ---------- Plan ----------
+// ---------- Workouts tab ----------
 
 let making = false; // come from Home to make one
 
-/** From Home: to My workouts in Plan, with a new one open. */
+/** From Home: to My workouts in the Workouts tab, with a new one open. */
 export function toCreate(ctx) {
   making = true;
   ctx.navigate('plan/mine');
@@ -152,7 +152,7 @@ export function lookMine(id) {
   const close = sheet(w.name, h('div.stack',
     h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'), h('div', h('b', 'My workout'), h('div.muted', aboutTime(s)), h('div.muted', lastTime(st, id).replace(/^./, (c) => c.toUpperCase())))),
     h('div.acts.plain-acts', h('button.act', { type: 'button', onclick: () => { close(); setTimeout(() => editMine(id, { done: lookMine })); } }, icon('edit'), 'Edit')),
-    st.routine?.active ? h('p.small.muted', as ? `Counts as ${as.name} in your plan: it trains the same muscles.` : 'Your planned workout stays next.') : null,
+    st.routine?.active ? h('p.small.muted', as ? `Counts as ${as.name} in your plan: it trains the same muscles.` : 'Your suggested workout stays next.') : null,
     h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
       h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId))))),
     h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', disabled: !s.exercises.length, onclick: () => { close(); startMine(id); } }, icon('play'), 'Start workout'))));

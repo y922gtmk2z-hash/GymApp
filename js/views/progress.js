@@ -34,7 +34,7 @@ const fmtMetric = (def, v, units) => (v === null || v === undefined ? '–' : `$
 
 export function render(root, ctx) {
   const st = ctx.state;
-  if (ctx.params[0] === 'history') { ctx.setTitle('Workouts', { back: '#/progress' }); renderHistory(root, ctx); return; }
+  if (ctx.params[0] === 'history') { ctx.setTitle('Past workouts', { back: '#/progress' }); renderHistory(root, ctx); return; }
   if (ctx.params[0] === 'lift') { renderLift(root, ctx, decodeURIComponent(ctx.params[1] || '')); return; }
   ctx.setTitle('Progress');
   if (ui.tab === 'body') ctx.setActions(h('button.btn.small', { type: 'button', onclick: () => checkInSheet() }, 'Check in'));

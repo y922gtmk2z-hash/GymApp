@@ -1,14 +1,16 @@
-// The card at the top of Plan when the plan really needs a change: what's wrong, one tap to fix it. The rules are in ../balance.js.
+// When the plan really needs a change, a card at the top of the Workouts tab: what's wrong, one tap to fix it. And on Home, when a workout
+// of their own has tired the muscles that are up next. The rules are in ../balance.js.
 import { h, sheet, toast } from '../ui.js';
 import * as store from '../store.js';
-import { CHECK_QUIET, planCheck, topUp } from '../balance.js';
+import { CHECK_QUIET, planCheck, tiredNext, topUp } from '../balance.js';
 import { daysApart } from '../schedule.js';
 import { MUSCLE_LABEL, muscleGroups } from '../data.js';
 import { rangeText } from '../units.js';
 import { clone, listed, lower, today as todayFn } from '../util.js';
 import { arrange } from '../rotation.js';
 import { coachArgs } from './coach.js';
-import { exName, exNames, icon, sessionMinutes } from './common.js';
+import { exName, exNames, icon, library, sessionMinutes } from './common.js';
+import { takeRest } from './away.js';
 import { dropNext } from './setup.js';
 
 const upper = (s) => s[0].toUpperCase() + s.slice(1);
@@ -18,6 +20,26 @@ const parts = (muscles) => listed(muscleGroups(muscles).map(lower));
 const MOST = 3;
 /** Set changes past this many are added up. */
 const FEW = 2;
+
+/** Longer names than this don't fit on a button. */
+const SHORT_NAME = 18;
+/** Home, the day after a workout of their own: something else first, or a rest. Worth knowing today only. */
+export function tiredInsight(ctx, { today }) {
+  const t = tiredNext(ctx.state, today, library(ctx.state));
+  if (!t) return null;
+  const { next, instead } = t;
+  const again = `${next.name} works ${t.muscles.length > 1 ? 'them' : 'the same muscles'} hard again.`;
+  const long = instead?.name.length > SHORT_NAME;
+  const first = () => {
+    const { routine, dismissed } = clone(store.get());
+    store.commit((s) => { s.routine = { ...s.routine, pick: { day: instead.id, date: today, at: Date.now() } }; });
+    toast(`${instead.name} is next`, { action: 'Undo', ms: 7000, onAction: () => store.commit((s) => { Object.assign(s, { routine, dismissed }); }) });
+  };
+  return { key: instead ? 'tired' : 'tired:rest', tone: 'info', about: 'Today', title: `You trained ${parts(t.muscles)} yesterday`,
+    text: !instead ? `${again} Nothing else in your plan is fresh either.` : `${again} ${long ? `${instead.name} can go first.` : 'It can wait a turn.'}`,
+    acts: [instead ? { label: long ? 'Swap them round' : `Do ${instead.name} first`, run: first } : { label: 'Rest today', run: () => takeRest(today) }],
+    no: { label: 'Keep it', say: `${next.name} stays next` } };
+}
 
 const kept = new Map();
 /** Worked out once for each version of the plan and what it depends on: Plan draws often. rule: planCheck or topUp. */

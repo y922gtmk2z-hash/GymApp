@@ -12,6 +12,7 @@ import { goalInsight, headingInsight, firstGoalInsight } from './goals.js';
 import { lightWeeks } from '../goals.js';
 import { lastLighterWeek } from '../rotation.js';
 import { restingInsight, wasAwayInsight } from './away.js';
+import { tiredInsight } from './balance.js';
 
 /** After "Not now". */
 const LIGHTER_QUIET = 21;
@@ -48,5 +49,5 @@ export function backupLine(ctx, today) {
 }
 
 const coach = (rules) => (ctx, at) => coachInsight(ctx, at, rules);
-// Goals with a date, recovery, how a change went, chances to do better, then tidying up the plan.
-insights.push(wasAwayInsight, goalInsight, headingInsight('late'), coach(C.RECOVERY), restingInsight, lighterInsight, trialInsight, headingInsight('early'), coach(C.PROGRESS), firstGoalInsight, coach(C.HABITS));
+// Only worth knowing today, then goals with a date, recovery, how a change went, chances to do better, then tidying up the plan.
+insights.push(tiredInsight, wasAwayInsight, goalInsight, headingInsight('late'), coach(C.RECOVERY), restingInsight, lighterInsight, trialInsight, headingInsight('early'), coach(C.PROGRESS), firstGoalInsight, coach(C.HABITS));
