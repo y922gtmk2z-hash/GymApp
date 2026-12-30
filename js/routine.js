@@ -7,7 +7,7 @@
 // named: the user typed the name, so it no longer follows the muscles. tuned: exercises edited by hand, so never refilled.
 import { clone, weekday, uid } from './util.js';
 import { cleanGroups, placeFor, repRest, applyDeload, maxExercises, orderSession, pairSupersets, estimateSessionSec, REP_REST } from './engine.js';
-import { MAIN_MUSCLES, MUSCLES, LEGS, dayName, muscleGroups, isTimed } from './data.js';
+import { MAIN_MUSCLES, MUSCLES, LEGS, dayName, findExercise, muscleGroups, isTimed, setShares } from './data.js';
 import { fillSession } from './fill.js';
 
 /** Made to order: by hand, or from someone's answers. The app changes these last, and only when asked to. */
@@ -42,8 +42,8 @@ export function sessionFromDay(day, weekStart) {
 
 export const musclesIn = (exercises) => MUSCLES.filter((m) => (exercises || []).some((e) => e.muscle === m));
 
-/** Most sets a muscle gets in one day: up to 12, fewer when it's trained on several days. */
-export const dayCap = (appearances) => (appearances <= 1 ? 12 : Math.max(3, Math.ceil(20 / appearances)));
+/** Most sets a muscle gets in one day: up to 10, fewer when it's trained on several days. */
+export const dayCap = (appearances) => (appearances <= 1 ? 10 : Math.max(3, Math.ceil(20 / appearances)));
 
 /**
  * Exercises for one day from its muscles, time and place.
@@ -52,7 +52,7 @@ export const dayCap = (appearances) => (appearances <= 1 ? 12 : Math.max(3, Math
 export function fillDay(day, others, ctx) {
   const profile = placeFor(day, ctx.profiles);
   const load = {};
-  for (const d of others) for (const e of d.exercises) load[e.muscle] = (load[e.muscle] || 0) + e.sets;
+  for (const d of others) for (const e of d.exercises) for (const [m, share] of Object.entries(setShares(findExercise(e.exId, ctx.library) || { primary: e.muscle }))) load[m] = (load[m] || 0) + e.sets * share;
   const { exercises, warnings, missed = [] } = fillSession({
     ...ctx, minutes: day.minutes, muscles: day.muscles, equipment: profile.equipment, shuffle: day.shuffle || 0,
     load, avoid: others.flatMap((d) => d.exercises.map((e) => e.exId)), slots: maxExercises(day.minutes, ctx.supersets), maxSets: 4,

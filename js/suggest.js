@@ -38,7 +38,7 @@ export function suggestWorkout(args, turn = 0) {
   const wants = (area) => goals.filter((x) => area.includes(x.m) && x.times < 2);
   const score = (area) => sum(area, short) + sum(wants(area), (x) => (x.times ? 3 : 8));
   /** What's wrong with the plan once it's in. One that leaves less to fix comes first. */
-  const leaves = (day) => problems({ ...routine, sessions: [...sessions, day], cards: cardsWith(st, day, { today, library }) }, args).length;
+  const leaves = (day) => problems({ ...routine, sessions: [...sessions, day], cards: cardsWith(st, day, { today, library }) }, args).reduce((a, p) => a + (['missing', 'light'].includes(p.type) ? p.muscles.length : 1), 0);
   const fresh = [...AREAS, ALL].map((area, i) => ({ area, i, score: area === ALL ? -1 : score(area) }));
   const ideas = !routine ? [ALL, ...fresh.filter((x) => x.area !== ALL).sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.area)]
     : fresh.map((x) => ({ ...x, left: leaves(made(x.area, 0).day) })).sort((a, b) => a.left - b.left || b.score - a.score || a.i - b.i).map((x) => x.area);

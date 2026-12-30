@@ -45,6 +45,27 @@ export function maxExercises(minutes, supersets = false) {
   return base + (supersets ? 2 : 0);
 }
 
+/** Most sets worth doing in a workout this long. Past this, more adds soreness and little else, most of all for someone coming back. */
+export const mostSets = (minutes) => (minutes <= 15 ? 9 : minutes <= 30 ? 12 : minutes <= 45 ? 15 : minutes <= 60 ? 18 : 22);
+
+const onBar = (e) => e.type === 'compound' && loadKind(e) === 'barbell';
+const LOWER = ['squat', 'lunge', 'hinge', 'hip_ext'];
+/** Pulled from the floor: as hard on the back as a squat, so never on the same day as one. */
+export const FLOOR = ['deadlift', 'sumo_dl', 'trap_bar_dl'];
+/**
+ * Does an exercise go with what's already in a workout? Not a third press or row, nor a fourth lift with a barbell, nor a third for the legs, nor squats and
+ * deadlifts together. chosen: exercises from the library.
+ */
+export function goesWith(ex, chosen) {
+  if (ex.type !== 'compound') return chosen.filter((e) => e.primary === ex.primary && e.pattern === ex.pattern).length < 2;
+  if (chosen.filter((e) => e.type === 'compound' && e.pattern === ex.pattern).length >= 2) return false;
+  if (!onBar(ex)) return true;
+  const bars = chosen.filter(onBar);
+  if (bars.length >= 3 || (LOWER.includes(ex.pattern) && bars.filter((e) => LOWER.includes(e.pattern)).length >= 2)) return false;
+  const clash = (a, b) => FLOOR.includes(a.id) && (b.pattern === 'squat' || FLOOR.includes(b.id));
+  return !bars.some((b) => clash(ex, b) || clash(b, ex));
+}
+
 /** Opposing muscle groups that pair well in a superset. */
 export const ANTAGONIST = { chest: 'back', back: 'chest', biceps: 'triceps', triceps: 'biceps', quads: 'hamstrings', hamstrings: 'quads', shoulders: 'back', glutes: 'chest', calves: 'core', core: 'calves' };
 
@@ -64,6 +85,18 @@ export function repRest(goal, type, exId, settings = {}) {
   const body = type === 'compound' && ex && !usesWeight(ex);
   const override = settings.restOverrides?.[exId] ?? settings.restDefaults?.[type] ?? null;
   return { repMin: base.repMin, repMax: base.repMax, ...(isTimed(exId) ? HOLD : OWN_REPS[exId] || (body ? BODY : {})), restSec: override ?? base.restSec };
+}
+
+/**
+ * Reps and rest for an exercise that takes another's place. It gets its own, unless the two would have had the same: then what the old one had stays, as
+ * it may have been changed by hand. A rest cut short for a quick workout stays short.
+ */
+export function swapFor(old, was, ex, goal, settings) {
+  const now = repRest(goal, ex.type, ex.id, settings);
+  if (!was) return now;
+  const then = repRest(goal, was.type, was.id, settings);
+  const reps = then.repMin === now.repMin && then.repMax === now.repMax && old.repMin ? { repMin: old.repMin, repMax: old.repMax } : { repMin: now.repMin, repMax: now.repMax };
+  return { ...reps, restSec: settings.restOverrides?.[ex.id] ?? (then.restSec === now.restSec ? old.restSec : old.restSec < then.restSec ? Math.min(old.restSec, now.restSec) : now.restSec) };
 }
 
 /** Big lifts with nothing but body weight: there's no lighter one to pick, so there's more room in the range, and never heavy sets of 3. */
@@ -450,6 +483,13 @@ function forNewRange(kg, sets, repMin, units, grid) {
   return Math.max(toKg(grid.low, units), toKg(Math.floor(fromKg(to, units) / grid.step + 1e-9) * grid.step, units));
 }
 
+/** The first weight for a lift, from what someone said they can do when they set a goal for it: on the easy side, so the first day goes well. best: for one rep. */
+export function firstWeight(ex, best, planned, units, { maxKg = null, barKg = undefined, bell = false } = {}) {
+  const grid = gridOf(bell ? 'kettlebell' : loadKind(ex), units, [], barKg, ex.id);
+  const kg = Math.max(toKg(grid.low, units), toKg(Math.floor(fromKg(best / (1 + planned.repMax / 30), units) / grid.step + 1e-6) * grid.step, units));
+  return { kg: maxKg ? Math.min(kg, maxKg) : kg, reps: Array.from({ length: planned.sets || 3 }, () => planned.repMin), reason: 'told', grid };
+}
+
 /**
  * Suggest the next weight and reps for an exercise.
  * planned: {sets, repMin, repMax}. Returns null with no history, else {kg, reps[], reason}.
@@ -575,6 +615,7 @@ export const REASON_TEXT = {
   layoff: 'After a break: start lighter, then build back up',
   rusty: 'A while since this one: start lighter',
   range: 'New rep range: weight changed to suit',
+  told: 'From what you said you can lift',
   bell: 'The nearest kettlebell to what you lift',
   stuck: 'Stuck here: a step lighter, then build back up',
   rebuild: 'Building back up to where you were',

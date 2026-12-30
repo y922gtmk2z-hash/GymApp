@@ -161,9 +161,11 @@ test('short on time: session shrinks to fit and keeps something to do', () => {
 
 test('short on time keeps the big lifts and any priority muscle', () => {
   const s = E.buildWeek(args({ routine: { active: true, sessions: R.fillAll([R.newDay({ muscles: MUSCLES, minutes: 90 })], ctx) } })).sessions[0];
+  const liked = { ...st.builder.focus, biceps: 'priority' };
+  const curls = E.buildWeek(args({ focus: liked, routine: { active: true, sessions: R.fillAll([R.newDay({ muscles: MUSCLES, minutes: 90 })], { ...ctx, focus: liked }) } })).sessions[0];
   const kept = E.shortenSession(s, 20, st.builder.focus).exercises.map((e) => e.muscle);
   assert.ok(kept.includes('quads') && kept.includes('back') && kept.includes('chest'), kept.join());
-  assert.ok(E.shortenSession(s, 20, { ...st.builder.focus, biceps: 'priority' }).exercises.some((e) => e.muscle === 'biceps'));
+  assert.ok(E.shortenSession(curls, 20, liked).exercises.some((e) => e.muscle === 'biceps'));
 });
 
 // ---------- Weekly goal and streak ----------

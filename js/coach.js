@@ -336,18 +336,20 @@ function restLonger(a) {
   if (st.dismissed?.restTip && daysBetween(st.dismissed.restTip, today) < QUIET_DAYS) return null; // already said no in a workout
   const goals = new Set(activeGoals(st.liftGoals).map((g) => g.exId));
   const seen = new Set();
+  // Heavy sets need longer, whatever was picked.
+  const enough = (e) => (e.repMax <= 6 ? 150 : 90);
   const hits = st.routine.sessions.flatMap((d) => d.exercises).filter((e) => !seen.has(e.exId) && seen.add(e.exId)).flatMap((e) => {
     const ex = library.find((x) => x.id === e.exId);
-    if (!ex || ex.type !== 'compound' || e.restSec >= 90 || !usesWeight(ex)) return [];
+    if (!ex || ex.type !== 'compound' || e.restSec >= enough(e) || !usesWeight(ex)) return [];
     // Only sets at one weight say anything about rest.
-    const last = exerciseHistory(e.exId, st.workouts).filter((h) => h.date > addDays(today, -42) && h.date <= today && h.restSec < 90 && h.sets.length >= 3 && new Set(h.sets.map((s) => s.kg)).size === 1).slice(0, 4);
+    const last = exerciseHistory(e.exId, st.workouts).filter((h) => h.date > addDays(today, -42) && h.date <= today && h.restSec < enough(e) && h.sets.length >= 3 && new Set(h.sets.map((s) => s.kg)).size === 1).slice(0, 4);
     const [from, to] = [median(last.map((h) => h.sets[0].reps)), median(last.map((h) => h.sets[h.sets.length - 1].reps))];
-    const falls = last.filter((h) => { const [x, y] = [h.sets[0].reps, h.sets[h.sets.length - 1].reps]; return x - y >= 3 && y <= x * 0.7; }).length;
+    const falls = last.filter((h) => { const [x, y] = [h.sets[0].reps, h.sets[h.sets.length - 1].reps]; return (x - y >= 3 && y <= x * 0.7) || (e.repMax <= 6 && x - y >= 2); }).length;
     return last.length >= 3 && falls >= last.length - 1 && falls >= 3 ? [{ exId: e.exId, was: e.restSec, from, to }] : [];
   }).sort((x, y) => goals.has(y.exId) - goals.has(x.exId) || y.from - y.to - (x.from - x.to));
   if (!hits.length) return null;
   const [x] = hits;
-  const sec = x.was < 60 ? 90 : 120;
+  const sec = x.was >= 90 ? 180 : x.was < 60 ? 90 : 120;
   const all = hits.filter((y) => y.was < sec);
   const it = lower(name(x.exId));
   return { key: 'rest', kind: 'rest', title: `Rest longer on ${all.length > 1 ? 'your big lifts' : it}?`,

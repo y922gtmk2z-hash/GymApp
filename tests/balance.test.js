@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHECK_QUIET, planCheck, plannedSets, problems, spaced, topUp } from '../js/balance.js';
+import { CHECK_QUIET, madeWell, planCheck, plannedSets, problems, spaced, topUp } from '../js/balance.js';
 import { defaults, validate } from '../js/schema.js';
 import { LIBRARY, MAIN_MUSCLES } from '../js/data.js';
 import { estimateSessionSec, isAvailable } from '../js/engine.js';
@@ -55,7 +55,7 @@ test('plans the app makes itself never need fixing', () => {
   for (const style of ['strength', 'muscle', 'general']) for (let n = 1; n <= 6; n++) for (const aim of [2, 3, 4, 5]) {
     const st = { ...stateOf([]), routine: routineOf(n, { goal: style }) };
     st.game.goals = [{ from: '2026-01-05', n: aim }];
-    st.routine.cards = spaced(st.routine, argsOf(st));
+    st.routine = madeWell(st.routine, argsOf(st, { goal: style }));
     assert.equal(planCheck(argsOf(st, { goal: style })), null, `${style}, ${n} workouts, ${aim} days`);
   }
 });

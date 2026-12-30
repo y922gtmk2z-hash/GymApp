@@ -1,10 +1,10 @@
 // Doing a planned workout somewhere else, with what's there. Pure, DOM-free.
 // session.usual = { profileId, exercises, missing: [muscle] } is how it was planned, kept so it can go straight back.
-import { cleanGroups, isAvailable, placeFor, repRest, styleFor, suggestAlternatives } from './engine.js';
+import { cleanGroups, isAvailable, placeFor, repRest, styleFor, goesWith, suggestAlternatives } from './engine.js';
 import { applyResting } from './away.js';
 import { musclesIn, pickMuscles, setExercises } from './routine.js';
 
-const MOST_SETS = 5;
+const MOST_SETS = 4;
 
 /** As planned, plus or minus any muscles added or taken out while it was elsewhere. */
 function asPlanned(s, others, ctx) {
@@ -20,7 +20,8 @@ function asPlanned(s, others, ctx) {
 
 /**
  * Move one session to another place. Same day, same id, same muscles and sets, so it still counts as the planned one.
- * Exercises that can be done there stay. Others become the closest one for the same muscle; if there are none left, its sets go to one that's there.
+ * Exercises that can be done there stay. Others become the closest one for the same muscle, though never a third of the same movement. When there's nothing more
+ * worth doing, one that's there gets a set or two of it and the rest is left out: a shorter workout beats six kinds of push-up.
  * ctx: { goal, library, profiles, settings, prefs, focus, resting, today, deload }. others: the week's other sessions.
  * Returns { session, swapped, missing } or null if nothing in it can be done there.
  */
@@ -36,7 +37,7 @@ export function moveToPlace(session, to, others, ctx) {
   const spare = [];
   const exercises = base.exercises.flatMap((e) => {
     if (stays(e)) return [{ ...e }];
-    const ex = suggestAlternatives(e.exId, profile, ctx.library, ctx.prefs).find((x) => !used.has(x.id));
+    const ex = suggestAlternatives(e.exId, profile, ctx.library, ctx.prefs).find((x) => !used.has(x.id) && goesWith(x, [...used].map(byId)));
     if (!ex) { spare.push(e); return []; }
     used.add(ex.id);
     swapped += 1;

@@ -11,7 +11,7 @@ import { today as todayFn, daysBetween, weekStart, clone, lower } from '../util.
 import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
 import { addToPlan, editMine, everyRows, keepOrGo, madeBy, suggestOne } from './mine.js';
-import { DEFAULT_REST, SHORT_REST } from '../schema.js';
+import { DEFAULT_REST, HEAVY_REST, SHORT_REST } from '../schema.js';
 
 const MINUTES = [30, 45, 60, 90];
 /** How workouts are built: sets, reps and rests. Not a goal: those are numbers with a date, in goals.js. */
@@ -41,14 +41,17 @@ export function setupWizard({ first = false, from = null } = {}) {
   const sameRest = (a, b) => a.compound === b.compound && a.isolation === b.isolation;
   const own = d.rest;
   const restName = (r) => (r.compound === r.isolation ? `${r.compound} sec` : `${Math.min(r.compound, r.isolation)}–${Math.max(r.compound, r.isolation)} sec`);
+  /** What suits the training style: heavy sets need longer. */
+  const usual = () => (d.goal === 'strength' ? HEAVY_REST : DEFAULT_REST);
   /** The usual rests, 30 seconds, or what someone already has. */
-  const rests = [DEFAULT_REST, short, ...([DEFAULT_REST, short].some((r) => sameRest(r, own)) ? [] : [own])];
-  const restSays = () => (sameRest(d.rest, DEFAULT_REST) ? `${d.rest.compound} seconds after big lifts, ${d.rest.isolation} after small ones, so you can lift more on each set.`
+  const rests = () => [usual(), short, ...([usual(), short].some((r) => sameRest(r, own)) ? [] : [own])];
+  const restSays = () => (sameRest(d.rest, HEAVY_REST) ? 'Three minutes after big lifts and 90 seconds after small ones. Heavy sets need it.'
+    : sameRest(d.rest, DEFAULT_REST) ? `${d.rest.compound} seconds after big lifts, ${d.rest.isolation} after small ones, so you can lift more on each set.`
     : sameRest(d.rest, short) ? 'More sets in the same time. Later sets get harder, so expect fewer reps on them.' : 'The rests you have now.');
 
   const steps = [
     { title: 'How do you want to train?', valid: () => true, draw: () => [
-      h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Training style' }, STYLES.map(([v, t, sub, ic]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { d.goal = v; draw(); } },
+      h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Training style' }, STYLES.map(([v, t, sub, ic]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { const was = usual(); d.goal = v; if (sameRest(d.rest, was)) d.rest = { ...usual() }; draw(); } },
         h('span.option-ic', icon(ic)), h('span.grow', h('b', t), h('small', sub)), h('span.radio', d.goal === v ? icon('check') : null)))),
       first ? field('Your name (optional)', h('input', { type: 'text', value: d.name, autocomplete: 'given-name', oninput: (e) => { d.name = e.target.value; } })) : null] },
     { title: 'How often can you train?', valid: () => true, draw: () => [
@@ -56,7 +59,7 @@ export function setupWizard({ first = false, from = null } = {}) {
         h('p.small.muted', 'Any days you like. Your workouts take turns, so a day off never means missing one.')),
       h('div.stack.tight', h('h3', 'Time per workout'), chips(MINUTES.map((m) => [m, `${m} min`]), (m) => d.minutes === m, (m) => { d.minutes = m; }, 'div.chip-grid.four')),
       h('div.stack.tight', h('h3', 'Where'), chips(st.profiles.map((p) => [p.id, p.name]), (v) => d.where === v, (v) => { d.where = v; })),
-      h('div.stack.tight', h('h3', 'Rest between sets'), chips(rests.map((r) => [r, restName(r)]), (r) => sameRest(d.rest, r), (r) => { d.rest = r; }, 'div.chip-grid.two'), h('p.small.muted', restSays()))] },
+      h('div.stack.tight', h('h3', 'Rest between sets'), chips(rests().map((r) => [r, restName(r)]), (r) => sameRest(d.rest, r), (r) => { d.rest = r; }, 'div.chip-grid.two'), h('p.small.muted', restSays()))] },
     { title: 'What do you want to train?', valid: () => days().every((x) => x.muscles.length), draw: () => {
       const ts = R.templates(count());
       const gap = R.balance(days());

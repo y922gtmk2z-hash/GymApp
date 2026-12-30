@@ -1,9 +1,9 @@
 // The next weight for each exercise: what it goes up to, and how close that is. Pure.
 // The workout asks nextFor() too, so what's promised here is what it opens with.
 import { isMain } from './data.js';
-import { exerciseHistory, historyAt, liftDates, likeReps, mainWeight, placeFor, setsMissing, suggestNext } from './engine.js';
+import { exerciseHistory, firstWeight, historyAt, liftDates, likeReps, mainWeight, placeFor, setsMissing, suggestNext } from './engine.js';
 import { upNext } from './rotation.js';
-import { lightWeeks } from './goals.js';
+import { activeGoals, lightWeeks } from './goals.js';
 import { BASELINE, isWorking, worth } from './stats.js';
 import { addIncrement, isHarder, loadKind, repsToEarn } from './units.js';
 import { addDays, daysBetween, weekStart } from './util.js';
@@ -26,7 +26,11 @@ export function maxKgAt(profile, ex) {
 
 /** What to do next time. planned: {sets, repMin, repMax}. */
 export function nextFor(st, ex, planned, { today, profile = null, deload = false }) {
-  return suggestNext(ex, exerciseHistory(ex.id, st.workouts), planned, st.settings.units, { deload, maxKg: maxKgAt(profile, ex), bell: isBell(profile, ex), place: profile?.id || null, today, barKg: st.settings.barKg,
+  const history = exerciseHistory(ex.id, st.workouts);
+  // Never done here, but they said what they can lift when they set a goal for it.
+  const said = !history.length && activeGoals(st.liftGoals || []).find((g) => g.exId === ex.id && g.kind === 'kg' && g.start > 0);
+  if (said) return firstWeight(ex, said.start, planned, st.settings.units, { maxKg: maxKgAt(profile, ex), barKg: st.settings.barKg, bell: isBell(profile, ex) });
+  return suggestNext(ex, history, planned, st.settings.units, { deload, maxKg: maxKgAt(profile, ex), bell: isBell(profile, ex), place: profile?.id || null, today, barKg: st.settings.barKg,
     // Just back from resting this exercise: go by its own gap, even if everything else carried on.
     dates: st.resting.some((r) => r.exId === ex.id) ? [] : liftDates(st.workouts) });
 }

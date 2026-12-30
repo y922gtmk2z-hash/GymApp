@@ -14,6 +14,8 @@ export const VERSION = 20;
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
 /** For more sets in less time. Everyone started on it once, so setup offers it, and nobody who has it is moved off it. */
 export const SHORT_REST = 30;
+/** For sets of 6 or fewer: the weight only goes up if there's time to get your breath back. */
+export const HEAVY_REST = { compound: 180, isolation: 90 };
 
 export const DEFAULT_PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
 

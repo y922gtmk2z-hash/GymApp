@@ -1,13 +1,22 @@
 // Choose exercises for a session from its muscles, time and equipment. Pure and deterministic.
 import { MUSCLE_LABEL } from './data.js';
-import { availableExercises, estimateSessionSec, repRest, pairSupersets, orderSession, MUSCLE_PRIORITY as PRIORITY, worthwhile } from './engine.js';
+import { availableExercises, estimateSessionSec, goesWith, mostSets, FLOOR, repRest, pairSupersets, orderSession, MUSCLE_PRIORITY as PRIORITY, worthwhile } from './engine.js';
+
+/** This many sets on other days, and a muscle isn't going without. */
+const COVERED = 3;
+/** Worked by the big lifts for others, so when those are in it too, these are the last to need something of their own. */
+const HELPED = { biceps: ['back'], triceps: ['chest', 'shoulders'], glutes: ['quads', 'hamstrings'] };
+/** Most exercises for one muscle when a workout trains others too: fewer for those the big lifts work already, and core. */
+const PER_MUSCLE = { much: 3, little: 2 };
+/** And most sets for those. */
+const LITTLE_SETS = 7;
 
 /**
  * args:
  *   minutes, muscles[], equipment[], goal, supersets, library, settings, prefs
  *   shuffle    pick a different, still valid, mix
  *   focus      {muscle: 'priority'} goes first when time is short
- *   load       {muscle: sets} already planned on other days: untrained muscles go before covered ones
+ *   load       {muscle: sets} already planned on other days, half for ones that help: muscles short of work go before covered ones
  *   avoid      exercise ids used on other days (chosen last, for variety)
  *   capOf(m)   most sets for one muscle in this session
  *   known      exercise ids done before: first among equals, so there's a weight to go by
@@ -23,13 +32,15 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
   const fav = new Set(prefs.favourite || []);
   const elsewhere = new Set(avoid);
   const pool = worthwhile(availableExercises(library, { equipment }).filter((e) => !exclude.has(e.id)));
-  const order = (m) => (focus[m] === 'priority' ? 0 : load[m] ? 200 : 100) + PRIORITY.indexOf(m);
+  const order = (m) => (focus[m] === 'priority' ? 0 : load[m] >= COVERED ? 200 : 100) + PRIORITY.indexOf(m);
   const wanted = PRIORITY.filter((m) => muscles.includes(m)).sort((a, b) => order(a) - order(b));
   const byMuscle = {};
   for (const m of wanted) {
     const mine = pool.filter((e) => e.primary === m);
     // New to the week first, then favourites, then big lifts, then ones done before. Library order is preference order.
-    const rank = (e) => (elsewhere.has(e.id) ? 8 : 0) + (fav.has(e.id) ? 0 : 4) + (e.type === 'compound' ? 0 : 2) + (known.includes(e.id) ? 0 : 1);
+    // Deadlifts from the floor aren't for sets of 15.
+    const long = (e) => FLOOR.includes(e.id) && repRest(goal, e.type, e.id, settings).repMin >= 12;
+    const rank = (e) => (elsewhere.has(e.id) ? 8 : 0) + (long(e) ? 5 : 0) + (fav.has(e.id) ? 0 : 4) + (e.type === 'compound' ? 0 : 2) + (known.includes(e.id) ? 0 : 1);
     const sorted = mine.map((e, i) => [e, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
     const turned = (xs) => { const k = xs.length ? shuffle % xs.length : 0; return [...xs.slice(k), ...xs.slice(0, k)]; };
     byMuscle[m] = [...turned(sorted.filter((e) => lead.includes(e.id))), ...turned(sorted.filter((e) => !lead.includes(e.id)))];
@@ -42,29 +53,45 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
 
   // Round-robin over muscles, avoiding the same movement twice for one muscle while there's a choice.
   const chosen = [...asked];
+  const most = mostSets(minutes);
+  const helped = (m) => HELPED[m]?.some((x) => usable.includes(x) || chosen.some((c) => c.primary === x));
+  const little = (m) => usable.length > 1 && focus[m] !== 'priority' && (m === 'core' || helped(m));
+  const cap = (m) => Math.min(capOf(m), little(m) ? LITTLE_SETS : Infinity);
+  const give = (m, round) => {
+    if (chosen.length >= slots) return;
+    const mine = chosen.filter((c) => c.primary === m);
+    if (mine.length > round) return; // asked for, so that's its turn
+    if (mine.length && (mine.length * 3 >= capOf(m) || (usable.length > 1 && mine.length >= PER_MUSCLE[little(m) ? 'little' : 'much']))) return;
+    const left = byMuscle[m].filter((e) => !chosen.includes(e));
+    const go = left.filter((e) => goesWith(e, chosen));
+    // Arms after presses and rows: something just for them, not one more press.
+    const small = m !== 'glutes' && helped(m) ? go.filter((e) => e.type !== 'compound') : [];
+    const from = small.length ? small : go;
+    const ex = from.find((e) => !mine.some((c) => c.pattern === e.pattern)) || from[0] || (mine.length ? null : left[0]);
+    if (ex) chosen.push(ex);
+  };
   for (let round = 0; round < 4 && chosen.length < slots; round++) {
-    for (const m of usable) {
-      if (chosen.length >= slots) break;
-      const mine = chosen.filter((c) => c.primary === m);
-      if (mine.length > round) continue; // asked for, so that's its turn
-      if (mine.length && mine.length * 3 >= capOf(m)) continue;
-      const left = byMuscle[m].filter((e) => !chosen.includes(e));
-      const ex = left.find((e) => !mine.some((c) => c.pattern === e.pattern)) || left[0];
-      if (ex) chosen.push(ex);
-    }
+    // One the big lifts work already waits until the rest have had their turn.
+    const wait = [];
+    for (const m of usable) if (round === 0 && focus[m] !== 'priority' && helped(m)) wait.push(m); else give(m, round);
+    for (const m of wait) give(m, round);
   }
 
   let xs = chosen.map((ex) => {
     const rr = repRest(goal, ex.type, ex.id, settings);
-    return { exId: ex.id, muscle: ex.primary, type: ex.type, sets: Math.min(3, capOf(ex.primary)), ...rr, restSec: Math.min(rr.restSec, restCap) };
+    return { exId: ex.id, muscle: ex.primary, type: ex.type, sets: Math.min(3, cap(ex.primary)), ...rr, restSec: Math.min(rr.restSec, restCap) };
   });
   const arrange = (list) => (supersets ? pairSupersets(orderSession(list), goal) : orderSession(list));
   const est = (list) => estimateSessionSec({ warmupSec, exercises: arrange(list) }, pace);
   const budget = minutes * 60;
-  // Too long: fewer sets first, then fewer exercises (last picked goes first).
-  while (est(xs) > budget) {
-    const big = [...xs].reverse().find((e) => e.sets > 2);
-    if (big) big.sets -= 1;
+  const total = (list) => list.reduce((a, e) => a + e.sets, 0);
+  const over = (list) => est(list) > budget || total(list) > most;
+  // Too much: a second exercise for a muscle goes before every big lift is down to two sets, then sets, then whatever was picked last.
+  while (over(xs)) {
+    const big = [...xs].reverse().find((e) => e.sets > 2 && e.type !== 'compound') || [...xs].reverse().find((e) => e.sets > 2);
+    const spare = xs.length > 3 && big?.type === 'compound' ? xs.findLastIndex((e, i) => !must.includes(e.exId) && xs.some((x, k) => k < i && x.muscle === e.muscle)) : -1;
+    if (spare >= 0) xs = xs.filter((_, i) => i !== spare);
+    else if (big) big.sets -= 1;
     else if (xs.length > 1) xs = xs.slice(0, -1);
     else if (xs[0].sets > 1) xs[0].sets -= 1;
     else break;
@@ -74,9 +101,9 @@ export function fillSession({ minutes, muscles, equipment, goal = 'general', sup
   for (let grew = true; grew;) {
     grew = false;
     for (const e of xs) {
-      if (e.sets >= maxSets || setsOf(e.muscle) >= capOf(e.muscle)) continue;
+      if (e.sets >= maxSets || setsOf(e.muscle) >= cap(e.muscle)) continue;
       e.sets += 1;
-      if (est(xs) > budget) e.sets -= 1; else grew = true;
+      if (over(xs)) e.sets -= 1; else grew = true;
     }
   }
   const missed = usable.filter((m) => !xs.some((e) => e.muscle === m));

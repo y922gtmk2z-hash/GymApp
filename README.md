@@ -20,7 +20,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Training style** (Workouts > **More**): fitness, muscle or strength, extra work for some muscles, paired exercises for short sessions, or a 4 to 6 week block.
 - **My workouts** (Workouts > **My workouts**) has every workout, and a spark marks the ones the app made. **Create workout:** say what to train (or **Choose for me**), what equipment you've got, how long, how heavy and anything it must have, then tap **Build it**, or choose the exercises yourself. Each exercise comes with a weight worked out from what you've lifted before, and one you haven't done is set on its first set. Turn on **Add to my plan** to do it regularly. Start any of them, any day, from **My workouts** on Home.
 - **My plan** is the ones you do regularly, in order. **Add** puts in one of your workouts, a new one or a rest day, or tap **Suggest one** for a workout made for what your plan is missing. Tap a workout to change it, take it out of the plan (it stays in My workouts) or delete it. The app keeps an eye on the whole plan, and asks before changing a workout you added.
-- **At home today?** Tap **At home** on Home. Exercises change to ones you can do there, for that day only.
+- **At home today?** Tap **At home** on Home. Exercises change to ones you can do there, for that day only. With fewer worth doing, it's shorter.
 - **Rest days and time off:** tap **Rest today** on Home, or **Rest tomorrow** after a workout. Fancy training on a rest day? **Train anyway** offers any of your workouts, a quick one or cardio, and it stays a rest day until you start. Longer breaks go in Workouts > **More** > **Time off**: weeks with 3 or more days away don't break your streak, and weights start lighter after two weeks.
 
 ### In the gym
@@ -34,7 +34,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Too heavy?** As soon as a set falls below its reps, the app offers a lighter weight for the rest. The finish screen says what happens next time.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
 - **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
-- **Rest:** 90 seconds after big lifts and 60 after small ones, or 30 seconds for everything if you pick it in setup. Tap the countdown to change it for that exercise or all of them, or use Settings > During a workout.
+- **Rest:** 90 seconds after big lifts and 60 after small ones (3 minutes and 90 seconds for strength), or 30 seconds for everything if you pick it in setup. Tap the countdown to change it for that exercise or all of them, or use Settings > During a workout.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a countdown.
 - **How to:** a moving picture at the speed to lift, steps and what to avoid, for every built-in exercise.
 - **Something hurts?** Tap **…** > **This hurts** to swap that exercise for a few weeks.

@@ -54,7 +54,7 @@ const LIFT_WARMUP = 180;
 export const TIRED_DAYS = 2;
 const AREAS = [
   ['upper', 'Upper body', ['chest', 'back', 'shoulders']],
-  ['legs', 'Legs', ['quads', 'hamstrings', 'glutes']],
+  ['legs', 'Legs', ['quads', 'hamstrings', 'calves']],
   ['push', 'Chest, shoulders & triceps', ['chest', 'shoulders', 'triceps']],
   ['pull', 'Back & biceps', ['back', 'biceps']],
   ['full', 'Full body', ['quads', 'chest', 'back']],

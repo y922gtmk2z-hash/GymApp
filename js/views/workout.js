@@ -1320,7 +1320,7 @@ function swapTo(i, ex) {
     const old = a.exercises[i];
     const done = old.sets.filter((x) => x.done);
     const left = old.sets.filter((x) => isMain(x) && !x.done).length || 1;
-    const [fresh] = fitFeel(a, s, [makeEntry(s, ex, { sets: left, goal: a.goal, ...(isTimed(ex.id) === isTimed(old.exId) ? { repMin: old.repMin, repMax: old.repMax } : {}), restSec: s.settings.restOverrides?.[ex.id] ?? old.restSec, group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null })]);
+    const [fresh] = fitFeel(a, s, [makeEntry(s, ex, { sets: left, goal: a.goal, ...E.swapFor(old, exById(s, old.exId), ex, ...E.styleFor({ heft: E.HEFT[a.goal] ? a.goal : null }, a.goal, s.settings)), group: old.group }, { deload: a.deload, profile: a.profileId ? profileOf(s, a.profileId) : null })]);
     a.exercises[i] = done.length ? fresh : { ...fresh, note: old.note };
     if (done.length) {
       // Keep what was already lifted as its own entry, ahead of the replacement (and of its superset partner).

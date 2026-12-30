@@ -33,19 +33,19 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 
 ### The plan
 - **A schedule of cards,** workouts and rest days, that repeats from the top. Cards can be moved, added and taken out. No weekdays: miss a day and the same workout is still next.
-- **Workouts are built from muscles,** to fit the time and equipment. How long they take is learned from the last few. Exercises can be swapped, shuffled, reordered or picked by hand.
+- **Workouts are built from muscles,** to fit the time and equipment, and stop at what's worth doing: about 15 to 20 sets in an hour, never three presses in a row or squats and deadlifts together. Finishing early is fine. How long they take is learned from the last few. Exercises can be swapped, shuffled, reordered or picked by hand.
 - **Training style** (fitness, muscle or strength) sets the reps and sets. Some muscles can get extra work. Forearms are there to pick, but never expected.
-- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running, a workout that's far too big. One tap fixes it, and it says what it couldn't fix. Only muscles short of their target are listed, and one button shows what would get them there.
+- **It speaks up when something's really wrong:** a goal nothing trains, the same muscles hard two days running (full-body workouts get a rest day between them), a workout that's far too big. One tap fixes it, and it says what it couldn't fix. Only muscles short of their target are listed, and one button shows what would get them there.
 - **A plan the app makes needs no fixing.**
 - **My workouts is everything there is to do,** whoever made it. A spark marks the ones the app made. **My plan** is the ones done regularly, in order, with rest days. Any workout can go in the plan or come out of it, and be done on any day.
 - **Making one:** answer a few questions, on one screen and already answered: what to train, what equipment, how long, how heavy, and anything it must have. The app chooses the exercises, or they can be picked by hand. Weights and reps are filled in from what's been lifted before, worked out again each time. A heavy workout and a light one each go up on their own.
 - **Making a plan:** let the app build it all, or choose what goes in. It can suggest one more workout, made for what the plan is missing, and says why.
 - **The app looks after the whole plan,** whoever made the workouts. It changes its own first, and never someone's own without showing what would change. Workouts outside the plan don't count towards rest days or targets, but if one tired the muscles that are up next, it offers a different workout first the day after.
-- **Real life:** do today's workout at home, take a rest day or train on one, book time off, or swap out an exercise that hurts.
+- **Real life:** do today's workout at home (shorter, rather than six kinds of push-up), take a rest day or train on one, book time off, or swap out an exercise that hurts.
 
 ### The workout
 - Forgot to log one? Tap the empty day on Home. The date and sets of any workout can be changed.
-- One tap logs one set and starts the rest timer. Rest is 90 seconds after big lifts and 60 after small ones, or 30 seconds when that's chosen in setup or since.
+- One tap logs one set and starts the rest timer. Rest is 90 seconds after big lifts and 60 after small ones, 3 minutes and 90 seconds when training for strength, or 30 seconds when that's chosen in setup or since.
 - Drop set, beside Done, adds more reps at a lighter weight to any set, and one tap logs both. It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
 - **Weights and reps are filled in** from the second time. The first time, barbell lifts start with the bar and build up. Reach the top of the reps on every set and the weight goes up next time. Working up to a weight, or finding one far too heavy or light, is used to find the right one sooner. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
