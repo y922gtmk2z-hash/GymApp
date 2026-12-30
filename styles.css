@@ -457,10 +457,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); outline
   display: flex; align-items: center; gap: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.35); transition: opacity .2s ease, transform .2s ease;
 }
 #toast > span:last-child { padding-right: 6px; }
-#toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast .btn { background: var(--bg); color: var(--text); }
-/* Over a sheet or a workout, messages go to the top: the bottom is where the buttons are. */
-body:has(#overlay:not([hidden])) #toast, body:has(.sheet-backdrop) #toast { bottom: auto; top: calc(var(--sat) + 8px); }
+#toast.show .btn { pointer-events: auto; }
+/* Never over a button: just above a workout's panel, and at the top over a sheet. */
+body:has(#overlay:not([hidden])) #toast { bottom: calc(max(var(--dock, 0px), var(--sab)) + 12px); }
+body:has(.sheet-backdrop:not(.closing)) #toast { bottom: auto; top: calc(var(--sat) + 8px); }
 
 /* ---------- Sheets ---------- */
 .sheet-backdrop {
@@ -666,6 +668,7 @@ body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(-
 /* Lines that don't fit wrap into a second column, out of sight. With no room at all it takes none. */
 .hero-list { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; margin-top: -14px; }
 .hero-list::before { content: ""; width: 100%; height: 0; } /* so even the first line wraps away instead of being cut in half */
+.hero-names { width: 100%; margin: 8px 0 0; font-size: .92rem; line-height: 1.25; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .hero-list > div { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; font-size: .92rem; line-height: 1.25; }
 .week-card { gap: 10px; overflow: clip; padding: 12px 14px; }
 .week-top { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: -10px 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: .95rem; color: inherit; cursor: pointer; }
@@ -976,9 +979,15 @@ body.has-resume #toast { bottom: calc(var(--tabbar-h) + var(--sab) + 84px); }
 .big-text .chip-grid.two { grid-template-columns: 1fr; }
 .big-text .rest .btn.small { padding: 0 8px; font-size: .8rem; }
 .big-text .rest .count { font-size: 2.3rem; }
+/* Nothing left to show them in: the label says which set it is. */
+.big-text .dock .pips, .big-text .done-row .done-btn .ic { display: none; }
 .big-text .step-field { grid-template-columns: 40px minmax(0, 1fr) 40px; }
 .big-text .step-field input { font-size: 1.4rem; }
 .big-text .done-btn { font-size: 1.05rem; }
+.big-text .done-row .done-btn { font-size: .9rem; }
+/* The workout's name on one line leaves room for the sets. */
+.big-text .ov-title .word { display: none; }
+.big-text .ov-title .ex-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

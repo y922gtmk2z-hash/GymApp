@@ -210,9 +210,12 @@ export function detectPRs(workout, prior) {
     if (!sets.length || e.eased || oldHold(e)) continue;
     const before = exerciseBests(e.exId, prior);
     if (before.sessions < BASELINE - 1) continue;
+    const small = findExercise(e.exId)?.type === 'isolation';
     let bestE = null;
     for (const s of help || isTimed(e.exId) ? [] : sets) {
       const v = worth(s.kg || 0, s.reps);
+      // On a small exercise an extra rep comes most weeks, so only more weight is worth calling a record.
+      if (small && (s.kg || 0) <= before.kg + 1e-9) continue;
       if (v > before.e1rm + 1e-9 && (!bestE || v > bestE.value)) bestE = { exId: e.exId, type: 'e1rm', value: v, kg: s.kg, reps: s.reps, previous: before.e1rm, ...(before.top ? { beat: before.top } : {}) };
     }
     if (bestE) prs.push(bestE);

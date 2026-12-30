@@ -3,9 +3,9 @@ import { h, segmented, toast, confirmSheet, field, numInput, sheet } from '../ui
 import { makeBackup, parseBackup, summarize } from '../schema.js';
 import { saveFile, pickFile } from '../share.js';
 import * as store from '../store.js';
-import { isPersisted, backend, dropCopy } from '../db.js';
+import { isPersisted, dropCopy } from '../db.js';
 import { backupState } from '../stats.js';
-import { exName, actName, actIcon, icon, howBtn, equipText, exerciseInfo, activityInfo } from './common.js';
+import { agoText, exName, actName, actIcon, icon, howBtn, equipText, exerciseInfo, activityInfo } from './common.js';
 import { muscleFilter } from './edit.js';
 import { setRest } from '../routine.js';
 import { beep, unlockAudio } from '../timer.js';
@@ -167,7 +167,7 @@ function eraseSheet(ctx) {
     draw();
     const erase = h('button.btn.danger', { type: 'button', disabled: true, onclick: () => {
       close();
-      store.replace(defaults()); dropCopy(store.get().user.id); toast('All data erased');
+      store.replace(defaults()); dropCopy(store.get().user.id); location.hash = '#/today'; scrollTo(0, 0); toast('All data erased');
     } }, 'Erase');
     const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', oninput: (e) => { erase.disabled = e.target.value.trim() !== ERASE; } });
     return h('div.stack',
@@ -182,13 +182,13 @@ function renderBackup(root, ctx) {
   const st = ctx.state;
   const last = st.lastExportAt ? isoDate(new Date(st.lastExportAt)) : null;
   const persisted = h('span.muted', '…');
-  isPersisted().then((p) => { persisted.textContent = p ? 'Persistent (protected from automatic clean-up)' : 'Not persistent (iOS may clear it if storage runs low)'; });
+  isPersisted().then((p) => { persisted.textContent = p ? 'Your iPhone won\'t clear them by itself.' : 'Your iPhone could clear them if it runs very low on space, so keep a backup.'; });
   const sum = summarize(st);
   root.append(h('div.stack',
     h('div.card',
       h('h2', 'Back up'),
       h('p.muted.small', 'One file with everything: your plan, workouts, goals, weight and settings. Save it to iCloud Drive and it\'s there on your next phone too.'),
-      h('p.small', last ? `Last backup: ${fmtDate(last, { year: true })} (${daysBetween(last, today())} days ago)` : 'Not backed up yet.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
+      h('p.small', last ? `Last backup: ${fmtDate(last, { year: true })} (${agoText(last, today())})` : 'Not backed up yet.', backupNow(st).workouts ? ` ${backupNow(st).workouts} workout${backupNow(st).workouts > 1 ? 's' : ''} since then.`.replace(' since then', last ? ' since then' : ' at risk') : ''),
       h('button.btn.primary.block', { type: 'button', onclick: () => doExport(ctx) }, 'Export backup')),
     h('div.card',
       h('h2', 'For Claude'),
@@ -206,8 +206,8 @@ function renderBackup(root, ctx) {
       h('p.muted.small', 'Puts everything back from your backup file, and replaces what\'s on this phone. On a new phone, tap Restore backup on the first screen.'),
       h('button.btn.block', { type: 'button', onclick: () => doImport() }, 'Restore backup')),
     h('div.card.flat',
-      h('div.small', `${sum.workouts} workouts · ${sum.metrics} check-ins · ${sum.plans} weekly plans`),
-      h('div.small', 'Storage: ', backend(), ' · ', persisted)),
+      h('div.small', `On this phone: ${sum.workouts} workout${sum.workouts === 1 ? '' : 's'} and ${sum.metrics} check-in${sum.metrics === 1 ? '' : 's'}`),
+      h('div.small', persisted)),
   ));
 }
 

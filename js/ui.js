@@ -85,6 +85,8 @@ export function toast(msg, { action, onAction, ms = 3500 } = {}) {
   clear(root);
   root.append(h('span', msg));
   if (action) root.append(h('button.btn.small', { onclick: () => { root.classList.remove('show'); onAction(); } }, action));
+  // During a workout it sits just above the panel, which gets taller once the rest starts, and lets taps through to what's under it.
+  requestAnimationFrame(() => { const dock = document.querySelector('#overlay:not([hidden]) .dock'); document.body.style.setProperty('--dock', `${dock?.offsetHeight || 0}px`); });
   root.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => root.classList.remove('show'), ms);

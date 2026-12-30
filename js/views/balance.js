@@ -2,9 +2,10 @@
 // of their own has tired the muscles that are up next. The rules are in ../balance.js.
 import { h, sheet, toast } from '../ui.js';
 import * as store from '../store.js';
-import { CHECK_QUIET, planCheck, tiredNext, topUp } from '../balance.js';
+import { CHECK_QUIET, planCheck, plannedSets, tiredNext, topUp } from '../balance.js';
 import { daysApart } from '../schedule.js';
 import { MUSCLE_LABEL, muscleGroups } from '../data.js';
+import { weeklyTargets } from '../engine.js';
 import { rangeText } from '../units.js';
 import { clone, listed, lower, today as todayFn } from '../util.js';
 import { arrange } from '../rotation.js';
@@ -96,8 +97,10 @@ function leftOver(p, nameOf) {
   return `too little for ${parts(p.muscles)}`;
 }
 const newName = (r) => (id) => r.days.find((d) => d.id === id).after.name;
+/** Is any muscle under its weekly target, once it's done? The list underneath would say so, so this does too. */
+const short = (r) => { const a = coachArgs(store.get(), todayFn()); const need = weeklyTargets(a.goal, a.focus); const got = plannedSets(r.routine, a); return Object.keys(need).some((m) => got[m] < need[m].min); };
 /** What's said once it's done. Only fixed when nothing's left. */
-const fixed = (r) => (r.left.length ? `Changed, but not all of it could be fixed: ${leftOver(r.left[0], newName(r))}` : 'Your plan is fixed');
+const fixed = (r) => (r.left.length ? `Changed, but not all of it could be fixed: ${leftOver(r.left[0], newName(r))}` : short(r) ? 'Fixed. Some muscles are still short of their target' : 'Your plan is fixed');
 
 /** Changes made for next time only give way in the workouts that change, as when a workout is edited by hand. */
 function fix(r, said = 'Your plan is fixed') {

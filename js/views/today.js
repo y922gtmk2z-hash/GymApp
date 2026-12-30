@@ -1,7 +1,7 @@
 // Home, one screen: one insight at most, the next workout, then a line each for what follows, the week and your goal.
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
-import { today as todayFn, addDays, fmtDate, weekStart, clone } from '../util.js';
+import { today as todayFn, addDays, fmtDate, weekStart, clone, listed, lower } from '../util.js';
 import { isMain, muscleGroups } from '../data.js';
 import { autoName } from './workout.js';
 import { pastGoal, setGoal } from '../streak.js';
@@ -28,6 +28,8 @@ import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { aboutTime, agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, howBtn, library, supersetLabels } from './common.js';
 
+/** Fewer exercises than this in a list on the main card, and their names go in a sentence. */
+const FEWEST = 3;
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
 export function render(root, ctx) {
@@ -80,7 +82,7 @@ export function render(root, ctx) {
   const goal = mainGoal && insight?.key.split(':')[1] === mainGoal.id ? null : mainGoal;
   // Nothing to rest from once something's been lifted, and an insight can offer it instead.
   const canRest = main && insight?.key !== 'tired:rest' && !did.some((w) => w.exercises?.length);
-  const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
+  const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.others ? `${goal.name} +${goal.others}` : goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
     // A backup to do sits beside something else when it can, so Home stays one screen.
@@ -90,8 +92,17 @@ export function render(root, ctx) {
       : ways([mineBtn(ctx), line('swap', 'Something else', { onclick: () => elseSheet(ctx) }), canRest ? line('moon', 'Rest today', { onclick: () => takeRest(today) }) : null]),
     insight ? h('div.home-split', weekLine(ctx, g, today, () => dayCells(ctx, today, plan, main?.dayId || null)), backup ? backupRow(backup, true) : goalHalf)
       : goal && backup ? h('div.home-split', goalHalf, backupRow(backup, true))
-      : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
+      : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name, goal.others ? h('span.muted', ` +${goal.others} more`) : null), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
+  // One exercise of seven says very little: with no room for a few lines of them, it's their names, one after another.
+  requestAnimationFrame(() => {
+    const list = stack.querySelector('.hero-list');
+    const rows = list ? [...list.children] : [];
+    if (rows.length && rows.filter((r) => r.offsetLeft < list.offsetLeft + list.clientWidth).length < Math.min(FEWEST, rows.length)) {
+      const lines = Math.floor((list.clientHeight - 8) / (parseFloat(getComputedStyle(rows[0]).lineHeight) || 20));
+      list.replaceChildren(...(lines < 1 ? [] : [h('p.hero-names', { style: { webkitLineClamp: String(lines) } }, listed(rows.map((r, i) => (i ? lower(r.firstChild.textContent) : r.firstChild.textContent))))]));
+    }
+  });
   // The strip of days makes way for an insight, so Home stays one screen.
   if (!insight) stack.append(weekCard(ctx, g, today, plan, main?.dayId || null, rest || (done && !backup)));
 }
@@ -128,7 +139,7 @@ function ownWorkouts(ctx, close) {
     else lookMine(w.id);
   };
   const rows = everyRows(st, close, look);
-  return h('div.stack.tight', rows, h(rows.length ? 'button.link-btn' : 'button.btn.block', { type: 'button', onclick: () => { close(); toCreate(ctx); } }, rows.length ? 'Create another' : 'Create workout'));
+  return h('div.stack.tight', rows, h(rows.length ? 'button.link-btn' : 'button.btn.block', { type: 'button', onclick: () => { close(); toCreate(ctx); } }, 'Create workout'));
 }
 
 /** More after a workout. */

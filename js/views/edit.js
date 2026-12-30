@@ -144,7 +144,7 @@ export function exerciseListEditor({ get, set, profile, goal, onDraw, action = n
             h('button.btn.small', { type: 'button', disabled: i === xs.length - 1, onclick: () => reorder(i, i + 1) }, icon('arrow_d'), 'Down'),
             h('button.btn.small', { type: 'button', onclick: () => swapPicker({ exId: e.exId, profile, used: xs.map((x) => x.exId), onPick: (n) => apply(L.swap(get(), i, n, goal, settings())) }) }, icon('swap'), 'Swap'),
             e.group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.unpair(xs, i)) }, 'Split superset')
-              : xs[i + 1] && !xs[i + 1].group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.pair(xs, i)) }, 'Superset with next') : null,
+              : xs[i + 1] && !xs[i + 1].group ? h('button.btn.small', { type: 'button', onclick: () => apply(L.pair(xs, i)) }, 'Pair with next') : null,
             h('button.btn.small.danger', { type: 'button', onclick: () => {
               apply(L.remove(xs, i), -1);
               toast(`${ex?.name || 'Exercise'} removed`, { action: 'Undo', onAction: () => apply(xs, -1) });

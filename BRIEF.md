@@ -55,7 +55,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
 - **A number that can't be right is asked about** before it's saved, such as 525 kg after 50.
 - It says what each number means: with the bar, for one dumbbell, for one side. For curls and the like, which can be done with a barbell or an EZ bar, it says what both weigh and never asks which one.
-- Bodyweight exercises ask for reps. Holds are timed.
+- Bodyweight exercises ask for reps. Holds are timed: counting up the first time, then down from what you're aiming for.
 - Every built-in exercise has a moving picture, steps and what to avoid. Hard moves, such as pull-ups, aren't suggested until they've been done or chosen.
 - **Quick workout:** about 15 minutes, ready-made for your goals and for what's rested, or choose your own. One worth doing again can be saved to My workouts.
 
@@ -70,7 +70,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **How much stronger you are overall,** as one percentage since the first session, and a graph in kg: a line for the heaviest really lifted, and a shaded, evened-out estimate of what you could lift once. Both can be narrowed to one area of the body.
 - **Strength level:** Weak, Capable, Strong or Powerful for your weight, with the lifts behind it.
 - **One list of exercises:** best set, how far it's come, and whether it's stuck. Each has its own page: what was really lifted first, then the estimated max, as a guide. Its history is under the graph: every date, with the sets.
-- Records say what was lifted and what it beat. They start from an exercise's third session.
+- Records say what was lifted and what it beat. They start from an exercise's third session, and on small exercises only more weight counts.
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home

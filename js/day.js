@@ -65,6 +65,8 @@ export function ease(entries, exOf, units) {
     }
     // With no weight to take off, or none that isn't far too light, do fewer reps.
     e.sets = e.sets.map((s) => { if (!open(s)) return s; const { kg, kept } = less(s.kg); return { ...s, kg, reps: kept && !(s.warmup && s.kg) ? fewerReps(s.reps) : s.reps }; });
+    // Two warm-ups can come down to the same weight: one's enough.
+    e.sets = e.sets.filter((s, i, all) => !(s.warmup && open(s) && s.kg && all[i - 1]?.warmup && all[i - 1].kg === s.kg));
     const { reps, kept: _, ...was } = e.suggestion;
     const { kg, kept } = less(was.kg);
     e.suggestion = { ...was, kg, reps: kept ? reps.map(fewerReps) : reps, reason: 'light', ...(kept && kg ? { kept } : {}) };

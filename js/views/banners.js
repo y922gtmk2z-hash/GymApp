@@ -27,7 +27,7 @@ function lighterInsight(ctx, { today, wk }) {
   const s = E.deloadSuggestion(st.workouts, today, lastLighterWeek(st, wk));
   if (!s) return null;
   return { key: 'lighter', tone: 'warn', about: 'Recovery', title: 'Time for a lighter week?',
-    text: `${s.reason === 'weeks' ? `You've trained ${s.weeks} weeks in a row.` : `${s.exIds.length} lifts haven't gone up in 3 weeks or more.`} Fewer sets and a bit less weight helps you recover.`,
+    text: `${s.reason === 'weeks' ? `It's been ${s.weeks} weeks without a lighter one.` : `${s.exIds.length} lifts haven't gone up in 3 weeks or more.`} Fewer sets and a bit less weight helps you recover.`,
     acts: [{ label: 'Make next week lighter', run: () => {
       const was = clone({ lastDeloadWeek: st.lastDeloadWeek, dismissed: st.dismissed });
       store.commit((x) => { x.lastDeloadWeek = next; });

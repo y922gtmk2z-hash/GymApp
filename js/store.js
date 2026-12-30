@@ -1,6 +1,7 @@
 // In-memory state with subscribers and debounced persistence.
 import * as db from './db.js';
 import { defaults, migrate, validate } from './schema.js';
+import { nameApart } from './routine.js';
 import { clone, debounce } from './util.js';
 
 let state = null;
@@ -111,6 +112,7 @@ export function commit(mutator, { silent = false, flush = false, finished = null
   dirty = true;
   if (finished) pending.set(finished, ++change);
   if (r && r !== state && typeof r === 'object' && 'version' in r) state = r;
+  nameApart([...(state.routine?.sessions || []), ...(state.mine || [])]);
   if (flush || pending.size) writeJournal();
   if (flush) persist.flush(); else persist();
   if (!silent) for (const f of subs) f(state);

@@ -30,7 +30,8 @@ export function takeRest(date) {
   setAway(away);
   // Resting instead of the one picked for today.
   if (pick && date === todayFn()) store.commit((s) => { delete s.routine.pick; });
-  toast([`Rest day ${date === todayFn() ? 'today' : 'tomorrow'}.`, weekNote(date, away)].filter(Boolean).join(' '), { action: 'Undo', ms: 7000, onAction: () => { setAway(cur); if (pick) store.commit((s) => { s.routine.pick = pick; }); } });
+  // Today's card says what the week still needs, so the message doesn't.
+  toast(date === todayFn() ? 'Rest day today' : ['Rest day tomorrow.', weekNote(date, away)].filter(Boolean).join(' '), { action: 'Undo', ms: 7000, onAction: () => { setAway(cur); if (pick) store.commit((s) => { s.routine.pick = pick; }); } });
 }
 
 /** Train on a day that was going to be off. */
@@ -146,7 +147,7 @@ export function hurtsSheet(exId, { profile = null, onSwap = null, used = null } 
     return h('div.stack',
       h('p.muted', `Give it a break and do something else instead. You'll be asked before ${name.toLowerCase()} comes back.`),
       h('div.field', h('span.lab', 'For how long?'), segmented({ label: 'For how long', value: weeks, options: [2, 3, 4].map((n) => ({ value: n, label: `${n} weeks` })), onChange: (v) => { weeks = v; } })),
-      h('div.field', h('span.lab', 'Do this instead'), found.same && alts.length ? h('p.small.muted', 'These are close to the same movement, so they may hurt too.') : null, list),
+      h('div.field', h('span.lab', 'Do this instead'), found.same && alts.length && me?.primary !== 'core' ? h('p.small.muted', 'These are close to the same movement, so they may hurt too.') : null, list),
       twins.length ? h('p.small.warn', `${twins.map((e) => e.name).join(' and ')} in this workout is nearly the same movement. Rest that too if it hurts.`) : null,
       h('p.small.muted', 'Pick something that doesn\'t hurt. If pain is sharp, lasting or getting worse, see a doctor or physio.'),
       h('div.sheet-foot', h('button.btn.primary.block.big', { type: 'button', onclick: () => {

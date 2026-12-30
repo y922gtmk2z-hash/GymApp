@@ -356,7 +356,7 @@ function renderLift(root, ctx, id) {
   const max = Math.max(0, ...S.e1rmSeries(id, st.workouts).map((p) => p.y));
   // What was really lifted first, then what it's worth.
   const lifted = byReps || help || !top ? [] : [tile(setParts(top, units, timed), top.heaviest ? 'Best set' : 'Best and heaviest set'), top.heaviest ? tile(setParts(top.heaviest, units), 'Heaviest') : null,
-    max ? tile(`About ${Math.round(fromKg(max, units))} ${units}`, 'Estimated max') : null].filter(Boolean);
+    max ? tile(`About ${Math.round(fromKg(max, units))} ${units}`, 'For one rep, estimated') : null].filter(Boolean);
   if (lifted.length === 1) lifted.push(tile(String(bests.sessions), 'Sessions'));
   const most = Math.max(0, ...series.map((p) => p.y));
   stack.append(h('section.card', { 'aria-label': exName(st, id) },

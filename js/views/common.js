@@ -46,9 +46,9 @@ const forLifts = (st, r) => listed(r.goals.map((g) => exName(st, g.exId).toLower
 const goalText = (st, g) => `${g.kind === 'reps' ? countText(g.target, isTimed(g.exId)) : fmtWeight(g.target, st.settings.units)} by ${fmtDate(g.by, { year: g.by > addDays(todayFn(), 300) })}`;
 
 /** Under an exercise in a list, what it does for a goal: 'Goal: 60 kg by 21 Feb', 'Helps barbell bench press', or nothing. */
-export function goalLine(st, exId) {
+export function goalLine(st, exId, { own = false } = {}) {
   const r = roleOf(st, exId);
-  return r && h('div.goal-line', { class: r.kind }, icon('target'), h('span', r.kind === 'goal' ? `Goal: ${goalText(st, r.goals[0])}` : r.kind === 'build' ? `Builds up to your first ${forLifts(st, r)}` : `Helps ${forLifts(st, r)}`));
+  return r && !(own && r.kind === 'helps') && h('div.goal-line', { class: r.kind }, icon('target'), h('span', r.kind === 'goal' ? `Goal: ${goalText(st, r.goals[0])}` : r.kind === 'build' ? `Builds up to your first ${forLifts(st, r)}` : `Helps ${forLifts(st, r)}`));
 }
 /** Two words, where there's only room for a name: 'Goal' or 'Helps goal'. */
 export function goalTag(st, exId) {

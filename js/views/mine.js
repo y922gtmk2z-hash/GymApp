@@ -215,7 +215,7 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
     const places = [...st.profiles.map((p) => ({ value: p.id, label: p.name })), ...(st.profiles.every((p) => M.KIT.some((t) => p.equipment.includes(t))) ? [{ value: M.BARE, label: 'No equipment' }] : [])];
     const goTo = (v) => { some = false; ask.w = M.kitTo(v === M.BARE ? ask.w : { ...ask.w, profileId: v }, v === M.BARE ? [v] : [], st.profiles); draw(); };
     const ready = ask.what === 'auto' || w.muscles.length || w.must.length;
-    setTitle(isNew && !d.exercises.length ? 'New workout' : 'Change answers');
+    setTitle(isNew && !d.exercises.length ? 'Create workout' : 'Change answers');
     return h('div.stack.asks',
       ask_('What do you want to train?', h('div.row.tight-row', chip('Choose for me', ask.what === 'auto', () => { ask.what = 'auto'; draw(); }),
         READY.map(([label, ms]) => chip(label, ask.what === 'ready' && same(ms), () => { ask.what = 'ready'; set({ muscles: ms }); })),
@@ -228,8 +228,8 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
       ask_('How heavy?', segmented({ small: true, label: 'How heavy', value: w.heft, options: M.HEAVY.map((k) => ({ value: k, label: HEFTS[k][0] })), onChange: (v) => { ask.w.heft = v; body.querySelector('.heft').textContent = HEFTS[v][1]; } }), h('p.small.muted.heft', { role: 'status' }, HEFTS[w.heft][1])),
       ask_('Anything it must have?', h('div.row.tight-row', w.must.map((x) => h('button.chip.sub', { type: 'button', 'aria-pressed': 'true', 'aria-label': `Take out ${exName(st, x)}`, onclick: () => set({ must: w.must.filter((y) => y !== x) }) }, exName(st, x), icon('close'))),
         h('button.chip', { type: 'button', onclick: () => exercisePicker({ title: 'It must have', profile: M.placeFor(ask.w, st.profiles), onPick: (ex) => { if (!ask.w.must.includes(ex.id)) set({ must: [...ask.w.must, ex.id] }); } }) }, icon('plus'), 'Add an exercise'))),
-      d.exercises.length ? null : h('button.link-btn', { type: 'button', onclick: () => { const { must, ...w } = ask.w; d = { ...w, muscles: [], own: true }; asking = false; draw(); } }, 'Choose the exercises myself'),
-      h('div.sheet-foot', h('div.row.nowrap', d.exercises.length ? h('button.btn.big.grow', { type: 'button', onclick: () => { asking = false; draw(); } }, 'Cancel') : null,
+      h('div.sheet-foot', h('div.row.nowrap', d.exercises.length ? h('button.btn.big.grow', { type: 'button', onclick: () => { asking = false; draw(); } }, 'Cancel')
+        : h('button.btn.big', { type: 'button', 'aria-label': 'Pick my own exercises', onclick: () => { const { must, ...w } = ask.w; d = { ...w, muscles: [], own: true }; asking = false; draw(); } }, 'Pick my own'),
         h('button.btn.primary.big.grow', { type: 'button', disabled: !ready, onclick: make }, 'Build it'))));
   }
   const ask_ = (q, ...xs) => h('div.stack.tight', q instanceof Node ? q : h('h3', q), ...xs);
@@ -279,7 +279,7 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
     ok.disabled = !n;
     start_.disabled = !n;
     name.placeholder = d.muscles.length ? d.name : 'Such as Kettlebells';
-    setTitle(n && (d.named || !isNew) ? d.name : isNew ? 'New workout' : 'Edit workout');
+    setTitle(n && (d.named || !isNew) ? d.name : isNew ? 'Create workout' : 'Edit workout');
   }
   function workout() {
     const st = store.get();
@@ -305,7 +305,7 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
     if (!asking) head();
     if (at) [...body.querySelectorAll('button')].find((b) => b.textContent === at)?.focus({ preventScroll: true });
   };
-  const close = sheet(isNew ? 'New workout' : d.name, body, { onClose: () => {
+  const close = sheet(isNew ? 'Create workout' : d.name, body, { onClose: () => {
     // Closing a new one isn't saving it.
     if (isNew && !keep) {
       const left = find(d.id);

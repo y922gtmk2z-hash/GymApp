@@ -22,6 +22,8 @@ export function quietIds({ workouts = [], routine = null, mine = [], liftGoals =
 export const IDEAS_QUIET = 28;
 /** Done this often, over this many days, is long enough to fancy a change. */
 const OFTEN = 8, LONG = 56;
+/** Before this many days of training, everything's still new. */
+const SETTLE = 21;
 
 /** Each movement in plain words: 'works your back by rowing'. */
 export const MOVES = {
@@ -124,7 +126,10 @@ export function exerciseIdeas(day, others, ctx, { workouts = [], keep = [], turn
     const h = exerciseHistory(from.id, workouts);
     if (h.length >= OFTEN && daysBetween(h[h.length - 1].date, h[0].date) >= LONG) say(best(like(from), from), from, `You've done that ${h.length} times.`);
   }
-  const untried = small.flatMap((from) => like(from).filter((e) => !done.has(e.id)).map((e) => [e, from]));
+  // Nothing's been done for long enough to want a change in the first weeks.
+  const dates = workouts.map((w) => w.date).sort();
+  const settled = dates.length > 0 && daysBetween(dates[0], dates[dates.length - 1]) >= SETTLE;
+  const untried = !settled ? [] : small.flatMap((from) => like(from).filter((e) => !done.has(e.id)).map((e) => [e, from]));
   untried.forEach((_, i) => { const [ex, from] = untried[(i + turn) % untried.length]; say(ex, from, 'You haven\'t done this one before.'); });
   return out;
 }

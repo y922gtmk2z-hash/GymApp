@@ -38,6 +38,28 @@ export function sessionFromDay(day, weekStart) {
     exercises: clone(day.exercises), cardio: [] };
 }
 
+/**
+ * Workouts named after their muscles can end up with the same name: 'Full body 1', 'Full body 2'. A number stays with its workout until it's not needed.
+ * Names someone gave are never touched, though nothing else gets one of those. Changes them in place.
+ */
+export function nameApart(workouts) {
+  const named = new Set(workouts.filter((d) => d.named).map((d) => d.name));
+  const by = {};
+  for (const d of workouts) if (!d.named && d.muscles?.length) (by[dayName(d.muscles)] ||= []).push(d);
+  for (const [name, same] of Object.entries(by)) {
+    if (same.length === 1 && !named.has(name)) { same[0].name = name; continue; }
+    const of = (d) => { const n = d.name?.startsWith(`${name} `) ? Number(d.name.slice(name.length + 1)) : 0; return Number.isInteger(n) && n > 0 && !named.has(d.name) ? n : 0; };
+    const used = new Set();
+    const wait = [];
+    for (const d of same) { const n = of(d); if (n && !used.has(n)) { used.add(n); d.name = `${name} ${n}`; } else wait.push(d); }
+    let n = 1;
+    for (const d of wait) { while (used.has(n) || named.has(`${name} ${n}`)) n++; used.add(n); d.name = `${name} ${n}`; }
+  }
+}
+
+/** A name without its number. */
+export const plainName = (name) => name.replace(/ \d+$/, '');
+
 // ---------- Filling days from muscles ----------
 
 export const musclesIn = (exercises) => MUSCLES.filter((m) => (exercises || []).some((e) => e.muscle === m));

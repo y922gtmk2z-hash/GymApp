@@ -259,8 +259,8 @@ MIGRATIONS[16] = (s) => ({ ...s, version: 17, mine: s.mine ?? [] });
 MIGRATIONS[17] = (s) => ({ ...s, version: 18 });
 // `own` marks one whose exercises they picked themselves. Only one made to answers says so, by never having been filled.
 MIGRATIONS[18] = (s) => ({ ...s, version: 19, mine: (s.mine || []).map((d) => (d.heft && d.shuffle === undefined ? { ...d, own: true } : d)) });
-// Version 20: a workout can be `part`, stopped early and to be done again. An older app would count it as done.
-MIGRATIONS[19] = (s) => ({ ...s, version: 20 });
+// Version 20: a workout can be `part`, stopped early and to be done again. An older app would count it as done. And an extra rep on a small exercise is no longer a record.
+MIGRATIONS[19] = (s) => ({ ...s, version: 20, workouts: newRecords(s) });
 
 export function migrate(input) {
   let s = input;

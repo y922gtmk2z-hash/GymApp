@@ -249,7 +249,7 @@ export function addSheet() {
     const row = (ic, label, sub, run) => h('button.swap-row', { type: 'button', onclick: () => { close(); run(); } }, h('span.own-ic', icon(ic)), h('span.grow', h('b', label), h('span.small.muted', sub)), icon('chev_r'));
     const mine = everyRows(st, close, (w) => (st.mine.includes(w) ? addToPlan(w.id) : addCard(newCard(w.id), `${w.name} added again. Drag it where you want it.`)), { end: 'plus' });
     return h('div.stack',
-      h('div.stack.tight', row('spark', 'Suggest one', planned ? 'Made for what your plan is missing' : 'Made for you', suggestOne), row('edit', 'New workout', 'Answer a few questions, or pick the exercises', () => editMine(null, { plan: true })),
+      h('div.stack.tight', row('spark', 'Suggest one', planned ? 'Made for what your plan is missing' : 'Made for you', suggestOne), row('edit', 'Create workout', 'Answer a few questions, or pick the exercises', () => editMine(null, { plan: true })),
         planned ? row('moon', 'Rest day', 'Drag it where you want it', () => addCard(newCard(), 'Rest day added. Drag it where you want it.')) : null),
       mine.length ? h('div.stack.tight', h('h3.group', 'One of my workouts'), mine) : null);
   });

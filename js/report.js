@@ -100,7 +100,7 @@ export function report(st, today) {
   return [`# My gym log, ${day(today)}`, '',
     'Everything below is from my workout app. Please look through it and tell me:', '',
     '1. What\'s going well, and what\'s stalling?',
-    '2. Am I on course for my goals?',
+    ...(st.liftGoals.length ? ['2. Am I on course for my goals?'] : ['2. What would be a realistic goal for me?']),
     '3. What are the two or three changes to my plan that would help most, and why?', '',
     'Go by the numbers, show me the ones you used, and say so when there isn\'t enough to go on.',
     ...part('How to read it', reading()),

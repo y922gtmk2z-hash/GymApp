@@ -21,6 +21,8 @@ const gainNow = (st, today) => overall(st.workouts, library(st), today).pct;
 const levelBar = (score) => h('span.level-bar', { 'aria-hidden': 'true' }, LEVELS.map((_, i) => h('i', h('b', { style: { width: `${Math.round((score >= LEVELS.length - 1 ? 1 : Math.max(0, Math.min(1, score - i))) * 100)}%` } }))));
 const gainText = (pct) => (pct >= 1 ? `${Math.round(pct)}% stronger than when you started` : null);
 
+const ASK = (st) => (st.metrics.some((m) => m.weightKg) ? 'See how strong you are for your weight' : 'Add your weight to see how strong you are');
+
 /** The bar at the top of Home, under the greeting, whatever else is there. Null only while setting it up has been put off. */
 export function strengthBar(st, today) {
   const s = strengthNow(st, today);
@@ -29,7 +31,7 @@ export function strengthBar(st, today) {
   const pct = s.need ? 0 : gainNow(st, today);
   const name = s.need ? null : LEVELS[s.level - 1];
   const gain = gainText(pct);
-  const [what, side, say] = s.need === 'setup' ? ['See how strong you are', '', null]
+  const [what, side, say] = s.need === 'setup' ? [ASK(st), '', null]
     : s.need ? [[h('span.muted', 'Strength: '), 'finding your level'], '', `Strength: finding your level. ${leftText(s)}`]
       : [[h('span.muted', 'Strength: '), h('b', name)], `Level ${s.level}${gain ? ` · up ${Math.round(pct)}%` : ''}`, `Strength: ${name}, level ${s.level} of ${LEVELS.length}.${gain ? ` ${gain}.` : ''} What's behind it`];
   return h('button.strength-top', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': say },
@@ -46,7 +48,7 @@ export function levelsFor(st, today, area) {
   const s = strengthNow(st, today);
   const l = s.need === 'setup' || (!area && s.need) ? null : levelOf(s.moves, ids);
   const row = (label, ...body) => h('button.goal-open.level-open', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': label }, ...body, icon('chev_r', '.go'));
-  if (!l) return { marks: [], row: row(undefined, h('span.grow.small', s.need === 'setup' ? 'See how strong you are for your weight' : area ? areaLeft(st, s, ids) : `Finding your level: ${leftText(s)}`)) };
+  if (!l) return { marks: [], row: row(undefined, h('span.grow.small', s.need === 'setup' ? ASK(st) : area ? areaLeft(st, s, ids) : `Finding your level: ${leftText(s)}`)) };
   const name = LEVELS[l.level - 1];
   const on = s.moves.filter((m) => !m.finding && (!ids || ids.includes(m.id)));
   const kg = on.reduce((a, m) => a + m.kg * share(exById(st, m.exId), on.length), 0) / on.length;

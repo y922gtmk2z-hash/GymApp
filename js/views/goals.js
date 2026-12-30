@@ -19,6 +19,8 @@ import { activeTrial } from '../trends.js';
 import { goalFor } from '../streak.js';
 
 const fmtGoal = (g, v, u) => (g.kind === 'reps' ? countText(Math.round(v), isTimed(g.exId)) : fmtWeight(v, u));
+/** An estimate, in whole numbers: '62 kg'. The exact figure would say more than anyone knows. */
+const nearly = (g, v, u) => (g.kind === 'reps' ? fmtGoal(g, v, u) : `${unitless(g, v, u)} ${u}`);
 export const goalTitle = (st, g) => `${exName(st, g.exId)}: ${fmtGoal(g, g.target, st.settings.units)}`;
 const args = (st, today) => ({ workouts: st.workouts, today, goals: G.activeGoals(st.liftGoals), away: st.away });
 /** `first`: for one that starts from none, how close the first is. */
@@ -148,7 +150,7 @@ function goalCard(st, g, today) {
     h('div.row.between.nowrap', h('h2', exName(st, g.exId)), stateBadge(st, g, s, today)),
     h('div.goal-now', h('div', at.about ? h('b', 'About ') : null, h('span.big.num', at.value), h('b', ` ${unit} ${at.word}`)), h('div.to', h('b.num', fmtGoal(g, g.target, u)), h('span.small.muted', `by ${farDate(g.by, today)}`))),
     h('div.stack.tight', bar(s.pct, 100, { cls: `.thick${s.state === 'behind' ? '.warn' : '.good'}`, mark, label: `Progress to ${goalTitle(st, g)}` }),
-      mark !== null ? h('p.tiny.muted', `The line is where the plan has you by now: ${fmtGoal(g, s.expected, u)}.`) : null,
+      mark !== null ? h('p.tiny.muted', `The line is where the plan has you by now: ${nearly(g, s.expected, u)}.`) : null,
       at.about ? h('p.tiny.muted', `Estimated from your sets. Reached when you lift ${fmtGoal(g, g.target, u)}.`) : null),
     heading(st, g, s, today),
     h('button.goal-open', { type: 'button', onclick: () => weeksSheet(g.id) }, h('span.grow.small', thisWeek(st, g, s, today) || 'Week by week'), icon('chev_r', '.go')));
@@ -200,14 +202,23 @@ export function goalLine(st, today) {
   const u = st.settings.units;
   const path = `${unitless(g, s.now, u)} → ${fmtGoal(g, g.target, u)}`;
   const [tone, state] = paused(st, g, today) ? ['', 'Paused'] : stateText(s);
-  return { id: g.id, name: exName(st, g.exId), path, target: fmtGoal(g, g.target, u), tone, state, label: `Goal: ${exName(st, g.exId)}, ${path}. ${state}`, open: () => weeksSheet(g.id) };
+  const others = G.activeGoals(st.liftGoals).length - 1;
+  return { id: g.id, others, name: exName(st, g.exId), path, target: fmtGoal(g, g.target, u), tone, state, label: `Goal: ${exName(st, g.exId)}, ${path}. ${state}${others ? `. And ${others} more` : ''}`, open: () => (others ? goalsSheet() : weeksSheet(g.id)) };
+}
+
+/** Every goal, when there's more than one. */
+function goalsSheet() {
+  const st = store.get();
+  const gs = G.activeGoals(st.liftGoals);
+  const main = mainGoal(gs);
+  sheet('Your goals', h('div.card.rows.flat', [main, ...gs.filter((g) => g !== main)].map((g) => goalRow(st, g, todayFn()))));
 }
 
 /** A suggested goal: the number, the date and what it's based on. Nothing changes until it's started. */
 function ideaRow(st, g, today, after = () => {}) {
   const u = st.settings.units;
   const month = g.kind === 'reps' ? round(g.own * 4, 0) : round(fromKg(g.own * 4, u), 1);
-  const why = g.now === 0 ? 'Your lifts suggest you\'re close to your first' : `Now ${fmtGoal(g, g.now, u)}${month > 0 ? `, up ${month} a month` : ''}`;
+  const why = g.now === 0 ? 'Your lifts suggest you\'re close to your first' : `Now ${g.kind === 'reps' ? '' : 'about '}${nearly(g, g.now, u)}${month > 0 ? `, up ${month} a month` : ''}`;
   const name = exName(st, g.exId);
   return h('div.idea', h('button.nav-row', { type: 'button', onclick: () => { after(); goalSheet({ exId: g.exId, start: g.now === 0 ? 0 : null }); } }, exIcon(exById(st, g.exId)),
     h('span.grow', h('b', name), h('span.small.block', h('b.num.accent-text', fmtGoal(g, g.target, u)), ` by ${fmtDate(g.by)}`), h('span.small.muted.block', why))),
@@ -268,17 +279,26 @@ export function weeksSheet(id) {
     return h('div.week-line', { 'aria-current': m.wk === wk ? 'true' : undefined },
       h('span.grow', h('span.block', { class: m.wk === wk ? 'accent-text' : '' }, m.wk === wk ? 'This week' : fmtDate(m.wk)), h('span.small.muted.block', what)),
       zero && !best ? h('span.small', { class: n ? 'good' : 'muted' }, n ? `done ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`}` : past ? 'not done' : '')
-        : best && (past || m.wk === wk) ? h('span.small.num', { class: best >= m.value * 0.985 ? 'good' : 'muted' }, `did ${fmtGoal(g, best, u)}`) : past ? h('span.small.muted', 'not done') : h('span.small.muted.num', fmtGoal(g, m.value, u)));
+        : best && (past || m.wk === wk) ? h('span.small.num', { class: best >= m.value * 0.985 ? 'good' : 'muted' }, `did ${nearly(g, best, u)}`) : past ? h('span.small.muted', 'not done') : h('span.small.muted.num', nearly(g, m.value, u)));
   };
   const all = G.milestones(g, a.goals, st.away);
   const past = all.filter((m) => m.wk < wk).reverse();
+  // Weeks that would all say the same are one line.
+  const weeks = G.weeksAhead(g, all, s.now, wk);
+  const same = (m) => none && g.start === 0 && m.value === 0;
+  const from = weeks.findIndex((m) => m.wk > wk && same(m));
+  const upTo = from < 0 ? -1 : weeks.findIndex((m, i) => i > from && !same(m));
+  const run = from < 0 ? 0 : (upTo < 0 ? weeks.length : upTo) - from;
+  const buildUp = run > 1 ? run : 0;
+  const ahead = buildUp ? weeks.slice(0, from) : weeks;
+  const later = buildUp ? weeks.slice(from + run) : [];
   sheet(goalTitle(st, g), (close) => h('div.stack',
-    h('div.row.between', h('span.small.muted', `${fmtGoal(g, g.start, u)} to ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by, { year: true })}`), stateBadge(st, g, s, today)),
+    h('div.row.between', h('span.small.muted', `${nearly(g, g.start, u)} to ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by, { year: true })}`), stateBadge(st, g, s, today)),
     h('p', thisWeek(st, g, s, today)),
     heading(st, g, s, today, () => close()),
     s.first ? liftsList(st, s.first.gain, 'Since you started') : null,
     h('h3', 'Week by week'),
-    h('div.weeks', G.weeksAhead(g, all, s.now, wk).map(row)),
+    h('div.weeks', ahead.map(row), buildUp > 1 ? h('div.week-line', h('span.grow', h('span.block', `The ${buildUp} weeks after`), h('span.small.muted.block', 'Building strength for your first'))) : null, later.map(row)),
     past.length ? h('h3', 'So far') : null,
     past.length ? h('div.weeks', past.map(row)) : null,
     g.kind === 'kg' ? h('p.tiny.muted', 'Numbers on the right are your estimated one-rep best. A guide, not a promise: some weeks jump, some don\'t move.') : null,
@@ -366,7 +386,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
     body.replaceChildren(...[
       old ? null : h('button.nav-row.lift-pick', { type: 'button', 'aria-label': `Exercise: ${exName(st, g.exId)}. Change it`, onclick: () => exercisePicker({ title: 'A goal for', from: choices, onPick: (ex) => { g.exId = ex.id; g.target = null; pickLift(); draw(); } }) },
         exIcon(exById(st, g.exId)), h('b.grow', exName(st, g.exId)), h('span.small.accent', 'Change'), icon('chev_r', '.go')),
-      known !== null ? h('p.small.muted', old ? `You started at ${fmtGoal(g, g.start, u)}.` : `Your best now is about ${fmtGoal(g, known, u)}${g.kind === 'reps' ? '' : ' for one rep, going by your recent sets'}.`)
+      known !== null ? h('p.small.muted', old ? `You started at ${nearly(g, g.start, u)}.` : `Your best now is about ${nearly(g, known, u)}${g.kind === 'reps' ? '' : ' for one rep, going by your recent sets'}.`)
         : h('div.stack.tight', h('p.small.muted', 'Nothing logged for this lately. What can you do now?'), g.kind === 'reps'
           ? field(`${count} in one set`, numInput({ value: g.start ?? '', decimal: false, label: `${count} now`, onInput: (v) => {
             g.start = parseNum(v);
@@ -427,20 +447,20 @@ export function goalInsight(ctx, { today, wk }) {
     const name = lift.toLowerCase();
     const about = `Your ${name} goal`;
     const hush = (key) => () => store.commit((x) => { x.dismissed[key] = wk; });
-    if (s.state === 'reached') return { key: `done:${g.id}`, tone: 'good', always: true, about, title: `You did it: ${fmtGoal(g, g.target, u)}`, text: g.start ? `Up from ${fmtGoal(g, g.start, u)} on ${fmtDate(g.from)}. ${afterGoal(st, g).text}` : `You started from none on ${fmtDate(g.from)}. ${afterGoal(st, g).text}`,
+    if (s.state === 'reached') return { key: `done:${g.id}`, tone: 'good', always: true, about, title: `You did it: ${fmtGoal(g, g.target, u)}`, text: g.start ? `Up from ${nearly(g, g.start, u)} on ${fmtDate(g.from)}. ${afterGoal(st, g).text}` : `You started from none on ${fmtDate(g.from)}. ${afterGoal(st, g).text}`,
       acts: [{ label: 'Set the next one', run: () => finishGoal(g, () => goalSheet({ exId: g.exId })) }, { label: 'Done', run: () => finishGoal(g) }] };
     if (G.moveOn(g, st.routine, st.workouts) && st.dismissed[`move:${g.id}`] !== wk) return { key: `move:${g.id}`, tone: 'good', always: true, about, title: `You've done your first ${name}`, text: `Add ${exNames(st, g.exId).toLowerCase()} to your plan? 4 small sets of 1 to 5${G.goalEdits(st.routine, g, coachArgs(st, today)).filter((e) => e.type === 'add').length > 1 ? ', in two workouts' : ''}.`,
       acts: [{ label: 'Update my plan', run: () => { const undo = changePlan(G.goalEdits(st.routine, g, coachArgs(st, today))); toast(`Your plan has ${exNames(st, g.exId).toLowerCase()} now`, { action: 'Undo', ms: 7000, onAction: undo }); } }], no: { run: hush(`move:${g.id}`), say: 'Hidden until next week' } };
     if (s.state === 'late') {
       if (st.dismissed[`over:${g.id}`] && daysBetween(st.dismissed[`over:${g.id}`], today) < G.LATE_QUIET) continue;
-      return { key: `over:${g.id}`, tone: 'warn', about, title: `The date for ${fmtGoal(g, g.target, u)} has passed`, text: s.now === 0 ? 'No full one yet, and that\'s common: the first takes the longest.' : `You got to about ${fmtGoal(g, s.now, u)}, from ${fmtGoal(g, g.start, u)}.`,
+      return { key: `over:${g.id}`, tone: 'warn', about, title: `The date for ${fmtGoal(g, g.target, u)} has passed`, text: s.now === 0 ? 'No full one yet, and that\'s common: the first takes the longest.' : `You got to about ${nearly(g, s.now, u)}, from ${nearly(g, g.start, u)}.`,
         acts: [{ label: 'Pick a new date', run: () => goalSheet({ id: g.id }), opens: true }, { label: 'Finish here', run: () => finishGoal(g) }],
         no: { run: () => store.commit((x) => { x.dismissed[`over:${g.id}`] = today; }), say: `Hidden for ${G.LATE_QUIET / 7} weeks` } };
     }
     if (st.dismissed[`ready:${g.id}`] === wk || takingItEasy(st, today)) continue;
     if (s.first?.ready) return { key: `ready:${g.id}`, tone: 'good', about, title: `Worth trying a ${name}`, text: readyText(st, s.first),
       acts: [{ label: 'Try it next workout', run: () => tryNext(g, wk) }, { label: 'See the goal', run: () => weeksSheet(g.id), opens: true }], no: { run: hush(`ready:${g.id}`), say: 'Hidden until next week' } };
-    if (s.state === 'ready' && g.plan && !G.isTestWeek(g, wk)) return { key: `ready:${g.id}`, tone: 'good', about, title: `Ready to try ${fmtGoal(g, g.target, u)}?`, text: `Your recent sets point to about ${fmtGoal(g, s.now, u)}.`,
+    if (s.state === 'ready' && g.plan && !G.isTestWeek(g, wk)) return { key: `ready:${g.id}`, tone: 'good', about, title: `Ready to try ${fmtGoal(g, g.target, u)}?`, text: `Your recent sets point to about ${nearly(g, s.now, u)}.`,
       acts: [{ label: 'Test it next', run: () => { const undo = saveGoals((gs) => gs.map((x) => (x.id === g.id ? { ...x, by: testWeekEnd(st, g, wk) } : x))); toast('Test day added to your plan', { action: 'Undo', ms: 7000, onAction: undo }); } }], no: { run: hush(`ready:${g.id}`), say: 'Hidden until next week' } };
   }
   return null;
@@ -481,7 +501,7 @@ export const headingInsight = (kind) => (ctx, { today }) => {
     const [title, text] = kind === 'early' ? [`On course for ${farDate(o.eta, today)}, ${weeksText(o.weeks)} early`, `${fmtGoal(g, g.target, u)} is coming quickly. Time for more?`]
       : s.now === 0 ? [`Your first ${name.toLowerCase()} needs longer`, `Your lifts point to ${o.eta ? `around ${farDate(o.eta, today)}` : 'a good while yet'}. A later date might suit you better.`]
         : o.eta ? [`Heading for ${farDate(o.eta, today)}, ${weeksText(o.weeks)} late`, `Gaining about ${monthly(st, g, o.gain)} a month. You need ${monthly(st, g, o.need)}.`]
-          : [`${name} is hardly moving`, `You're at about ${fmtGoal(g, s.now, u)}. The plan has you at ${fmtGoal(g, s.expected, u)} by now.`];
+          : [`${name} is hardly moving`, `You're at about ${nearly(g, s.now, u)}. The plan has you at ${nearly(g, s.expected, u)} by now.`];
     return { key: `${key}:${g.id}`, tone: kind === 'late' ? 'warn' : 'good', about: `Your ${name.toLowerCase()} goal`, title, text,
       acts: [{ label: kind === 'late' ? 'Catch up' : 'See your options', run: see, opens: true }],
       no: { run: () => store.commit((x) => { x.dismissed[`${key}:${g.id}`] = today; }), say: `Hidden for ${quiet / 7} weeks` } };
@@ -498,7 +518,7 @@ export function firstGoalInsight(ctx, { today }) {
   if (!g) return null;
   const u = st.settings.units;
   return { key: 'goal', tone: 'info', about: 'A goal for you', title: `${exName(st, g.exId)}: ${fmtGoal(g, g.target, u)} by ${fmtDate(g.by)}`,
-    text: g.now === 0 ? 'Your lifts suggest you\'re close to your first.' : `You're at about ${fmtGoal(g, g.now, u)} now, so it's realistic.`,
+    text: g.now === 0 ? 'Your lifts suggest you\'re close to your first.' : `You're at about ${nearly(g, g.now, u)} now, so it's realistic.`,
     acts: [{ label: 'Set this goal', run: () => goalSheet({ exId: g.exId, start: g.now === 0 ? 0 : null }), opens: true }],
     no: { run: () => store.commit((x) => { x.dismissed.noGoal = today; }), say: `Hidden for ${G.QUIET_DAYS / 7} weeks` } };
 }
@@ -512,8 +532,9 @@ export function goalVerdict(st, w, today) {
   const name = exName(st, g.exId);
   if (s.state === 'reached') return `${name}: you've reached your goal of ${fmtGoal(g, g.target, u)}.`;
   if (!s.now || s.now >= g.target || s.state === 'late') return null;
-  const state = { late: s.outlook?.weeks ? `about ${weeksText(s.outlook.weeks)} behind` : 'behind for now', early: `about ${weeksText(s.outlook?.weeks)} ahead`, on: `on track for ${fmtDate(g.by)}` }[s.outlook?.kind];
-  return `${name}: about ${fmtGoal(g, s.now, u)} now, ${fmtGoal(g, g.target - s.now, u)} to go${state ? `, and ${state}` : ''}.`;
+  // Being behind is for Home, where there's something to do about it: not for the minute after a workout.
+  const state = { early: `about ${weeksText(s.outlook?.weeks)} ahead`, on: `on track for ${fmtDate(g.by)}` }[s.outlook?.kind];
+  return `${name}: ${g.kind === 'reps' ? '' : 'about '}${nearly(g, s.now, u)} now, on the way to ${fmtGoal(g, g.target, u)}${state ? `, and ${state}` : ''}.`;
 }
 
 /** This week if there's time to get to that lift, else next week. */

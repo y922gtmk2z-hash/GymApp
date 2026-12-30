@@ -139,7 +139,7 @@ test('a record says what was done and what it beat', () => {
   const [w1, w2] = [W('1', '2026-11-01', 'row_bb', [[30, 10]]), W('2', '2026-11-04', 'row_bb', [[36, 10]])];
   assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(w2, twice(w1)))[0]), ['36 kg × 10: your strongest set yet', 'Worth about 48 kg for one rep, up from 40 kg']);
   assert.deepEqual(say({ type: 'weight', kg: 40, reps: 14, previous: 35 }), ['40 kg: your heaviest yet', 'Up from 35 kg']);
-  const [l1, l2] = [W('1', '2026-11-01', 'curl_bb', [[30, 13]]), W('2', '2026-11-04', 'curl_bb', [[30, 15]])];
+  const [l1, l2] = [W('1', '2026-11-01', 'row_bb', [[30, 13]]), W('2', '2026-11-04', 'row_bb', [[30, 15]])];
   assert.deepEqual(say(S.bestPRsByLift(S.detectPRs(l2, twice(l1)))[0]), ['30 kg × 15: your strongest set yet', 'Better than 30 kg × 13'], 'no estimated max past 12 reps');
   assert.deepEqual(say({ exId: 'pushup', type: 'reps', kg: 0, reps: 12, previous: 9 }), ['12 reps: your most yet', 'Up from 9 reps']);
   assert.deepEqual(say({ exId: 'plank', type: 'reps', kg: 0, reps: 60, previous: 45 }), ['60 sec: your longest yet', 'Up from 45 sec']);

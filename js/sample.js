@@ -2,7 +2,8 @@
 import { buildWeek } from './engine.js';
 import { fillAll, newDay, templates } from './routine.js';
 import { recomputeAllPRs } from './stats.js';
-import { LIBRARY, isTimed } from './data.js';
+import { LIBRARY, findExercise, isTimed } from './data.js';
+import { gridOf, loadKind, usesWeight } from './units.js';
 import { defaultFocus } from './schema.js';
 import { addDays, dateForWeekday, weekStart, daysBetween, uid } from './util.js';
 
@@ -16,7 +17,19 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+/** What someone fairly new might start with, in kg: by movement, on a bar, with dumbbells or on a machine. */
+const START = { h_push: [45, 16, 35], v_push: [30, 12, 25], h_pull: [40, 18, 40], v_pull: [40, 16, 40], squat: [55, 20, 90], hinge: [60, 22, 50], lunge: [35, 12, 40], hip_ext: [60, 24, 50], knee_flex: [30, 10, 30], knee_ext: [30, 10, 35] };
+const SMALL = [20, 8, 15];
+/** Ones the weight for their movement doesn't fit. */
+const OWN = { deadlift: 80, incline_bb: 35, rdl_bb: 60, front_squat: 45 };
+/** The weight in week i: up a step every few weeks, to one there is. Nothing for body weight, bands and holds. */
+function weightFor(ex, i, settings) {
+  if (!usesWeight(ex) || isTimed(ex.id)) return null;
+  const kind = loadKind(ex);
+  const kg = OWN[ex.id] ?? (START[ex.pattern] || SMALL)[kind === 'barbell' ? 0 : kind === 'dumbbell' || kind === 'kettlebell' ? 1 : 2];
+  const { step, low } = gridOf(kind, 'kg', [], settings.barKg, ex.id);
+  return Math.max(low, Math.round((kg * (1 + 0.02 * Math.floor(i * (ex.type === 'compound' ? 1 : 0.6)))) / step) * step);
+}
 
 export function withSampleData(base, today) {
   const rand = rng(42);
@@ -42,11 +55,11 @@ export function withSampleData(base, today) {
       const w = { id: uid(), date: sess.date, startedAt: null, endedAt: 1 + i, durationSec: sess.minutes * 60 - Math.round(rand() * 300),
         sessionId: sess.id, place: sess.profileId || null, name: sess.name, note: '', exercises: [], cardio: [], prs: [] };
       for (const e of sess.exercises) {
-        const base = 20 + (hash(e.exId) % 40);
-        const kg = Math.round((base + 2.5 * Math.floor(i / 2)) * 2) / 2;
-        const span = e.repMax - e.repMin + 1;
+        const kg = weightFor(findExercise(e.exId), i, s.settings);
+        // A rep or two more each week, fewer on the later sets, then more weight and back to the start.
+        const best = e.repMin + ((i % 4) + 1) * Math.max(1, Math.round((e.repMax - e.repMin) / 4));
         w.exercises.push({ exId: e.exId, ...(isTimed(e.exId) ? { timed: true } : {}), note: '', restSec: e.restSec, repMin: e.repMin, repMax: e.repMax,
-          sets: Array.from({ length: e.sets }, (_, j) => ({ kg, reps: e.repMin + ((i + j) % span), done: true, warmup: false })) });
+          sets: Array.from({ length: e.sets }, (_, j) => ({ kg, reps: Math.max(e.repMin, Math.min(e.repMax, best) - (isTimed(e.exId) ? 5 : 1) * Math.floor(j / 2)), done: true, warmup: false })) });
       }
       s.workouts.push(w);
     }
