@@ -19,7 +19,7 @@ export function daysApart(cs, a, b) {
   const at = (id) => cs.map((c, i) => (c.day === id ? i : -1)).filter((i) => i >= 0);
   return Math.min(...at(a).flatMap((i) => at(b).map((j) => { const k = Math.abs(i - j); return Math.min(k, cs.length - k); })));
 }
-export const startCards = (sessions) => [...sessions.map((d) => ({ id: `c-${d.id}`, day: d.id })), ...(sessions.length > 1 ? [{ id: 'c-rest', rest: true }] : [])];
+export const startCards = (sessions) => [...sessions.map((d) => ({ id: `c-${d.id}`, day: d.id })), ...(sessions.length ? [{ id: 'c-rest', rest: true }] : [])];
 export const newCard = (day = null) => (day ? { id: `c-${uid()}`, day } : { id: `c-${uid()}`, rest: true });
 
 /** The plan's workouts, once for every time they come round. */

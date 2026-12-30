@@ -63,6 +63,7 @@ function render({ keepScroll = false } = {}) {
     rerender: () => render({ keepScroll: true }),
     startWorkout: workout.startWorkout,
     editMuscles: workout.editMuscles,
+    resume: workout.openOverlay,
     quickCardio: workout.quickCardio,
     editWorkout: workout.editWorkout,
     logPast: workout.logPast,

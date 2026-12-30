@@ -120,7 +120,7 @@ function clashes(cards, load) {
 }
 
 /**
- * Did a workout of their own yesterday leave the next one's muscles tired? {muscles, next, instead: a workout that isn't hard on them, or null}, or null.
+ * Did a workout of their own yesterday leave the next one's muscles tired? {muscles, next, instead: a workout with nothing for them, or null}, or null.
  * The plan's own workouts are spaced already, and one picked by hand is up to them.
  */
 export function tiredNext(st, today, library) {
@@ -134,10 +134,10 @@ export function tiredNext(st, today, library) {
   // As it stands this week: anything changed for next time counts.
   const open = openSessions(st.plans[weekStart(today)], st.workouts);
   const [next, ...others] = upNext(st, today).map((d) => ({ ...d, exercises: (open.find((s) => s.dayId === d.id) || d).exercises }));
-  const muscles = next ? tired(work(done.filter((w) => !w.sessionId)), next) : [];
+  const muscles = next ? tired(work(done.filter((w) => !w.sessionId && !w.part)), next) : [];
   if (!muscles.length) return null;
   const all = work(done);
-  return { muscles, next, instead: others.find((d) => !tired(all, d).length) || null };
+  return { muscles, next, instead: others.find((d) => !tired(all, d).length && !d.exercises.some((e) => muscles.includes(e.muscle))) || null };
 }
 
 const orders = (xs) => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])));
@@ -242,8 +242,10 @@ export function cardsWith(st, day, { today, library }) {
   const load = Object.fromEntries([...st.routine.sessions, day].map((d) => [d.id, loads(d, library)]));
   const close = (l) => clashes(l, load).filter((c) => c.muscles.length).length;
   const was = cardsNow(st, today);
-  // The second workout brings the first rest day, or one after each when they train the same muscles.
-  if (was.length === 1) { const two = [...was, newCard(day.id), newCard()]; return clashes(two, load).length ? [was[0], newCard(), ...two.slice(1)] : two; }
+  // The second goes straight after the first, or after a rest day when they train the same muscles.
+  const [one, ...others] = was.filter((c) => c.day);
+  const [rest = newCard(), ...more] = was.filter((c) => c.rest);
+  if (!others.length && !more.length) { const two = [one, newCard(day.id), rest]; return clashes(two, load).length ? [one, rest, two[1], newCard()] : two; }
   const list = bestSpot(was, newCard(day.id), load);
   const work = list.filter((c) => c.day).length;
   if (close(list) <= close(was) || mostDays(work, list.length - work + 1) < goalFor(st.game.goals, weekStart(today))) return list;
@@ -280,7 +282,8 @@ export function problems(routine, args) {
   // What someone picked by hand, they mean to do.
   const early = new Set(goalsOf(st, ctx.prefs, library).flatMap((g) => tooSoon({ ...routine, sessions: days.filter((d) => !d.own) }, g, ctx)));
   out.push(...[...early].map((exId) => ({ key: `early:${exId}`, type: 'early', exId })));
-  const none = unsuited(routine, ctx);
+  // One workout is a plan being started, not one with something missing.
+  const none = days.length > 1 ? unsuited(routine, ctx) : [];
   if (none.length) out.push({ key: `missing:${none}`, type: 'missing', muscles: none });
   const load = Object.fromEntries(days.map((d) => [d.id, loads(d, library)]));
   out.push(...clashes(cardsOf(routine), load).filter((c) => c.muscles.length).map((c) => ({ key: `close:${c.a}:${c.b}`, type: 'close', ...c })));
@@ -296,7 +299,7 @@ export function problems(routine, args) {
   const week = perWeek(routine, st, args.today) / all.length;
   const need = weeklyTargets(args.goal, focus);
   const few = MUSCLES.filter((m) => !none.includes(m) && !QUICK.includes(m) && focus?.[m] !== 'minimal' && sum(all, (c) => load[c.day][m] || 0) * week < need[m].min * SHORT);
-  if (few.length) out.push({ key: `light:${few}`, type: 'light', muscles: few });
+  if (few.length && days.length > 1) out.push({ key: `light:${few}`, type: 'light', muscles: few });
   const order = ['goal', 'early', 'missing', 'close', 'long', 'thin', 'light'];
   return out.sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
 }

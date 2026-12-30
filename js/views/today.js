@@ -2,7 +2,8 @@
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
 import { today as todayFn, addDays, fmtDate, weekStart, clone } from '../util.js';
-import { muscleGroups } from '../data.js';
+import { isMain, muscleGroups } from '../data.js';
+import { autoName } from './workout.js';
 import { pastGoal, setGoal } from '../streak.js';
 import { quickSheet } from './quick.js';
 import { everyRows, lookMine, madeBy, toCreate } from './mine.js';
@@ -45,26 +46,29 @@ export function render(root, ctx) {
   }
   const g = streakOf(st, today);
 
+  // Whatever's being done now, from the plan or not, is what Home is about.
+  const live = st.activeWorkout && !st.activeWorkout.editingId ? st.activeWorkout : null;
   const away = awayCard(today);
   const todo = plan ? openSessions(plan, st.workouts) : [];
   // The one that's running, what was finished today, or the next in turn. Picking another after finishing one shows that.
-  const running = plan && !st.activeWorkout?.editingId ? runningSession(st) : null;
+  const running = plan && live ? runningSession(st) : null;
   const last = plan ? lastDone(st) : {};
   const picked = plan && pickedSince(st, today);
   const did = st.workouts.filter((w) => w.date === today).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
   // Anything lifted today counts, from the plan or not. Cardio alone leaves the next workout up, with a line to say it's done.
-  const done = !!plan && !running && !picked && !away && did.some((w) => w.exercises?.length);
+  const done = !!plan && !live && !picked && !away && did.some((w) => w.exercises?.length);
   // A rest day is one in the plan, or chosen by hand.
   const tomorrow = addDays(today, 1);
   const restNow = plan ? restOn(st, today, today) : null;
   const restNext = plan ? restOn(st, tomorrow, today) : null;
-  const rest = !!restNow && !running && !away && !picked;
+  const rest = !!restNow && !live && !away && !picked;
   const main = running || (away || rest || done ? null : todo[0]);
   const strength = strengthBar(st, today);
   if (strength) stack.append(strength);
   const insight = findInsight(ctx, { today, wk, away });
   if (insight) stack.append(insightCard(insight, today));
-  if (!plan) {
+  if (live) stack.append(liveCard(ctx, live));
+  else if (!plan) {
     stack.append(h('div.card.hero', h('h2', 'Set up your plan'), h('p.muted', 'Choose how often you train and what to work on. It takes about a minute.'),
       h('button.btn.primary.block.big', { type: 'button', onclick: () => setupWizard() }, 'Set up my plan')));
   } else stack.append(main ? sessionCard(ctx, main, { last, today }) : away || (rest ? restCard(ctx, today, restNow === 'chosen') : doneCard(ctx, did)));
@@ -79,12 +83,12 @@ export function render(root, ctx) {
   const goalHalf = goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.target), h('span.small.muted.clip', goal.name)], { onclick: goal.open, label: goal.label, tone: 'two' }) : null;
   const lines = [
     did.length && !done ? line('check', [h('span.muted', 'Done today: '), did.map((w) => w.name).join(' · ')], { onclick: () => didSheet(ctx, did), tone: 'did' }) : null,
-    // A backup to do takes this line's room, or sits beside the goal, so Home stays one screen.
-    backup && (insight || !goal) ? backupRow(backup) : null,
+    // A backup to do sits beside something else when it can, so Home stays one screen.
+    backup && !insight && !goal ? backupRow(backup) : null,
     // On a rest day, Train anyway has all of these. Mid-workout there's only carrying on.
     rest || st.activeWorkout ? null : done ? ways([todo[0] ? tomorrowBtn(isAway(st.away, tomorrow) ? 'away' : restNext, tomorrow) : null, line('plus', 'Do more', { onclick: () => moreSheet(ctx) })])
       : ways([mineBtn(ctx), line('swap', 'Something else', { onclick: () => elseSheet(ctx) }), canRest ? line('moon', 'Rest today', { onclick: () => takeRest(today) }) : null]),
-    insight ? h('div.home-split', weekLine(ctx, g, today, () => dayCells(ctx, today, plan, main?.dayId || null)), goalHalf)
+    insight ? h('div.home-split', weekLine(ctx, g, today, () => dayCells(ctx, today, plan, main?.dayId || null)), backup ? backupRow(backup, true) : goalHalf)
       : goal && backup ? h('div.home-split', goalHalf, backupRow(backup, true))
       : goal ? line('target', [h('span.clip', h('span.muted', 'Goal: '), goal.name), h('span.small.num', h('span.muted', `${goal.path} · `), h('span', { class: goal.tone || 'muted' }, goal.state))], { onclick: goal.open, label: goal.label, tone: 'two' }) : null].filter(Boolean);
   if (lines.length) stack.append(h('div.home-lines', lines));
@@ -172,11 +176,11 @@ function lookSheet(ctx, id, { where = 'Next in your plan', ahead = false, edit =
     const day = st.routine.sessions.find((d) => d.id === s.dayId);
     const acts = sessionActs(ctx, s, { before: close, moved: () => { draw(); body.querySelector('.act:last-child')?.focus(); }, edited: () => lookSheet(ctx, id, { where, ahead, edit }), ahead });
     body.replaceChildren(h('div.quick-top', bodyFig(sessionLevels(st, s), '.mid', 'Muscles worked'),
-      h('div', h('b', where), h('div.muted', aboutTime(s)), h('div.muted', `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`), day ? h('div.small.muted', madeBy(day)) : null)),
+      h('div', h('b', where), h('div.muted', aboutTime(s)), h('div.muted', `${s.exercises.length} exercise${s.exercises.length === 1 ? '' : 's'} · ${s.exercises.reduce((a, e) => a + e.sets, 0)} sets`), day ? h('div.small.muted', madeBy(day)) : null)),
     edit ? h('div.acts.plain-acts', acts) : null,
     h('div', s.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId),
       h('span.grow', h('div.ex-name', labels[i] ? h('span.badge.accent', { style: { marginRight: '6px' } }, labels[i]) : null, exName(st, e.exId)), h('div.small.muted.num', `${e.sets} × ${rangeText(e)} · rest ${e.restSec}s`), goalLine(st, e.exId))))),
-    h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', onclick: () => { close(); ctx.startWorkout(id); } }, icon('play'), ahead ? 'Do it today' : 'Start workout')));
+    h('div.sheet-foot', h('button.btn.primary.big.block', { type: 'button', disabled: !s.exercises.length, onclick: () => { close(); ctx.startWorkout(id); } }, icon('play'), ahead ? 'Do it today' : 'Start workout')));
   };
   draw();
 }
@@ -338,33 +342,51 @@ function winLine(st, s, today) {
 }
 
 /** Edit, Shorten, and somewhere else. In a sheet: `before` closes it, `moved` and `edited` show the change. ahead: for another day, so only Edit. */
-function sessionActs(ctx, s, { resume = false, ahead = false, before = () => {}, moved = () => {}, edited = null } = {}) {
+function sessionActs(ctx, s, { ahead = false, before = () => {}, moved = () => {}, edited = null } = {}) {
   const st = store.get();
   const act = (ic, label, aria, run) => h('button.act', { type: 'button', 'aria-label': aria, onclick: run }, icon(ic), label);
   return [
-    act('edit', 'Edit', 'Edit muscles and exercises', () => { before(); if (resume) ctx.editMuscles(); else editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }), after: edited }); }),
-    !resume && !ahead && sessionMinutes(s) > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => { before(); shortSheet(ctx, s); }) : null,
-    !resume && !ahead && !s.test && st.profiles.length > 1 ? placeAct(st, s, act, moved) : null,
+    act('edit', 'Edit', 'Edit muscles and exercises', () => { before(); editSession(s.id, { startWith: (exId) => ctx.startWorkout(s.id, { first: exId }), after: edited }); }),
+    !ahead && sessionMinutes(s) > 20 ? act('timer', 'Shorten', 'Short on time? Shorten this workout', () => { before(); shortSheet(ctx, s); }) : null,
+    !ahead && !s.test && st.profiles.length > 1 ? placeAct(st, s, act, moved) : null,
   ].filter(Boolean);
 }
 
 function sessionCard(ctx, s, { last, today }) {
   const st = ctx.state;
-  const resume = st.activeWorkout?.sessionId === s.id;
   const muscles = [...new Set(s.exercises.slice().sort((a, b) => b.sets - a.sets).map((e) => e.muscle))];
   // Most names already say what's trained; only spell it out when they don't.
   const named = muscleGroups(muscles).every((m) => s.name.toLowerCase().includes(m.toLowerCase()));
-  const facts = [`${sessionMinutes(s)} min`, `${s.exercises.length} exercise${s.exercises.length > 1 ? 's' : ''}`, s.test ? 'Test day' : null].filter(Boolean).join(' · ');
+  const facts = [`${sessionMinutes(s)} min`, `${s.exercises.length} exercise${s.exercises.length === 1 ? '' : 's'}`, s.test ? 'Test day' : null].filter(Boolean).join(' · ');
+  // Everything in it is being rested, with nothing to stand in.
+  if (!s.exercises.length) return h('section.card.hero', { 'aria-label': `Next up: ${s.name}` }, h('div.eyebrow', 'Next up'), h('h2.hero-title', s.name),
+    h('p.muted', 'Everything in it is being rested, so there\'s nothing to do yet.'),
+    h('button.btn.primary.block.big', { type: 'button', onclick: () => editSession(s.id, {}) }, icon('plus'), 'Pick exercises'));
   return h('section.card.hero', { 'aria-label': `Next up: ${s.name}` },
     h('div.hero-top',
-      h('div.grow', h('div.eyebrow', `${resume ? 'In progress' : 'Next up'} · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
+      h('div.grow', h('div.eyebrow', `Next up · ${profileOf(st, s.profileId).name}`), h('h2.hero-title', s.name),
         named ? null : h('div.small.muted', muscleText(muscles)),
         h('div.facts.num', facts),
         winLine(st, s, today) || h('div.small.muted', trainedLine(st, s, today, last))),
       bodyFig(sessionLevels(st, s), '.hero-fig', `Works ${muscleText(muscles, 10)}`)),
     heroList(st, s),
-    h('button.btn.primary.block.big', { type: 'button', 'data-resume': resume ? '' : null, 'aria-label': `${resume ? 'Resume workout' : 'Today\'s workout'}: ${s.name}`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), resume ? 'Resume workout' : 'Today\'s workout'),
-    h('div.acts.plain-acts', sessionActs(ctx, s, { resume })));
+    h('button.btn.primary.block.big', { type: 'button', 'aria-label': `Today's workout: ${s.name}`, onclick: () => ctx.startWorkout(s.id) }, icon('play'), 'Today\'s workout'),
+    h('div.acts.plain-acts', sessionActs(ctx, s)));
+}
+
+/** The one being done now, as it is by now: changes made part-way, one of their own, or one made on the spot. */
+function liveCard(ctx, w) {
+  const st = ctx.state;
+  const sets = w.exercises.map((e) => e.sets.filter(isMain));
+  const [all, did] = [sets.flat().length, sets.flat().filter((s) => s.done).length];
+  const name = autoName(w, st);
+  return h('section.card.hero', { 'aria-label': `In progress: ${name}` },
+    h('div.hero-top', h('div.grow', h('div.eyebrow', `In progress${w.profileId ? ` · ${profileOf(st, w.profileId).name}` : ''}`), h('h2.hero-title', name),
+      h('div.facts.num', all ? `${did} of ${all} sets done` : w.exercises.length ? 'No sets yet' : 'Nothing in it yet')),
+    w.exercises.length ? bodyFig(sessionLevels(st, { exercises: w.exercises.map((e, i) => ({ ...e, sets: sets[i].length })) }), '.hero-fig', 'Muscles worked') : null),
+    h('div.hero-list', w.exercises.map((e, i) => h('div', h('span.clip', exName(st, e.exId)), h('span.num.muted', `${sets[i].filter((s) => s.done).length} of ${sets[i].length}`)))),
+    h('button.btn.primary.block.big', { type: 'button', 'data-resume': '', 'aria-label': `Resume workout: ${name}`, onclick: () => ctx.resume() }, icon('play'), 'Resume workout'),
+    h('div.acts.plain-acts', h('button.act', { type: 'button', 'aria-label': 'Edit muscles and exercises', onclick: () => ctx.editMuscles() }, icon('edit'), 'Edit')));
 }
 
 /** What's in it. Shows as many lines as there's room for, so Home never needs scrolling for it. Goal lifts are marked everywhere but here: the goal has its own line below. */

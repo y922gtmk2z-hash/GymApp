@@ -8,7 +8,7 @@ import { recomputeAllPRs } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 19;
+export const VERSION = 20;
 
 /** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
@@ -257,6 +257,8 @@ MIGRATIONS[16] = (s) => ({ ...s, version: 17, mine: s.mine ?? [] });
 MIGRATIONS[17] = (s) => ({ ...s, version: 18 });
 // `own` marks one whose exercises they picked themselves. Only one made to answers says so, by never having been filled.
 MIGRATIONS[18] = (s) => ({ ...s, version: 19, mine: (s.mine || []).map((d) => (d.heft && d.shuffle === undefined ? { ...d, own: true } : d)) });
+// Version 20: a workout can be `part`, stopped early and to be done again. An older app would count it as done.
+MIGRATIONS[19] = (s) => ({ ...s, version: 20 });
 
 export function migrate(input) {
   let s = input;
@@ -313,7 +315,7 @@ export function validate(s) {
     if (!w || typeof w.id !== 'string' || !isDate(w.date)) { err(`workouts[${i}] needs id and date`); return; }
     if (w.place != null && typeof w.place !== 'string') err(`workouts[${i}].place must be a profile id`);
     if (w.mine !== undefined && typeof w.mine !== 'string') err(`workouts[${i}].mine must be a workout id`);
-    if (w.extra !== undefined && typeof w.extra !== 'boolean') err(`workouts[${i}].extra must be true or false`);
+    for (const k of ['extra', 'part']) if (w[k] !== undefined && typeof w[k] !== 'boolean') err(`workouts[${i}].${k} must be true or false`);
     if (!Array.isArray(w.exercises)) { err(`workouts[${i}].exercises must be a list`); return; }
     w.exercises.forEach((e, j) => {
       if (!e || typeof e.exId !== 'string' || !Array.isArray(e.sets)) err(`workouts[${i}].exercises[${j}] is malformed`);
@@ -357,8 +359,9 @@ export function parseBackup(text) {
   let obj;
   try { obj = JSON.parse(text); } catch { return { ok: false, errors: ['this isn\'t a Gym backup file'] }; }
   if (!isObj(obj)) return { ok: false, errors: ['this isn\'t a Gym backup file'] };
-  if (obj.app !== undefined && obj.app !== 'gym-pwa') return { ok: false, errors: ['this isn\'t a Gym backup file'] };
-  const data = obj.app === 'gym-pwa' ? obj.data : obj;
+  const data = obj.app === 'gym-pwa' ? obj.data : obj.app === undefined ? obj : null;
+  // Anything missing is filled in later, so a file that isn't one of ours would pass for an empty backup and wipe everything.
+  if (!isObj(data) || typeof data.version !== 'number' || !Array.isArray(data.workouts)) return { ok: false, errors: ['this isn\'t a Gym backup file'] };
   let state;
   try { state = migrate(structuredCloneSafe(data)); } catch (e) { return { ok: false, errors: [e.message] }; }
   const errors = validate(state);

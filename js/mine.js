@@ -113,10 +113,12 @@ export function joinPlan(st, id, now, { library }) {
   return { mine, routine: arrange(st, cardsWith(st, w, { today: now.date, library }), now, { sessions: [...st.routine.sessions, w] }) };
 }
 
-/** Out of the plan, and kept to do on any day. The last one leaves no plan. */
+/** Out of the plan, and kept to do on any day. The last one leaves no plan. A rest day either side of it becomes one. */
 export function leavePlan(st, id, now) {
   const d = st.routine.sessions.find((x) => x.id === id);
-  const cards = cardsNow(st, now.date).filter((c) => c.day !== id);
+  const all = cardsNow(st, now.date);
+  const at = (i) => all[(i + all.length) % all.length];
+  const cards = all.filter((c, i) => c.day !== id && !(c.rest && at(i - 1).day === id && at(i - 2).rest && at(i - 2) !== c));
   return { mine: [...st.mine, d], routine: cards.some((c) => c.day) ? arrange(st, cards, now) : null };
 }
 

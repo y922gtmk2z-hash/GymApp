@@ -53,12 +53,12 @@ test('a workout is in the plan or out of it, never both, and the list has every 
   assert.equal(M.dropWorkout(out, w.id, now).mine.length, 0);
 });
 
-test('the first one starts a plan, the second brings a rest day, and taking out the last one leaves none', () => {
+test('the first one starts a plan with a rest day after it, and taking out the last one leaves none', () => {
   const a = person(0);
   const w = built(a, ['chest']);
   const st = { ...a.st, mine: [w], ...M.joinPlan({ ...a.st, mine: [w] }, w.id, now, lib) };
   assert.ok(st.routine.active);
-  assert.deepEqual(names(st.routine), ['Chest']);
+  assert.deepEqual(names(st.routine), ['Chest', 'rest']);
   const two = { ...st, mine: [built(a, ['quads'])] };
   assert.deepEqual(names(M.joinPlan(two, two.mine[0].id, now, lib).routine), ['Chest', 'Quads', 'rest']);
   const same = { ...st, mine: [built(a, ['chest'])] };

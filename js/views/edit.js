@@ -3,7 +3,7 @@ import { h, sheet, toast, dragToReorder } from '../ui.js';
 import * as E from '../engine.js';
 import * as store from '../store.js';
 import { list as L } from '../routine.js';
-import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed, matchesSearch } from '../data.js';
+import { MUSCLES, MUSCLE_LABEL, LEGS, isTimed, matchesSearch, nameFirst } from '../data.js';
 import { rangeText } from '../units.js';
 import { goalLine, library, exById, exName, exIcon, icon, supersetLabels, howBtn, equipText, prefsOf, ruledOut, dragGrip } from './common.js';
 
@@ -19,11 +19,11 @@ export function muscleFilter(value, onChange) {
 }
 
 /** Pick exercises. With `multi`, the sheet stays open so several can be added. */
-export function exercisePicker({ title = 'Add exercise', profile, onPick, multi = false }) {
+export function exercisePicker({ title = 'Add exercise', profile, onPick, multi = false, from = null }) {
   const st = store.get();
   const excl = new Set(ruledOut(st));
   const fav = new Set(st.exercisePrefs.favourite);
-  const avail = E.availableExercises(library(st), profile).filter((e) => !excl.has(e.id)).sort((a, b) => fav.has(b.id) - fav.has(a.id));
+  const avail = from || E.availableExercises(library(st), profile).filter((e) => !excl.has(e.id)).sort((a, b) => fav.has(b.id) - fav.has(a.id));
   sheet(title, (close) => {
     let q = '';
     let muscle = '';
@@ -32,6 +32,7 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
     const done = h('button.btn.primary.block', { type: 'button', onclick: () => close() }, 'Done');
     const draw = () => {
       const found = avail.filter((e) => (!q || matchesSearch(e, q)) && (!muscle || e.primary === muscle));
+      if (q) found.sort(nameFirst(q));
       items.replaceChildren(...(found.length ? found.map((ex) => {
         const mark = h('span.add-mark', icon('plus'));
         return h('div.pick-row', howBtn(st, ex.id), h('button.list-btn.ex', { type: 'button', onclick: () => {
@@ -43,7 +44,7 @@ export function exercisePicker({ title = 'Add exercise', profile, onPick, multi 
           done.textContent = `Done (${added} added)`;
         } }, h('span.grow', h('div.ex-name', fav.has(ex.id) ? icon('star_on', '.fav') : null, ex.name),
           h('div.small.muted', [ex.primary, ...ex.secondary].map((m) => MUSCLE_LABEL[m]).join(', ')), goalLine(st, ex.id)), mark));
-      }) : [h('p.muted.pad', 'Nothing matches with this equipment.')]));
+      }) : [h('p.muted.pad', q ? `Nothing called “${q}”${muscle ? ` for ${MUSCLE_LABEL[muscle].toLowerCase()}` : ''}${from ? '' : ' that you can do here'}.` : 'Nothing for this with your equipment.')]));
     };
     draw();
     return h('div.stack',

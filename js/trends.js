@@ -2,7 +2,7 @@
 import { isAway } from './away.js';
 import { isAssisted, isTimed } from './data.js';
 import { exerciseHistory } from './engine.js';
-import { isWorking, worth } from './stats.js';
+import { askedKg, isWorking, steady, worth } from './stats.js';
 import { loadKind } from './units.js';
 import { addDays, daysBetween } from './util.js';
 
@@ -61,7 +61,7 @@ export const WEIGHTED = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'
  * y: percent up on where someone started, for each day trained. lately: the change in the last four weeks, or null. need: sessions of one
  * exercise still to go before there's a line, or 0.
  *
- * Each exercise is its best estimated max from the last two sessions, against its first, as in the graph in kg. The line is their average, big
+ * Each exercise is its best estimated max from the last two sessions, against its first, as in the graph in kg. A heavier weight for the reps asked never counts as a loss (steady()). The line is their average, big
  * lifts counting double. One that's new, or comes back after a long time, joins where the line is, and one that's dropped leaves without
  * moving it, so only getting stronger or weaker does. Machines and dumbbells differ between places, so each place counts apart.
  */
@@ -80,7 +80,8 @@ export function overall(workouts, library, today) {
     const key = kind === 'barbell' ? e.exId : `${e.exId}|${w.place || placeOf[e.exId] || ''}`;
     if (!dates.has(w.date)) dates.set(w.date, {});
     const day = dates.get(w.date);
-    day[key] = Math.max(day[key] || 0, y);
+    const kg = askedKg(e.sets || [], e.repMin);
+    day[key] = { y: Math.max(day[key]?.y || 0, y), kg: Math.max(day[key]?.kg || 0, kg) };
   }
 
   const all = {}; // key -> {ys, at, n, count, first, scale}: scale is there while it's part of the line
@@ -98,12 +99,13 @@ export function overall(workouts, library, today) {
       for (const k of members()) if (!stay.includes(k)) delete all[k].scale;
       fix = now / mean(stay);
     }
-    for (const [k, y] of Object.entries(day)) {
+    for (const [k, d] of Object.entries(day)) {
       const x = (all[k] ||= { ys: [], first: null, count: 0 });
-      if (x.at && !x.scale && gone(x)) x.ys = [];
-      x.ys.push(y);
+      if (x.at && !x.scale && gone(x)) Object.assign(x, { ys: [], was: null });
+      x.was = steady(x.was, { ...d, ok: d.kg > 0 });
+      x.ys.push(x.was.y);
       Object.assign(x, { at: date, n, count: x.count + 1 });
-      x.first ??= y;
+      x.first ??= d.y;
     }
     if (members().length) now = fix * mean(members());
     for (const k of Object.keys(day)) if (!all[k].scale && all[k].ys.length) all[k].scale = now / (fix * level(all[k]));

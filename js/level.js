@@ -3,7 +3,7 @@
 // A guide, not a measurement: published standards differ a lot, so the numbers behind a level are always shown.
 import { exerciseHistory, historyAt } from './engine.js';
 import { weightAt } from './ready.js';
-import { BASELINE, E1RM_MAX_REPS, epley, isWorking, worth } from './stats.js';
+import { BASELINE, E1RM_MAX_REPS, askedKg, epley, isWorking, steady, worth } from './stats.js';
 import { loadKind } from './units.js';
 import { WEIGHTED } from './trends.js';
 import { isPair } from './counting.js';
@@ -70,7 +70,7 @@ function days(ex, workouts, weightKg, today, most = E1RM_MAX_REPS) {
       const kg = body ? PULLUP * epley(weightKg + (s.kg || 0), Math.min(s.reps, E1RM_MAX_REPS)) : worth(s.kg || 0, s.reps);
       if (kg > best.kg) best = { kg, ...(body && !s.kg ? { reps: s.reps } : {}) };
     }
-    return best.kg ? [{ date: h.date, ...best, real }] : [];
+    return best.kg ? [{ date: h.date, ...best, real, asked: askedKg(h.sets, h.repMin) }] : [];
   });
 }
 
@@ -173,7 +173,11 @@ export function mainLifts({ workouts, metrics, library, today, area = null, musc
   if (!lifts.length) lifts = (ids ? [muscles] : muscles.map((m) => [m])).flatMap(most).map(({ exId }) => ({ exId, move: null }));
   const lines = lifts.map(({ exId, move }) => {
     const ex = library.find((e) => e.id === exId);
-    return days(ex, real, weightKg, today, move ? undefined : Infinity).reverse().map((d) => ({ x: d.date, y: d.real * share(ex, lifts.length), est: d.kg * share(ex, lifts.length) }));
+    let was = null;
+    return days(ex, real, weightKg, today, move ? undefined : Infinity).reverse().map((d) => {
+      was = steady(was, { y: d.kg, kg: d.asked, ok: d.asked > 0 });
+      return { x: d.date, y: d.real * share(ex, lifts.length), est: was.y * share(ex, lifts.length) };
+    });
   }).filter((ds) => ds.length);
   const at = (ds, x) => { const last = ds.filter((d) => d.x <= x).slice(-2); return last.length ? { y: last.at(-1).y, est: Math.max(...last.map((d) => d.est)) } : ds[0]; };
   const mean = (x, k) => lines.reduce((a, ds) => a + at(ds, x)[k], 0) / lines.length;

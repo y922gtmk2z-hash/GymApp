@@ -65,6 +65,9 @@ test('searching finds an exercise by either bar, and by its words in any order',
   assert.ok(found('pull up').includes('pullup') && found('pullup').includes('pullup') && found('press bench').includes('bench_bb'));
   assert.ok(found('farmers').includes('farmer_hold'));
   assert.deepEqual([ex('curl_bb').name, ex('skull_bb').name], ['Bar curl', 'Skull crusher']);
+  // However it's typed.
+  for (const [q, id] of [['squats', 'squat_bb'], ['tricep', 'pushdown'], ['press ups', 'pushup'], ['push-ups', 'pushup'], ['pressups', 'pushup'], ['rdl', 'rdl_bb'], ['military press', 'ohp_bb'], ['lat pull down', 'lat_pulldown'], ['abs', 'plank'], ['bicep curls', 'curl_db']]) assert.ok(found(q).includes(id), q);
+  assert.ok(!found('chin').includes('chest_press_m') && !found('abs').includes('cable_fly') && !found('bicep').includes('leg_curl'), 'by the start of a word, not the middle');
   assert.deepEqual(found('zzz'), []);
 });
 

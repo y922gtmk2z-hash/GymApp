@@ -14,17 +14,19 @@ const RECENT = 42;
 /** This many reps short, or fewer, is close. */
 export const NEAR = 3;
 
+/** Is it done with a kettlebell there? What can be either is, with no dumbbells. */
+function isBell(profile, ex) {
+  const kind = loadKind(ex);
+  return kind === 'kettlebell' || (kind === 'dumbbell' && !!profile?.equipment && !profile.equipment.includes('dumbbell') && profile.equipment.includes('kettlebell'));
+}
 /** The heaviest weight there is at a place, when it's known. */
 export function maxKgAt(profile, ex) {
-  const kind = loadKind(ex);
-  // With no dumbbells there, it's done with a kettlebell.
-  const kb = kind === 'kettlebell' || (kind === 'dumbbell' && !!profile?.equipment && !profile.equipment.includes('dumbbell') && profile.equipment.includes('kettlebell'));
-  return (kb ? profile?.weights?.kettlebellMaxKg : kind === 'dumbbell' && profile?.weights?.dumbbellMaxKg) || null;
+  return (isBell(profile, ex) ? profile?.weights?.kettlebellMaxKg : loadKind(ex) === 'dumbbell' && profile?.weights?.dumbbellMaxKg) || null;
 }
 
 /** What to do next time. planned: {sets, repMin, repMax}. */
 export function nextFor(st, ex, planned, { today, profile = null, deload = false }) {
-  return suggestNext(ex, exerciseHistory(ex.id, st.workouts), planned, st.settings.units, { deload, maxKg: maxKgAt(profile, ex), place: profile?.id || null, today, barKg: st.settings.barKg,
+  return suggestNext(ex, exerciseHistory(ex.id, st.workouts), planned, st.settings.units, { deload, maxKg: maxKgAt(profile, ex), bell: isBell(profile, ex), place: profile?.id || null, today, barKg: st.settings.barKg,
     // Just back from resting this exercise: go by its own gap, even if everything else carried on.
     dates: st.resting.some((r) => r.exId === ex.id) ? [] : liftDates(st.workouts) });
 }
@@ -43,7 +45,7 @@ export function stepOf(st, ex, planned, { today, profile = null }) {
   const more = addIncrement(kg, kind, units, next.grid);
   if (!(kg > 0) || more === kg) return null;
   const max = maxKgAt(profile, ex);
-  const state = next.reason === 'range' ? 'range' : isHarder(next.kg, kg, kind) ? 'up' : isHarder(kg, next.kg, kind) ? 'down' : max && kg >= max - 1e-9 ? 'max' : 'hold';
+  const state = next.reason === 'range' ? 'range' : next.reason === 'bell' ? 'hold' : isHarder(next.kg, kg, kind) ? 'up' : isHarder(kg, next.kg, kind) ? 'down' : max && kg >= max - 1e-9 ? 'max' : 'hold';
   const top = state === 'max' ? planned.repMax : repsToEarn(kg, more, planned, kind);
   const toGo = hist[0].sets.filter((s) => (s.kg || 0) === kg).reduce((a, s) => a + Math.max(0, top - s.reps), 0) + top * setsMissing(hist[0].sets, kg, planned.sets || hist[0].sets.length, kind);
   let sessions = 1;

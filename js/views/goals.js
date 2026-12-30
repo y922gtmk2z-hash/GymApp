@@ -9,6 +9,7 @@ import { isAssisted, isTimed } from '../data.js';
 import { countText, fmtWeight, fromKg, loadText, rangeText, setsText, toKg, usesWeight } from '../units.js';
 import { askFor } from '../steps.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid, clone } from '../util.js';
+import { exercisePicker } from './edit.js';
 import { exById, exIcon, exName, exNames, icon, library } from './common.js';
 import { changePlan, coachArgs, newTrial, TRYING } from './coach.js';
 import { takingItEasy } from '../day.js';
@@ -22,9 +23,9 @@ export const goalTitle = (st, g) => `${exName(st, g.exId)}: ${fmtGoal(g, g.targe
 const args = (st, today) => ({ workouts: st.workouts, today, goals: G.activeGoals(st.liftGoals), away: st.away });
 /** `first`: for one that starts from none, how close the first is. */
 export function goalStatus(st, g, today) {
-  const s = G.status(g, args(st, today));
-  s.outlook = G.outlook(g, s, { today, units: st.settings.units });
   const first = G.fromNone(g, st.workouts) ? howClose(st, g, today) : null;
+  const s = G.status(g, { ...args(st, today), first });
+  s.outlook = G.outlook(g, s, { today, units: st.settings.units });
   return first ? { ...s, first, state: first.ready && s.state !== 'late' ? 'ready' : s.state } : s;
 }
 const howClose = (st, g, today) => G.firstOne(g, { ...st, library: library(st), today });
@@ -76,6 +77,7 @@ const weeksText = (n) => `${n} week${n === 1 ? '' : 's'}`;
 /** [tone, words]: how late or early it's heading, when that's known. */
 function stateText(s) {
   if (s.first?.ready && s.state === 'ready') return ['good', 'Worth a try'];
+  if (s.first && s.state === 'new') return ['', 'Building strength'];
   const o = s.outlook;
   if (o?.weeks && o.kind === 'late') return ['warn', `${weeksText(o.weeks)} behind`];
   if (o?.kind === 'early') return ['good', `${weeksText(o.weeks)} ahead`];
@@ -172,8 +174,7 @@ function heading(st, g, s, today, after = () => {}) {
   if (!r) return s.state === 'new' ? h('p.small.muted', 'Too soon for a forecast. That needs about three weeks of sets.') : null;
   const o = r.outlook;
   const by = o.eta ? farDate(o.eta, today) : null;
-  const text = by ? [h('b', `At this pace: ${fmtGoal(g, g.target, u)} around ${by}.`), o.kind === 'late' ? ` You're gaining about ${monthly(st, g, o.gain)} a month, and need about ${monthly(st, g, o.need)}.` : o.kind === 'early' ? ` That's ${weeksText(o.weeks)} early.` : '']
-    : s.now === 0 ? [h('b', 'The first one takes the longest.'), ' For some people more than others.']
+  const text = s.first ? [h('b', `At this pace, your first is likely ${by ? `around ${by}` : 'more than two years off'}.`), ' That\'s a guess from your other lifts, and people vary a lot.'] : by ? [h('b', `At this pace: ${fmtGoal(g, g.target, u)} around ${by}.`), o.kind === 'late' ? ` You're gaining about ${monthly(st, g, o.gain)} a month, and need about ${monthly(st, g, o.need)}.` : o.kind === 'early' ? ` That's ${weeksText(o.weeks)} early.` : '']
     : o.kind === 'late' ? [h('b', 'Hardly moving at the moment.'), ' It happens. Here\'s what you could do.'] : [h('b', 'On schedule so far.')];
   return h('div.stack.tight', h('p.forecast.small.' + ({ late: 'warn', early: 'good', on: 'good' }[o.kind]), text),
     r.options.length ? h('div.choices', r.options.map((x) => h('div.choice', h('span.grow', h('b', x.label), h('span.small.muted', `${x.lines.join('. ')}${x.trial ? `. Checked after ${x.trial} weeks` : ''}.`)),
@@ -297,8 +298,9 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
   const inPlan = [...new Set((st.routine?.sessions || []).flatMap((d) => d.exercises.map((e) => e.exId)))];
   const logged = [...new Set(st.workouts.flatMap((w) => w.exercises.map((e) => e.exId)))].filter((x) => !inPlan.includes(x));
   const order = (ids) => ids.filter((x) => exById(st, x) && !isAssisted(x) && !(isTimed(x) && usesWeight(exById(st, x))) && !taken.has(x)).sort((a, b) => (exById(st, a).type === 'compound' ? 0 : 1) - (exById(st, b).type === 'compound' ? 0 : 1) || exName(st, a).localeCompare(exName(st, b)));
-  const groups = [['In your plan', order(inPlan)], ['Done before', order(logged)], ['Everything else', order(lib.map((e) => e.id).filter((x) => !inPlan.includes(x) && !logged.includes(x)))]].filter(([, xs]) => xs.length);
-  const g = old ? { ...old } : { id: uid(), exId: exId || groups[0][1][0], from: today, by: addDays(weekStart(today), 7 * 12 + 6), plan: !!st.routine?.active, target };
+  // What's in the plan first, then what's been done before.
+  const choices = [...order(inPlan), ...order(logged), ...order(lib.map((e) => e.id).filter((x) => !inPlan.includes(x) && !logged.includes(x)))].map((x) => exById(st, x));
+  const g = old ? { ...old } : { id: uid(), exId: exId || choices[0].id, from: today, by: addDays(weekStart(today), 7 * 12 + 6), plan: !!st.routine?.active, target };
   let known = null;
   const pickLift = () => {
     const at = G.standing(g.exId, st.workouts, today, usesWeight(exById(st, g.exId)));
@@ -323,13 +325,18 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
   const save = h('button.btn.primary.block.big', { type: 'button' }, old ? 'Save' : 'Start this goal');
   const others = () => G.activeGoals(st.liftGoals).filter((x) => x.id !== g.id);
   const edits = () => (g.plan && st.routine?.active ? G.goalEdits(st.routine, g, coachArgs(st, today)) : []);
-  const checked = () => G.check({ kind: g.kind, start: g.start, target: g.target, from: g.from, by: g.by, own: old ? 0 : own(), timed: isTimed(g.exId) });
+  const checked = () => G.check({ kind: g.kind, start: g.start, target: g.target, from: g.from, by: g.by, own: old ? 0 : own(), timed: isTimed(g.exId), first: firstWeeks() });
+  /** Weeks to a first one, going by their other lifts, or null when that can't be told. */
+  const near1 = () => howClose(st, g, today);
+  const firstWeeks = () => (g.kind === 'reps' && g.start === 0 ? G.firstIn(near1()) : null);
+  const firstText = (r = near1(), n = G.firstIn(r)) => (n ? `Your ${exName(st, r.lift).toLowerCase()} points to about ${weeksText(n)} for the first one${g.target > 1 ? ', then about one more a month' : ''}. People vary a lot.`
+    : `How long the first one takes varies a lot. ${!r?.weight ? 'Add your weight with Check in' : r.lift ? `Log a few sets of ${exName(st, r.lift).toLowerCase()}` : 'Keep training the same muscles'} and you'll see how far off it is.`);
 
   const refresh = () => {
     const c = checked();
-    const per = !c.ok ? '' : c.none ? (g.target > 1 ? `Allow about ${G.FIRST_WEEKS} weeks for the first one, then about one more a month.` : `Allow about ${G.FIRST_WEEKS} weeks. It varies a lot.`) : (g.kind === 'reps' ? `About ${round(c.perWeek * 4, 1)} ${isTimed(g.exId) ? 'seconds' : 'reps'} a month.` : `About ${round(fromKg(c.perWeek, u), 1)} ${u} a week.`);
+    const per = !c.ok ? '' : c.none ? firstText() : (g.kind === 'reps' ? `About ${round(c.perWeek * 4, 1)} ${isTimed(g.exId) ? 'seconds' : 'reps'} a month.` : `About ${round(fromKg(c.perWeek, u), 1)} ${u} a week.`);
     verdict.replaceChildren(...(!c.ok ? [h('p.small.muted', c.reason)] : [
-      h('p.small', { class: c.level === 'fine' ? 'good' : 'warn' }, `${per} ${{ fine: 'A realistic pace.', ambitious: 'Ambitious, but worth trying.', fast: 'Faster than most people manage.' }[c.level]}`),
+      h('p.small', { class: { fine: 'good', unknown: 'muted' }[c.level] || 'warn' }, `${per} ${{ fine: c.none ? 'Your date allows for that.' : 'A realistic pace.', ambitious: 'Ambitious, but worth trying.', fast: c.none ? 'Your date is sooner than that.' : 'Faster than most people manage.', unknown: '' }[c.level]}`.trim()),
       c.level === 'fast' && !c.suggest ? h('p.small.muted', 'Try a smaller number first.') : null,
       c.suggest ? h('button.btn.small', { type: 'button', onclick: () => { g.by = c.suggest; draw(); } }, `Use ${fmtDate(c.suggest, { year: true })} instead`) : null].filter(Boolean)));
     save.disabled = !c.ok;
@@ -357,8 +364,8 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
     const unit = g.kind === 'reps' ? `${count.toLowerCase()} in one set` : `${weightUnit(exById(st, g.exId), u)}, for one rep`;
     const goalIn = numInput({ value: g.target ? round(g.kind === 'reps' ? g.target : fromKg(g.target, u), 1) : '', decimal: g.kind !== 'reps', label: 'Goal', onInput: (v) => { const n = parseNum(v); g.target = n && (g.kind === 'reps' ? n : toKg(n, u)); refresh(); } });
     body.replaceChildren(...[
-      old ? null : field('Lift', h('select', { onchange: (e) => { g.exId = e.target.value; g.target = null; pickLift(); draw(); } },
-        groups.map(([label, xs]) => h('optgroup', { label }, xs.map((x) => h('option', { value: x, selected: x === g.exId }, exName(st, x))))))),
+      old ? null : h('button.nav-row.lift-pick', { type: 'button', 'aria-label': `Exercise: ${exName(st, g.exId)}. Change it`, onclick: () => exercisePicker({ title: 'A goal for', from: choices, onPick: (ex) => { g.exId = ex.id; g.target = null; pickLift(); draw(); } }) },
+        exIcon(exById(st, g.exId)), h('b.grow', exName(st, g.exId)), h('span.small.accent', 'Change'), icon('chev_r', '.go')),
       known !== null ? h('p.small.muted', old ? `You started at ${fmtGoal(g, g.start, u)}.` : `Your best now is about ${fmtGoal(g, known, u)}${g.kind === 'reps' ? '' : ' for one rep, going by your recent sets'}.`)
         : h('div.stack.tight', h('p.small.muted', 'Nothing logged for this lately. What can you do now?'), g.kind === 'reps'
           ? field(`${count} in one set`, numInput({ value: g.start ?? '', decimal: false, label: `${count} now`, onInput: (v) => {
@@ -472,7 +479,7 @@ export const headingInsight = (kind) => (ctx, { today }) => {
     const name = exName(st, g.exId);
     const see = () => { const close = sheet(goalTitle(st, g), h('div.stack', heading(st, g, s, today, () => close()))); };
     const [title, text] = kind === 'early' ? [`On course for ${farDate(o.eta, today)}, ${weeksText(o.weeks)} early`, `${fmtGoal(g, g.target, u)} is coming quickly. Time for more?`]
-      : s.now === 0 ? [`Your first ${name.toLowerCase()} is taking longer`, 'That\'s common: the first takes the longest. A later date might suit you better.']
+      : s.now === 0 ? [`Your first ${name.toLowerCase()} needs longer`, `Your lifts point to ${o.eta ? `around ${farDate(o.eta, today)}` : 'a good while yet'}. A later date might suit you better.`]
         : o.eta ? [`Heading for ${farDate(o.eta, today)}, ${weeksText(o.weeks)} late`, `Gaining about ${monthly(st, g, o.gain)} a month. You need ${monthly(st, g, o.need)}.`]
           : [`${name} is hardly moving`, `You're at about ${fmtGoal(g, s.now, u)}. The plan has you at ${fmtGoal(g, s.expected, u)} by now.`];
     return { key: `${key}:${g.id}`, tone: kind === 'late' ? 'warn' : 'good', about: `Your ${name.toLowerCase()} goal`, title, text,

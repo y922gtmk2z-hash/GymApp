@@ -2,7 +2,7 @@
 // goal = { id, exId, kind: 'kg'|'reps', start, target, from, by, plan, done? }
 //   start/target: kg for a single rep (or reps in one set). from/by: dates. plan: false only tracks it. done: the day it was reached or ended.
 import { fromKg, isHarder, loadKind, roundDownToIncrement, toKg } from './units.js';
-import { LEGS, isTimed } from './data.js';
+import { LEGS, isAssisted, isTimed } from './data.js';
 import { cardsOf, daysApart } from './schedule.js';
 import { buildWith, isBodyLift, readyFor } from './ready.js';
 import { exerciseHistory, isAvailable, mainWeight, orderSession, placeFor, repRest, repStep, roomSec } from './engine.js';
@@ -36,8 +36,16 @@ export const isTestWeek = (g, wk) => !g.done && g.plan && weekStart(g.by) === wk
 
 // ---------- From none ----------
 
-/** Rough guides: weeks to a first rep, and reps gained a week while there are only a few. */
+/** Rough guides: the fewest weeks to a first rep when it isn't known how far off it is, and reps gained a week while there are only a few. */
 export const FIRST_WEEKS = 8;
+/** Percent a week a lift goes up while building up to a first rep: usually, and the least and most to believe of someone's own pace. */
+const CLIMB = { usual: 1, least: 0.4, most: 2 };
+/** Weeks until the closest lift is enough for a first one, or null when it's not known what they weigh or lift. r: firstOne(). */
+export function firstIn(r) {
+  if (!r?.have || !r.need) return null;
+  const own = r.own ? Math.min(CLIMB.most, Math.max(CLIMB.least, (r.own / r.have) * 100)) : CLIMB.usual;
+  return Math.max(2, Math.ceil(Math.log(Math.max(1, r.need / r.have)) / Math.log(1 + own / 100)));
+}
 const FEW = 0.2;
 /** Doing few reps: small sets, more of them. */
 const SMALL = { repMin: 1, repMax: 5 };
@@ -66,7 +74,9 @@ export function notYet({ goals = [], workouts, known = [] }) {
 /** How close the first one is (ready.js). `tried:<exId>` is the last go that didn't come off. */
 export const firstOne = (g, { workouts, metrics, library, dismissed = {}, today }) => {
   const ex = library.find((e) => e.id === g.exId);
-  return ex ? readyFor(ex, { workouts, metrics, library, since: g.from, tried: dismissed[`tried:${g.exId}`] || null, today }) : null;
+  if (!ex) return null;
+  const r = readyFor(ex, { workouts, metrics, library, since: g.from, tried: dismissed[`tried:${g.exId}`] || null, today });
+  return { ...r, own: r.lift && !isAssisted(r.lift) ? pace(e1rmSeries(r.lift, workouts).filter((p) => p.x >= addDays(today, -56) && p.x <= today)) : 0 };
 };
 /** Does one lift help another? The same movement for muscles it uses, or another big lift for the same main muscle. Smaller ones help too little to say so. */
 const helps = (ex, goal) => (ex.pattern === goal.pattern ? ex.primary === goal.primary || goal.secondary.includes(ex.primary) : ex.type === 'compound' && ex.primary === goal.primary);
@@ -152,8 +162,9 @@ function lifted(g, workouts) {
 /**
  * Where a goal stands: {state, now, expected, next, weeksLeft, pct, perWeek, eta, best}
  * state: reached · ready (strong enough to try it) · late (date gone) · new (too soon to say) · on_track · behind
+ * first: firstOne(), for one that starts from none. Until it's known how far off that is, it's too soon to say.
  */
-export function status(g, { workouts, today, goals = [g], away = [] }) {
+export function status(g, { workouts, today, goals = [g], away = [], first = null }) {
   const wk = weekStart(today);
   const ms = milestones(g, goals, away);
   // Starting from none, anything logged before says nothing.
@@ -168,15 +179,19 @@ export function status(g, { workouts, today, goals = [g], away = [] }) {
   const pct = Math.max(0, Math.min(100, ((now - g.start) / (g.target - g.start || 1)) * 100));
   const perWeek = pace(all.filter((p) => p.x >= addDays(today, -56) && p.x <= today));
   const need = g.target - now;
-  const eta = perWeek > 0 && need > 0 ? addDays(today, Math.ceil(need / perWeek) * 7) : null;
   const none = fromNone(g, workouts);
+  const firstWeeks = none ? firstIn(first) : null;
+  const eta = none ? firstWeeks && addDays(today, 7 * Math.ceil(firstWeeks + (g.target - 1) / FEW)) : perWeek > 0 && need > 0 ? addDays(today, Math.ceil(need / perWeek) * 7) : null;
   const since = all.filter((p) => p.x >= g.from).length;
   const slack = Math.max(g.kind === 'reps' ? 1 : g.target * 0.015, (g.target - g.start) * 0.1);
   // Behind is when the plan and the pace both say so. A bit under but gaining fast enough is fine.
   const late = eta ? daysBetween(g.by, eta) : null;
-  const behind = late === null ? now < expected - (none ? 0 : slack) : now < expected && late >= LATE_DAYS;
+  const behind = none ? late >= LATE_DAYS : late === null ? now < expected - slack : now < expected && late >= LATE_DAYS;
+  // Not enough sets yet to know the pace isn't the same as not moving.
+  const lately = all.filter((p) => p.x > addDays(today, -56));
+  const unknown = none ? !firstWeeks : !perWeek && !!lately.length && daysBetween(all[0].x, today) < 35 && daysBetween(lately[lately.length - 1].x, today) < 14;
   const state = best >= g.target ? 'reached' : today > g.by ? 'late' : now >= g.target ? 'ready'
-    : daysBetween(g.from, today) < 21 || (since < 3 && !none) ? 'new' : behind ? 'behind' : 'on_track';
+    : daysBetween(g.from, today) < 21 || (since < 3 && !none) || (unknown && (none || behind)) ? 'new' : behind ? 'behind' : 'on_track';
   return { state, now, expected, next, weeksLeft, pct, perWeek, eta, best };
 }
 
@@ -228,7 +243,7 @@ export function pace(series) {
 }
 
 /** How realistic a goal is: {ok, level: 'fine'|'ambitious'|'fast', perWeek, pctWeek, suggest?} or {ok: false, reason}. */
-export function check({ kind, start, target, from, by, own = 0, timed = false }) {
+export function check({ kind, start, target, from, by, own = 0, timed = false, first = null }) {
   const none = start === 0 && kind === 'reps' && !timed;
   if (!none && (!start || start <= 0)) return { ok: false, reason: kind === 'reps' ? 'Enter the most you can do now.' : 'Enter your best now.' };
   if (!target || target <= start) return { ok: false, reason: 'Pick a number above your best now.' };
@@ -238,8 +253,8 @@ export function check({ kind, start, target, from, by, own = 0, timed = false })
   if (weeks > 104) return { ok: false, reason: 'Pick a date within two years.' };
   const perWeek = (target - start) / weeks;
   if (none) {
-    const need = FIRST_WEEKS + (target - 1) / FEW;
-    const level = weeks >= need ? 'fine' : weeks >= need / 2 ? 'ambitious' : 'fast';
+    const need = (first || FIRST_WEEKS) + (target - 1) / FEW;
+    const level = weeks >= need ? (first ? 'fine' : 'unknown') : weeks >= need / 2 ? 'ambitious' : 'fast';
     return { ok: true, level, perWeek, pctWeek: null, weeks, none, ...(level === 'fast' && need <= 104 ? { suggest: addDays(weekStart(from), 7 * Math.ceil(need / 1.5) + 6) } : {}) };
   }
   const pctWeek = (perWeek / start) * 100;

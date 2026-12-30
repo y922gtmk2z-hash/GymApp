@@ -176,6 +176,7 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
   let note = null; // why these muscles, or what there was no time for
   let removed = false;
   let go = false;
+  let keep = false; // saved by its button, not just closed
   let join = plan;
   const put = (next) => {
     d = next;
@@ -265,8 +266,8 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
     put(v ? { ...x, name: v, named: true } : { ...x, name: R.newDay({ muscles: d.muscles }).name });
     head();
   } });
-  const ok = h('button.btn.primary.big.grow', { type: 'button', onclick: () => close() }, isNew ? 'Save' : 'Done');
-  const start_ = h('button.btn.big.grow', { type: 'button', onclick: () => { go = true; close(); } }, icon('play'), 'Start now');
+  const ok = h('button.btn.primary.big.grow', { type: 'button', onclick: () => { keep = true; close(); } }, isNew ? 'Save' : 'Done');
+  const start_ = h('button.btn.big.grow', { type: 'button', onclick: () => { go = keep = true; close(); } }, icon('play'), 'Start now');
   function head() {
     const n = d.exercises.length;
     const m = n ? sessionMinutes(d) : 0;
@@ -305,6 +306,15 @@ export function editMine(id = null, { done = null, plan = false, card = null } =
     if (at) [...body.querySelectorAll('button')].find((b) => b.textContent === at)?.focus({ preventScroll: true });
   };
   const close = sheet(isNew ? 'New workout' : d.name, body, { onClose: () => {
+    // Closing a new one isn't saving it.
+    if (isNew && !keep) {
+      const left = find(d.id);
+      if (!left) return;
+      const it = clone(left);
+      store.commit((s) => { Object.assign(s, clone(before)); });
+      toast(`${it.name} wasn't saved`, { action: 'Save it', ms: 7000, onAction: () => store.commit((s) => { s.mine = [...s.mine, it]; }) });
+      return;
+    }
     const made = find(d.id);
     const joins = isNew && join && made;
     if (joins) addToPlan(d.id, before);

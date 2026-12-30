@@ -108,11 +108,26 @@ const plain = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** Done with a dumbbell or a kettlebell, whichever's there. */
 export const eitherBell = (ex) => ['dumbbell', 'kettlebell'].every((t) => ex?.equip?.some((alt) => alt.includes(t)));
 
-/** Is this what someone's searching for? Every word has to be there, in any order. An exercise for either bar, or a dumbbell or a kettlebell, is found by the name of both. */
+/** Ones with what was typed in their own name go above ones known by another. */
+export const nameFirst = (q) => (a, b) => { const [w] = plain(q).split(' ').map(one); const has = (e) => ` ${plain(e.name)}`.includes(` ${w}`); return has(b) - has(a); };
+/** What people call things: [what the name here has, other words for it]. */
+const ALSO = [['push up', 'press up pressup'], ['pull up', 'chin up'], ['romanian deadlift', 'rdl stiff leg'], ['shoulder press', 'overhead military ohp'], ['overhead barbell press', 'military ohp shoulder'],
+  ['raise', 'raises'], ['skull crusher', 'triceps extension'], ['pushdown', 'push down pressdown'], ['pulldown', 'pull down'], ['fly', 'flye flies'], ['split squat', 'lunge'], ['dips', 'dip'], ['bench press', 'chest press'],
+  ['back extension', 'hyperextension'], ['kickback', 'glute'], ['hanging leg raise', 'knee raise abs'], ['farmer', 'carry walk'], ['crunch', 'sit up'], ['kettlebell', 'kettle bell kb'], ['dumbbell', 'dumb bell db'], ['barbell', 'bb']];
+const PLACES = { back: 'lats', core: 'abs stomach', glutes: 'bum legs', quads: 'legs thighs', hamstrings: 'hams legs', calves: 'legs', shoulders: 'delts', chest: 'pecs' };
+const one = (w) => (w === 'ups' ? 'up' : w.length > 3 && !w.endsWith('ss') ? w.replace(/(ches|shes)$/, (x) => x.slice(0, -2)).replace(/s$/, '') : w);
+/**
+ * Is this what someone's searching for? Every word has to be there, in any order, by whatever name they know it: 'squats', 'press ups', 'rdl', or the
+ * muscle it's for. An exercise for either bar, or a dumbbell or a kettlebell, is found by the name of both.
+ */
 export function matchesSearch(ex, q) {
   const name = plain(ex.name);
-  const all = `${name} ${name.replace(/ /g, '')}${eitherBar(ex.id) ? ' barbell ez bar zigzag curved' : ''}${eitherBell(ex) ? ' dumbbell kettlebell' : ''}`;
-  return plain(q).split(' ').every((w) => all.includes(w));
+  const muscle = MUSCLE_LABEL[ex.primary] || '';
+  const words = `${name} ${ALSO.filter(([has]) => name.includes(has)).map(([, x]) => x).join(' ')} ${plain(muscle)} ${PLACES[ex.primary] || ''}${eitherBar(ex.id) ? ' barbell ez bar zigzag zig zag curved' : ''}${eitherBell(ex) ? ' dumbbell kettlebell' : ''}`.split(' ');
+  // 'pushup' as well as 'push up'.
+  const all = [...words, ...words.map(one), ...words.slice(1).map((w, i) => words[i] + w)];
+  const has = (w) => all.some((x) => x.startsWith(w) || x.startsWith(one(w)));
+  return plain(q).split(' ').every(has);
 }
 
 /** Built-in exercise library. Order within each muscle is preference order. */
@@ -212,10 +227,10 @@ export const LIBRARY = [
   noKit(X('lunge_rev_bw', 'Reverse lunge', 'quads', ['glutes'], BW, C, 'lunge', ['split_squat_bw', 'lunge_db'])),
   noKit(X('wall_sit', 'Wall sit', 'quads', ['glutes'], BW, I, 'squat', ['squat_bw'])),
   // Hamstrings
-  X('deadlift', 'Conventional deadlift', 'hamstrings', ['glutes', 'back', 'core'], [['barbell']], C, 'hinge', ['rdl_bb']),
+  X('deadlift', 'Deadlift', 'hamstrings', ['glutes', 'back', 'core'], [['barbell']], C, 'hinge', ['rdl_bb']),
   X('rdl_bb', 'Romanian deadlift', 'hamstrings', ['glutes', 'back'], [['barbell']], C, 'hinge', ['rdl_db']),
   X('rdl_db', 'Dumbbell Romanian deadlift', 'hamstrings', ['glutes', 'back'], [['dumbbell']], C, 'hinge', ['rdl_bb']),
-  X('sl_rdl_db', 'Single-leg RDL', 'hamstrings', ['glutes'], [['dumbbell'], ['kettlebell']], C, 'hinge', ['rdl_db']),
+  X('sl_rdl_db', 'Single-leg Romanian deadlift', 'hamstrings', ['glutes'], [['dumbbell'], ['kettlebell']], C, 'hinge', ['rdl_db']),
   X('good_morning', 'Good morning', 'hamstrings', ['glutes', 'back'], [['barbell', 'rack']], C, 'hinge', ['rdl_bb']),
   X('lying_leg_curl', 'Lying leg curl', 'hamstrings', [], [['machine']], I, 'knee_flex', ['seated_leg_curl']),
   X('seated_leg_curl', 'Seated leg curl', 'hamstrings', [], [['machine']], I, 'knee_flex', ['lying_leg_curl']),

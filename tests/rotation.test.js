@@ -277,7 +277,7 @@ test('a schedule survives workouts coming and going', () => {
   const st = fresh();
   const { cards, ...plain } = st.routine;
   assert.deepEqual(Sc.cardsOf(plain).map((c) => c.day || 'rest'), ['day1', 'day2', 'day3', 'rest'], 'one made without cards');
-  assert.deepEqual(Sc.cardsOf({ sessions: plain.sessions.slice(0, 1) }).length, 1, 'one workout has no rest day until it\'s given one');
+  assert.deepEqual(Sc.cardsOf({ sessions: plain.sessions.slice(0, 1) }).length, 2, 'one workout still has a day off after it');
   assert.deepEqual(Sc.cardsOf({ sessions: plain.sessions, cards: [{ id: 'a', day: 'gone' }, { id: 'b', rest: true }] }).map((c) => c.day || 'rest'), ['rest', 'day1', 'day2', 'day3']);
   assert.equal(Rot.whereIn({ ...st, routine: { active: true, sessions: [] } }, MON), null);
 });

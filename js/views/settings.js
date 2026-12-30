@@ -233,12 +233,16 @@ export async function doImport() {
     return;
   }
   const s = summarize(r.state);
-  const ok = await confirmSheet('Replace all data?',
-    `The backup has ${s.workouts} workouts, ${s.metrics} check-ins and ${s.plans} weekly plans. Everything currently on this device will be replaced.`,
+  const before = store.get();
+  const n = (x) => `${x} workout${x === 1 ? '' : 's'}`;
+  const now = summarize(before).workouts;
+  const newest = r.state.workouts.reduce((a, w) => (w.date > a ? w.date : a), '');
+  const ok = !now || await confirmSheet('Replace everything on this phone?',
+    `The backup has ${n(s.workouts)}${newest ? `, the last on ${fmtDate(newest, { year: true })}` : ''}. This phone has ${n(now)}${now > s.workouts ? `, so you'd lose ${now - s.workouts} or more` : ''}.`,
     { ok: 'Replace', danger: true });
   if (!ok) return;
   store.replace(r.state);
-  toast('Backup restored');
+  toast(`Backup restored: ${n(s.workouts)}`, now ? { action: 'Undo', ms: 12000, onAction: () => { store.replace(before); toast('Back as it was'); } } : {});
 }
 
 

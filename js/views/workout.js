@@ -16,7 +16,7 @@ import { earnedCard, shortCard, winResult } from './steps.js';
 import { firstTry, winOf, winSet, winState } from '../win.js';
 import * as D from '../day.js';
 import { goalTitle, goalVerdict, liftsList, readyText } from './goals.js';
-import { detectPRs, e1rmSeries, putWorkout, recomputeAllPRs, workoutVolume } from '../stats.js';
+import { detectPRs, e1rmSeries, isWorking, putWorkout, recomputeAllPRs, workoutVolume } from '../stats.js';
 import { LEGS, MUSCLES, MUSCLE_LABEL, STRENGTH_EQUIPMENT, dayName, eitherBar, inSeconds, isAssisted, isMain, isTimed } from '../data.js';
 import { quickName } from '../quick.js';
 import { barText, countHelp, countLine, repsUnit, sideOf, weightUnit } from '../counting.js';
@@ -1534,17 +1534,13 @@ export function autoName(w, st) {
   return c ? actName(st, c.activityId) : 'Workout';
 }
 
-function askUnticked(n) {
-  return new Promise((resolve) => {
-    let done = false;
-    sheet('Some sets aren\'t ticked', (close) => h('div.stack',
-      h('p', `${n} set${n > 1 ? 's have' : ' has'} a weight and reps but ${n > 1 ? 'aren\'t' : 'isn\'t'} ticked. Only ticked sets are saved.`),
-      h('button.btn.primary', { type: 'button', onclick: () => { done = true; close(); resolve('skip'); } }, `Finish without ${n > 1 ? 'them' : 'it'}`),
-      h('button.btn', { type: 'button', onclick: () => { done = true; close(); resolve('tick'); } }, `I did ${n > 1 ? `all ${n}` : 'it'}, tick ${n > 1 ? 'them' : 'it'}`),
-      h('button.btn.ghost', { type: 'button', onclick: () => { done = true; close(); resolve('cancel'); } }, 'Keep logging')),
-    { onClose: () => { if (!done) resolve('cancel'); } });
-  });
-}
+/** The one question Finish asks, when there are sets left. Resolves to one of the choices' keys, or 'cancel'. choices: [[key, label, class]] */
+const askLeft = (title, text, choices) => new Promise((resolve) => {
+  let picked = 'cancel';
+  sheet(title, (close) => h('div.stack', h('p', text),
+    choices.map(([key, label, cls = '']) => h(`button.btn.big.block${cls}`, { type: 'button', onclick: () => { picked = key; close(); } }, label))),
+  { onClose: () => resolve(picked) });
+});
 
 /** After this long with nothing logged, a workout ended when its last set did: Finish was forgotten. */
 const LEFT_OPEN = 15 * 60000;
@@ -1559,10 +1555,22 @@ async function finish() {
   const end = endOf(w, Date.now()); // before any that weren't ticked are
   const open = (s) => !s.done && Number.isFinite(s.reps) && s.reps > 0 && !s.warmup;
   const where = (f) => w.exercises.flatMap((e, i) => e.sets.flatMap((s, j) => (f(s) ? [[i, j]] : [])));
-  const pending = where(open).length;
-  if (pending && !w.editingId) {
-    const r = await askUnticked(pending);
+  let part = false;
+  if (!w.editingId) {
+    const all = where(isMain).length;
+    const [did, ready] = [where((s) => isWorking(s)).length, where((s) => isMain(s) && open(s)).length];
+    const left = all - did;
+    const every = ready && ready === left ? [['tick', left > 1 ? `I did them all` : 'I did it']] : [];
+    const none = !did && !w.cardio.some((c) => c.done && c.minutes > 0);
+    // Stopping early in one from the plan: it's fair to want it again, rather than wait a whole turn for what was missed.
+    const early = !none && w.sessionId && did * 2 < all;
+    const r = none ? await askLeft('Nothing logged yet', left ? 'Press Done after each set and it\'s saved.' : 'There are no sets or cardio in this one.', [['cancel', 'Keep going', '.primary'], ...every, ['discard', 'Discard workout', '.danger']])
+      : !left ? 'skip'
+        : await askLeft(`${left} set${left > 1 ? 's' : ''} left`, early ? `You've done ${did} of ${all}. They're saved either way.` : 'Only what you\'ve logged is saved.',
+          [...(early ? [['part', 'Finish, and do it again next', '.primary'], ['skip', 'Finish, and count it as done']] : [['skip', 'Finish', '.primary']]), ...every, ['cancel', 'Keep going', '.ghost']]);
     if (r === 'cancel') return;
+    if (r === 'discard') { store.commit((s) => { s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true }); closeOverlay(); return; }
+    part = r === 'part';
     if (r === 'tick' && !await settle(where(open))) return;
     if (r === 'tick') commitAW((a) => { for (const e of a.exercises) for (let j = e.sets.length - 1; j >= 0; j--) { const s = e.sets[j]; if (open(s)) logSet(e, j); } });
   }
@@ -1570,10 +1578,10 @@ async function finish() {
   const st = store.get();
   w = aw();
   const now = Date.now();
-  const exercises = w.exercises.map(cleanEntry).filter((e) => e.sets.length);
+  const exercises = w.exercises.map(cleanEntry).filter((e) => e.sets.some(isWorking)); // warm-ups alone aren't a workout
   const cardio = w.cardio.filter((c) => c.done && c.minutes > 0).map((c) => ({ activityId: c.activityId, minutes: c.minutes, distanceKm: c.distanceKm ?? null, avgHr: c.avgHr ?? null, intensity: c.intensity, finisher: !!c.finisher }));
   if (!exercises.length && !cardio.length) {
-    const ok = await confirmSheet('Nothing ticked', 'No sets or cardio are marked done. Discard this workout?', { ok: 'Discard', danger: true });
+    const ok = await confirmSheet('Nothing logged', 'No sets or cardio are marked done. Discard this workout?', { ok: 'Discard', danger: true });
     if (ok) { store.commit((s) => { s.activeWorkout = null; s.timer = null; }, { silent: true, flush: true }); closeOverlay(); }
     return;
   }
@@ -1588,7 +1596,7 @@ async function finish() {
     return;
   }
   const saved = { id: w.id, date: w.date, startedAt: w.startedAt, endedAt: now, durationSec: Math.round((end - w.startedAt) / 1000),
-    sessionId: w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}), ...(w.mine ? { mine: w.mine } : {}) };
+    sessionId: part ? null : w.sessionId, place: w.profileId || null, name, note: w.note || '', exercises, cardio, prs: [], ...(w.feel ? { feel: w.feel } : {}), ...(w.extra ? { extra: true } : {}), ...(part ? { part: true } : {}), ...(w.mine ? { mine: w.mine } : {}) };
   const win = todaysWin(st, w);
   const less = w.deload ? [] : wentLight(st, w.exercises, library(st), saved.place);
   saved.prs = detectPRs(saved, st.workouts.filter((x) => x.date <= saved.date));

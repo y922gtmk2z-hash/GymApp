@@ -30,6 +30,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **What to enter:** barbells are the total with the bar. For curls and skull crushers that can be an EZ bar (the zigzag one, usually 7 to 10 kg). Dumbbells are the weight of one. For one arm or leg at a time, count one side's reps. On an assisted pull-up machine, enter the help it gives.
 - **Today's win:** Home names the one thing most worth getting, such as "1 more rep on barbell row". The app points at the set that decides it, and says when you've got it.
 - **Typed it wrong?** A weight or reps far beyond your best is checked with you before it's saved.
+- **Finishing early?** The app says how many sets are left. Stop before halfway and it can put the same workout next again.
 - **Too heavy?** As soon as a set falls below its reps, the app offers a lighter weight for the rest. The finish screen says what happens next time.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
 - **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
@@ -93,7 +94,7 @@ All paths are relative, so it works under the repository sub-path as is. The `.n
 ## Your data
 
 - Data is stored on the phone in the app's own storage. Deleting the home-screen app or clearing Safari website data deletes it.
-- **Back up regularly:** Settings > Backup > **Export backup** makes one file with everything in it. Save it to iCloud Drive. On a new phone, open the app and tap **Restore backup** on the first screen. The app reminds you after your first 3 workouts, then after every 8 or once a month.
+- **Back up regularly:** Settings > Backup > **Export backup** makes one file with everything in it. Save it to iCloud Drive. On a new phone, open the app and tap **Restore backup** on the first screen. Restoring over what's there can be undone straight after. The app reminds you after your first 3 workouts, then after every 8 or once a month.
 
 ## Things to check on your iPhone
 

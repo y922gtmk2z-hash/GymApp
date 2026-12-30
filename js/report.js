@@ -86,7 +86,7 @@ export function report(st, today) {
     return [name(id), all.length, main(a), all.length > 1 ? main(z) : '–', b ? sets([b], id, z.timed) : '–', known.length > 1 ? `${est(known[0])} → ${est(known.at(-1))}` : est(known[0])];
   });
   const log = () => workouts.flatMap((w) => ['', `### ${fmtDate(w.date, { weekday: true, year: true })}: ${typed(w.name)}`,
-    [place(w.place), w.durationSec ? `${Math.round(w.durationSec / 60)} min` : null].filter(Boolean).join(', ') || null,
+    [place(w.place), w.durationSec ? `${Math.round(w.durationSec / 60)} min` : null, w.part ? 'stopped early' : null].filter(Boolean).join(', ') || null,
     ...(w.exercises || []).map((e) => {
       const real = e.sets.filter((s) => !s.warmup);
       const extra = [e.eased ? 'lighter on purpose' : null, e.test ? 'test day' : null, typed(e.note) ? `note: ${typed(e.note)}` : null].filter(Boolean).join('; ');

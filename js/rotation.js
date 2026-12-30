@@ -45,6 +45,7 @@ function turns(st) {
   for (const p of Object.values(st.plans)) for (const s of p.sessions) if (s.kind !== 'cardio') known[s.id] = dayIdOf(s);
   return st.workouts.flatMap((w) => {
     const from = inPlan.has(w.mine) ? w.mine : w.sessionId && (known[w.sessionId] || dayOfId(w.sessionId));
+    if (w.part) return []; // stopped early, to do again
     const id = inPlan.has(from) ? from : isExtra(w) ? null : dayLike(w, st);
     return id ? [{ id, date: w.date, at: w.endedAt || 0 }] : [];
   });

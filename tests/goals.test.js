@@ -256,7 +256,9 @@ const planOf = (...days) => ({ active: true, sessions: days.map((ids, i) => ({ i
 const ctx0 = (workouts = []) => ({ library: LIBRARY, profiles: defaults().profiles, settings: {}, focus: {}, goal: 'general', workouts });
 
 test('a bodyweight goal can start from none', () => {
-  const c = (o) => G.check({ kind: 'reps', start: 0, target: 1, from: today, by: addDays(wk, 7 * 12 + 6), ...o });
+  const c = (o) => G.check({ kind: 'reps', start: 0, target: 1, from: today, by: addDays(wk, 7 * 12 + 6), first: 8, ...o });
+  assert.equal(c({ first: null }).level, 'unknown', 'nobody can call a date realistic without knowing how far off it is');
+  assert.equal(c({ first: 34 }).level, 'fast');
   assert.deepEqual([c().ok, c().level], [true, 'fine']);
   assert.equal(c({ target: 5 }).level, 'fast');
   assert.notEqual(c({ target: 5, by: c({ target: 5 }).suggest }).level, 'fast');
@@ -314,7 +316,14 @@ test('from none, the first rep takes longest and nothing is behind until then', 
   assert.equal(v[v.length - 1], 3);
   assert.ok(v.indexOf(1) >= 6 && v.indexOf(1) <= 11, `first at week ${v.indexOf(1)}`);
   const at = (days, workouts = []) => G.status(g, { workouts, today: addDays(wk, days) }).state;
-  assert.deepEqual([at(3), at(30), at(100)], ['new', 'on_track', 'behind']);
+  assert.deepEqual([at(3), at(30), at(100)], ['new', 'new', 'new'], 'too soon to say while it isn\'t known how far off it is');
+  // 60 kg on the pulldown, 84 needed: about 34 weeks at 1% a week, whatever date was picked.
+  const far = { lift: 'lat_pulldown', have: 60, need: 84, own: 0 };
+  assert.equal(G.firstIn(far), 34);
+  assert.ok(G.firstIn({ ...far, own: 0.9 }) < 25 && G.firstIn({ ...far, own: 5 }) >= 17, 'their own pace, within reason');
+  assert.equal(G.firstIn({ ...far, need: null }), null);
+  const to = (first) => G.status(g, { workouts: [], today: addDays(wk, 30), first }).state;
+  assert.deepEqual([to(far), to({ ...far, have: 80 })], ['behind', 'on_track']);
   const old = [log(addDays(wk, -60), 'pullup', [8, 8])];
   assert.equal(G.status(g, { workouts: old, today: addDays(wk, 3) }).now, 0, 'what was logged before doesn\'t count');
   assert.equal(G.status(zero({ target: 1 }), { workouts: [log(addDays(wk, 40), 'pullup', [1])], today: addDays(wk, 41) }).state, 'reached');

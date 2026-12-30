@@ -25,6 +25,14 @@ export function worth(kg, reps) {
   return epley(kg, Math.min(reps, E1RM_MAX_REPS) + Math.max(0, Math.min(reps, COUNTS_TO) - E1RM_MAX_REPS) / 2);
 }
 
+/**
+ * Going up in weight and doing the reps asked isn't getting weaker, though a set of 8 is worth a little less than the 12 that earned it.
+ * was: {y, kg}, what the last session was worth and the weight it was done at. now: the same for this one, and `ok`: it had the reps asked. Returns this one, no lower than it should be.
+ */
+export const steady = (was, { y, kg, ok }) => (was && ok && kg > was.kg && y < was.y ? was : { y, kg });
+/** The heaviest a set was done at with the reps asked, or 0. */
+export const askedKg = (sets, repMin) => Math.max(0, ...sets.filter((s) => isWorking(s) && s.reps >= (repMin || 1)).map((s) => s.kg || 0));
+
 /** Holds logged as reps, before they were timed, can't be compared with seconds. */
 const oldHold = (e) => isTimed(e.exId) && !inSeconds(e);
 

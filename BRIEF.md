@@ -49,6 +49,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - Drop set, beside Done, adds more reps at a lighter weight to any set, and one tap logs both. It adds to the total lifted, never to weights, records or levels.
 - Sets are logged and corrected in one place, the panel at the bottom. Tap a set in the list to bring it there.
 - **Weights and reps are filled in** from the second time. The first time, barbell lifts start with the bar and build up. Reach the top of the reps on every set and the weight goes up next time. Working up to a weight, or finding one far too heavy or light, is used to find the right one sooner. Only weights that exist are suggested. A big jump is earned with a few extra reps first.
+- **Stopped early?** What's done is saved, and the same workout can come round again next.
 - **A set that falls short** brings an offer of less weight for the rest, and the finish screen says what happens next time.
 - **Today's win:** the one set most worth getting, such as one more rep that earns the next weight. It's said on Home, on that set and at the finish. When nothing's close, nothing's said.
 - **Light, Normal or Push** before the first set. Light sessions don't count against you.
@@ -98,7 +99,8 @@ Body weight, waist and cardio can be logged. They don't drive the plan.
 - What the app says goes up next time is what the next workout opens with, on Normal.
 - The rest timer is right after the phone has been locked.
 - The app opens and works in airplane mode.
-- Nothing is lost if the app closes mid-workout, and a backup restores everything.
+- Nothing is lost if the app closes mid-workout. A backup restores everything, only a real one can, and a restore can be undone.
+- Going up in weight never looks like getting weaker, and nothing is called stuck or on track before there's enough to know.
 - A new plan hits none of the app's own warnings.
 - No screen mentions calories.
 

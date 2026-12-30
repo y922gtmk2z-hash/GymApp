@@ -455,14 +455,20 @@ function forNewRange(kg, sets, repMin, units, grid) {
  * planned: {sets, repMin, repMax}. Returns null with no history, else {kg, reps[], reason}.
  * today and dates (liftDates) let it ease back in after time off. dates: [] looks at this exercise alone.
  * place is the profile it's done with, and maxKg the heaviest weight there: never suggest more than that. barKg is what the bar weighs.
+ * bell: it's done with a kettlebell there, though it could be a dumbbell, so only weights they come in.
  * `earn`: {reps, kg}, when the next weight is a big jump: the reps on every set that get there, so that's said from the start.
  * The result says which weights there are (`grid`, see gridOf()), and `kept` when it's easier by reps because the next weight down is too light.
  */
-export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null, barKg = undefined } = {}) {
+export function suggestNext(ex, fullHistory, planned, units = 'kg', { deload = false, maxKg = null, today = null, dates = null, place = null, barKg = undefined, bell = false } = {}) {
   if (!fullHistory?.length) return null;
   const history = historyAt(fullHistory, place, loadKind(ex), planned, today);
-  const grid = gridOf(loadKind(ex), units, history.flatMap((h) => h.sets.map((x) => x.kg || 0)), barKg, ex.id);
+  const grid = gridOf(bell ? 'kettlebell' : loadKind(ex), units, history.flatMap((h) => h.sets.map((x) => x.kg || 0)), barKg, ex.id);
   const s = nextFrom(ex, history, planned, units, { deload, maxKg, today, dates, grid });
+  // Last done with a dumbbell of a weight kettlebells don't come in: the nearest one down.
+  if (bell && s.kg) {
+    const kg = toKg(Math.max(grid.low, Math.floor(fromKg(s.kg, units) / grid.step + 1e-6) * grid.step), units);
+    if (Math.abs(kg - s.kg) > 0.05) Object.assign(s, { kg }, isHarder(kg, mainWeight(history[0].sets, history[0].repMin ?? planned.repMin, loadKind(ex)), loadKind(ex)) ? {} : { reason: 'bell' });
+  }
   if (s.kg) s.grid = grid;
   if (isTimed(ex.id)) s.timed = true;
   if (loadKind(ex) === 'assisted') s.help = true;
@@ -569,6 +575,7 @@ export const REASON_TEXT = {
   layoff: 'After a break: start lighter, then build back up',
   rusty: 'A while since this one: start lighter',
   range: 'New rep range: weight changed to suit',
+  bell: 'The nearest kettlebell to what you lift',
   stuck: 'Stuck here: a step lighter, then build back up',
   rebuild: 'Building back up to where you were',
   short_rest: 'Shorter rests cost a few reps at first: repeat this weight',

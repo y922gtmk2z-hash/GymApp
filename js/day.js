@@ -162,6 +162,7 @@ const WHY = {
   repeat: 'Some sets fell short of your rep range last time. Same weight, and one more rep on those.',
   stuck: 'You\'ve been at this weight for four sessions without gaining a rep, so it goes back a step. Building back up usually gets things moving.',
   range: 'This asks for quite different reps than last time, so the weight is worked out again to suit. It starts on the easy side.',
+  bell: 'You last did this with a weight kettlebells don\'t usually come in, so this is the nearest one that\'s no heavier.',
   short_rest: 'Your rests got shorter recently, which costs a few reps at first. Same weight while you get used to it.',
   stall: 'Two sessions in a row fell short, so it drops back. A short step down usually gets things moving again.',
   deload: 'This is a lighter week, so it\'s about 10% down. Next week carries on from where you were.',
