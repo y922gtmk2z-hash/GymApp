@@ -1,7 +1,7 @@
 // Home, one screen: one insight at most, the next workout, then a line each for what follows, the week and your goal.
 // Everything else is a tap away in a sheet. Trends are in Progress.
 import { h, sheet, segmented, toast } from '../ui.js';
-import { today as todayFn, addDays, fmtDate, weekStart, clone, listed, lower } from '../util.js';
+import { today as todayFn, addDays, fmtDate, weekStart, clone } from '../util.js';
 import { isMain, muscleGroups } from '../data.js';
 import { autoName } from './workout.js';
 import { pastGoal, setGoal } from '../streak.js';
@@ -28,7 +28,7 @@ import { withSampleData } from '../sample.js';
 import { defaults } from '../schema.js';
 import { aboutTime, agoText, dayStrip, profileOf, sessionMinutes, streakOf, icon, bodyFig, sessionLevels, muscleText, exById, exName, goalLine, howBtn, library, supersetLabels } from './common.js';
 
-/** Fewer exercises than this in a list on the main card, and their names go in a sentence. */
+/** Fewer exercises than this in a list on the main card, and only their names show, one after another. */
 const FEWEST = 3;
 const greeting = (hour) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -100,7 +100,7 @@ export function render(root, ctx) {
     const rows = list ? [...list.children] : [];
     if (rows.length && rows.filter((r) => r.offsetLeft < list.offsetLeft + list.clientWidth).length < Math.min(FEWEST, rows.length)) {
       const lines = Math.floor((list.clientHeight - 8) / (parseFloat(getComputedStyle(rows[0]).lineHeight) || 20));
-      list.replaceChildren(...(lines < 1 ? [] : [h('p.hero-names', { style: { webkitLineClamp: String(lines) } }, listed(rows.map((r, i) => (i ? lower(r.firstChild.textContent) : r.firstChild.textContent))))]));
+      list.replaceChildren(...(lines < 1 ? [] : [h('p.hero-names', { style: { webkitLineClamp: String(lines) } }, rows.map((r) => r.firstChild.textContent).join(' · '))]));
     }
   });
   // The strip of days makes way for an insight, so Home stays one screen.

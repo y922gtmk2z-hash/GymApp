@@ -661,7 +661,8 @@ span.streak .ic { width: 1.1rem; height: 1.1rem; }
 .level-now .level-bar i { height: 12px; }
 .level-row { display: grid; gap: 7px; padding: 14px 0; border-top: 1px solid var(--line); }
 .level-next { display: flex; align-items: center; gap: 12px; }
-/* Home fills the screen: the main card takes whatever height is spare. */
+/* Home fills the screen: the main card takes whatever height is spare. Less room under it, so it never scrolls by a few pixels. */
+body:not(.has-resume) main:has(> .stack.home, > * > .stack.home) { padding-bottom: calc(var(--tabbar-h) + var(--sab) + 10px); }
 body:not(.has-resume) .stack.home { min-height: calc(100dvh - var(--sat) - var(--sab) - var(--tabbar-h) - 102px); }
 .home > .hero:has(.hero-list) { flex: 1 0 auto; max-height: 470px; }
 .big-text .home > .hero:has(.hero-list) { max-height: none; }
