@@ -77,10 +77,10 @@ function days(ex, workouts, weightKg, today, most = E1RM_MAX_REPS) {
 const top = (xs) => xs.reduce((a, x) => (x.kg > a.kg ? x : a), { kg: 0 });
 
 /** The lift a movement is judged by: `on` once it has enough sessions, `next` the one nearest to it. {exId, times, sessions, kg, reps} */
-function pick(m, { workouts, library, weightKg, today }) {
+function pick(m, { workouts, library, weightKg, today, most }) {
   const read = ([id, times]) => {
     const ex = library.find((e) => e.id === id);
-    const all = ex && (weightKg || !BODY.includes(id)) ? days(ex, workouts, weightKg, today) : [];
+    const all = ex && (weightKg || !BODY.includes(id)) ? days(ex, workouts, weightKg, today, most) : [];
     if (!all.length || daysBetween(all[0].date, today) >= WINDOW) return [];
     let sessions = 1;
     while (all[sessions] && daysBetween(all[sessions].date, all[sessions - 1].date) < WINDOW) sessions++;
@@ -148,8 +148,9 @@ export function levelOf(moves, ids = MOVEMENTS.map((m) => m.id)) {
 export const share = (ex, lifts) => (lifts > 1 && isPair(ex) ? 2 : 1);
 
 /**
- * The graph in Progress: the heaviest really lifted on the main lifts and what could be lifted once, in kg, and their average when there's more than one, like the level.
- * {lifts: [{exId, move, body}], points: [{x, y, est}]}. y: really lifted. est: for one rep. muscles: an area of the body, or null for everything.
+ * The main lifts in Progress: the heaviest really lifted and what could be lifted once, in kg. For one area of the body it's their average when there's more
+ * than one, like the level. For everything (no area) they're added together, from a lift's first session.
+ * {lifts: [{exId, move, body}], points: [{x, y, est}]}. y: really lifted. est: for one rep. muscles: the area's.
  *
  * Main lifts are the ones the level goes by. Areas without a level use the weighted exercise done most for each muscle, and so does
  * anything that has none of its main lifts yet. Each day is the last session, and for the estimate the best of the last two. A lift counts at its first weight from
@@ -169,8 +170,8 @@ export function mainLifts({ workouts, metrics, library, today, area = null, musc
     return (enough.length ? enough : all).sort((a, b) => b.lately - a.lately || b.all - a.all || b.kg - a.kg).slice(0, 1);
   };
   const ids = area ? AREA_MOVES[area] : MOVEMENTS.map((m) => m.id);
-  let lifts = (ids || []).flatMap((id) => { const { on } = pick(MOVEMENTS.find((m) => m.id === id), { workouts, library, weightKg, today }); return on ? [{ exId: on.exId, move: id }] : []; });
-  if (!lifts.length) lifts = (ids ? [muscles] : muscles.map((m) => [m])).flatMap(most).map(({ exId }) => ({ exId, move: null }));
+  let lifts = (ids || []).flatMap((id) => { const { on, next } = pick(MOVEMENTS.find((m) => m.id === id), { workouts, library, weightKg, today }); const l = on || (area ? null : next); return l ? [{ exId: l.exId, move: id }] : []; });
+  if (!lifts.length && muscles) lifts = (ids ? [muscles] : muscles.map((m) => [m])).flatMap(most).map(({ exId }) => ({ exId, move: null }));
   const lines = lifts.map(({ exId, move }) => {
     const ex = library.find((e) => e.id === exId);
     let was = null;
@@ -180,7 +181,46 @@ export function mainLifts({ workouts, metrics, library, today, area = null, musc
     });
   }).filter((ds) => ds.length);
   const at = (ds, x) => { const last = ds.filter((d) => d.x <= x).slice(-2); return last.length ? { y: last.at(-1).y, est: Math.max(...last.map((d) => d.est)) } : ds[0]; };
-  const mean = (x, k) => lines.reduce((a, ds) => a + at(ds, x)[k], 0) / lines.length;
+  const all = (x, k) => lines.reduce((a, ds) => a + at(ds, x)[k], 0) / (area ? lines.length : 1);
   const dates = [...new Set(lines.flatMap((ds) => ds.map((d) => d.x)))].sort();
-  return { lifts: lifts.map((l) => ({ ...l, body: BODY.includes(l.exId) })), points: dates.map((x) => ({ x, y: mean(x, 'y'), est: mean(x, 'est') })) };
+  return { lifts: lifts.map((l) => ({ ...l, body: BODY.includes(l.exId) })), points: dates.map((x) => ({ x, y: all(x, 'y'), est: all(x, 'est') })) };
+}
+
+/** The heaviest really lifted each time on every movement's lift, from its first session, as it's logged: [{move, exId, body, points: [{x, y}]}]. Lighter days are left out. */
+export function liftLines({ workouts, metrics, library, today }) {
+  const weightKg = weightAt(metrics, today);
+  const real = workouts.map((w) => ({ ...w, exercises: (w.exercises || []).filter((e) => !e.eased) }));
+  return MOVEMENTS.flatMap((m) => {
+    const { on, next } = pick(m, { workouts, library, weightKg, today, most: Infinity });
+    const exId = (on || next)?.exId;
+    const ds = exId ? days(library.find((e) => e.id === exId), real, weightKg, today, Infinity).reverse() : [];
+    return ds.length ? [{ move: m.id, exId, body: BODY.includes(exId), points: ds.map((d) => ({ x: d.date, y: d.real })) }] : [];
+  });
+}
+
+/**
+ * The level over time: {moves: [id], points: [{x, y}]}, y from 1 to 4. A whole number is where a level starts, the rest how far it is to the next, so 2.4 is
+ * Capable and nearly half-way to Strong. It ends on what strength() says today, and goes by the same lifts all the way: one counts at its first
+ * weight from the start, so starting it never makes a jump. Each day is judged by what you weighed then. Drawn from one movement too: say so (LEAST).
+ */
+export function levelLine({ workouts, metrics, library, standards, today }) {
+  const on = strength({ workouts, metrics, library, standards, today }).moves.filter((m) => !m.finding);
+  if (!on.length) return { moves: [], points: [] };
+  const weighIns = metrics.filter((m) => Number.isFinite(m.weightKg)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const weight = (date) => weightAt(metrics, date) ?? (weighIns.find((m) => m.date > date) || weighIns.at(-1)).weightKg;
+  const read = {}; // your own weight only changes the lifts it's part of
+  const list = (m, date) => {
+    const kg = BODY.includes(m.exId) ? weight(date) : 0;
+    return (read[`${m.exId}|${kg}`] ||= days(library.find((e) => e.id === m.exId), workouts, kg, today));
+  };
+  const best = (m, date) => {
+    const all = list(m, date);
+    const since = addDays(date, -WINDOW);
+    const done = all.filter((d) => d.date <= date);
+    const lately = done.filter((d) => d.date > since);
+    return (lately.length ? top(lately) : done[0] || all.at(-1)).kg;
+  };
+  const at = (date) => on.reduce((a, m) => a + scoreOf(best(m, date) * m.times, targets(m.id, standards, weight(date))), 0) / on.length;
+  const dates = [...new Set([...on.flatMap((m) => list(m, today).map((d) => d.date)), today])].sort();
+  return { moves: on.map((m) => m.id), points: dates.map((x) => ({ x, y: 1 + at(x) })) };
 }

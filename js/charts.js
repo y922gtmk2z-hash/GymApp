@@ -81,14 +81,16 @@ const CROSS = (height) => `<line class="cross" x1="0" x2="0" y1="${PAD.t}" y2="$
  * series: [{points:[{x:'YYYY-MM-DD', y}], cls:'s0', line:true, dots:false}]
  * A point with `est` has an estimate above it: evened out and shaded, down to the line of what was really done. Give all of a series' points one, or none.
  * target: number|null, goal: [{x,y},{x,y}]|null, from/to: date domain.
- * Returns { svg, hits: [{px, label, si}] } where hits are tap targets.
+ * Returns { svg, hits: [{px, py, label, si}] } where hits are tap targets. apart: one of several lines, so a tap means the nearest line too.
  */
 /**
  * unit: said after a value that's read off, not on the axis.
  * marks: [{y, label, far}] levels to draw across, lowest first. The next one up is only drawn when it doesn't squash the line:
  * otherwise `far` says where it is, at the top. Ones already passed show when they're in view.
+ * steps: [{y, label}] a fixed scale with a name above each line, in place of one that fits the numbers.
+ * A series with an `end` has it written at its last point, so lines can be told apart without their colours.
  */
-export function lineChart({ series, target = null, goal = null, marks = [], unit = '', from, to, width = 340, height = 190, fmt = (v) => String(Math.round(v * 10) / 10), title = 'Chart' }) {
+export function lineChart({ series, target = null, goal = null, marks = [], steps = null, unit = '', from, to, width = 340, height = 190, fmt = (v) => String(Math.round(v * 10) / 10), title = 'Chart' }) {
   const all = series.flatMap((s) => s.points.flatMap((p) => (p.est === undefined ? [p.y] : [p.y, p.est])));
   if (target !== null && target !== undefined) all.push(target);
   if (goal) {
@@ -104,8 +106,8 @@ export function lineChart({ series, target = null, goal = null, marks = [], unit
   const far = next && next.y - max > Math.max(max - min, 5) ? next : null;
   if (next && !far) max = next.y;
   const padY = (max - min) * 0.08 || 1;
-  const ticks = niceTicks(min - padY, max + padY, 4);
-  min = ticks[0]; max = ticks[ticks.length - 1];
+  const ticks = steps ? steps.map((s) => s.y) : niceTicks(min - padY, max + padY, 4);
+  min = ticks[0]; max = ticks[ticks.length - 1] + (steps ? 0.4 : 0);
   const totalDays = Math.max(1, daysBetween(from, to));
   const xs = scale(0, totalDays, PAD.l, width - PAD.r);
   const ys = scale(min, max, height - PAD.b, PAD.t);
@@ -117,6 +119,7 @@ export function lineChart({ series, target = null, goal = null, marks = [], unit
     parts.push(`<line class="grid" x1="${PAD.l}" x2="${width - PAD.r}" y1="${y}" y2="${y}"/>`);
     parts.push(`<text x="${PAD.l - 4}" y="${(+y + 4).toFixed(1)}" text-anchor="end">${esc(fmt(t))}</text>`);
   }
+  for (const s of steps || []) over.push(`<text class="mark-label" x="${PAD.l + 6}" y="${(ys(s.y) - 5).toFixed(1)}">${esc(s.label)}</text>`);
   // x labels: start, middle, end
   for (const d of [from, addDays(from, Math.round(totalDays / 2)), to]) {
     parts.push(`<text x="${X(d).toFixed(1)}" y="${height - 6}" text-anchor="${d === from ? 'start' : d === to ? 'end' : 'middle'}">${esc(fmtDate(d))}</text>`);
@@ -152,8 +155,14 @@ export function lineChart({ series, target = null, goal = null, marks = [], unit
       const [ex, ey] = pts[pts.length - 1];
       if (s.area) parts.push(`<circle class="end" cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="4.5"/>`);
     }
-    if (s.dots || pts.length === 1) for (const [px, py] of pts) parts.push(`<circle class="pt${s.line === false ? '' : ' solid'}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${s.line === false ? 2.5 : 3}"/>`);
-    s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${unit}${p.est === undefined ? '' : `, could be about ${Math.round(p.est)}${unit}`}${s.name ? ' (' + s.name + ')' : ''}`, si }));
+    if (s.dots || pts.length === 1) for (const [px, py] of pts) parts.push(`<circle class="pt${s.line === false ? '' : ' solid'}${s.end ? ` ${s.cls}` : ''}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${s.line === false ? 2.5 : 3}"/>`);
+    s.points.forEach((p, i) => hits.push({ px: pts[i][0], py: pts[i][1], ...(s.end ? { apart: true } : {}), label: `${fmtDate(p.x, { year: true })}: ${fmt(p.y)}${unit}${p.est === undefined ? '' : `, could be about ${Math.round(p.est)}${unit}`}${s.name ? ' (' + s.name + ')' : ''}`, si }));
+  });
+  // Above where each line ends, moved apart when they'd overlap. The lowest goes under its line when the next is close.
+  let above = height - PAD.b + 8;
+  series.filter((s) => s.end && s.points.length).map((s) => [s.end, X(s.points.at(-1).x), ys(s.points.at(-1).y) - 7]).sort((a, b) => b[2] - a[2]).forEach(([text, x, y], i, ends) => {
+    above = !i && ends[1] && y - ends[1][2] < 22 && y + 23 < height - PAD.b ? y + 23 : Math.min(y, above - 13);
+    over.push(`<text class="mark-label" x="${Math.max(PAD.l + 50, x).toFixed(1)}" text-anchor="end" y="${above.toFixed(1)}">${esc(text)}</text>`);
   });
   const svg = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(title)}" preserveAspectRatio="xMidYMid meet">${parts.join('')}${over.join('')}${CROSS(height)}<circle class="sel" r="0" cx="0" cy="0"/></svg>`;
   return { svg, hits };

@@ -1,7 +1,7 @@
 // How strong you are: one line on Home and in Progress, and what's behind it. The rules are in ../level.js, and how much stronger is in ../trends.js.
 import { h, sheet, segmented, field, numInput, toast, icon } from '../ui.js';
 import * as store from '../store.js';
-import { AREA_MOVES, LEVELS, LEAST, MOVEMENTS, levelOf, mainLifts, share, strength } from '../level.js';
+import { AREA_MOVES, LEVELS, LEAST, MOVEMENTS, levelLine, levelOf, liftLines, mainLifts, share, strength } from '../level.js';
 import { BASELINE } from '../stats.js';
 import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
@@ -39,8 +39,8 @@ export function strengthBar(st, today) {
 }
 
 /**
- * For the graph in Progress, all of it or one area of the body. row: the level, or what it takes to have one.
- * marks: where each level starts, in kg on the graph's lifts. Shoulders, arms and core have no level, so nothing.
+ * Under the graph in Progress, all of it or one area of the body. row: the level (the graph says it already for all of it), or what it takes to have one.
+ * marks: where each level starts, in kg on an area's lifts. Shoulders, arms and core have no level, so nothing.
  */
 export function levelsFor(st, today, area) {
   const ids = area ? AREA_MOVES[area] : undefined;
@@ -49,6 +49,7 @@ export function levelsFor(st, today, area) {
   const l = s.need === 'setup' || (!area && s.need) ? null : levelOf(s.moves, ids);
   const row = (label, ...body) => h('button.goal-open.level-open', { type: 'button', onclick: () => (s.need === 'setup' ? setupSheet() : strengthSheet()), 'aria-label': label }, ...body, icon('chev_r', '.go'));
   if (!l) return { marks: [], row: row(undefined, h('span.grow.small', s.need === 'setup' ? ASK(st) : area ? areaLeft(st, s, ids) : `Finding your level: ${leftText(s)}`)) };
+  if (!area) return { marks: [], row: row(undefined, h('span.grow.small', 'What\'s behind your level')) };
   const name = LEVELS[l.level - 1];
   const on = s.moves.filter((m) => !m.finding && (!ids || ids.includes(m.id)));
   const kg = on.reduce((a, m) => a + m.kg * share(exById(st, m.exId), on.length), 0) / on.length;
@@ -59,19 +60,42 @@ export function levelsFor(st, today, area) {
   });
   return {
     marks,
-    row: row(`${area ? `${area}: ` : ''}${name}, level ${l.level} of ${LEVELS.length}.${marks[l.level - 1] ? ` ${marks[l.level - 1].far}.` : ''} What's behind it`,
+    row: row(`${area}: ${name}, level ${l.level} of ${LEVELS.length}.${marks[l.level - 1] ? ` ${marks[l.level - 1].far}.` : ''} What's behind it`,
       h('span.grow', h('span.level-top', h('b', name), h('span.small.num', `Level ${l.level}`)), levelBar(l.score))),
   };
 }
 
-/** What the graph shows: {points, what}, in kg on the main lifts. */
+const used = (st, today) => ({ workouts: st.workouts, metrics: st.metrics, library: library(st), today });
+const low = (x) => x.toLowerCase();
+const nameOf = (st, l) => exName(st, l.exId) + (l.body ? ' (as a pulldown)' : '');
+const inUnits = (st, points) => points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units), ...(p.est === undefined ? {} : { est: fromKg(p.est, st.settings.units) }) }));
+
+/** The level over time: {points, name, level, only, steps}. level: to one decimal, never rounded up into the next one. only: what it's from, while that's too little for a level. */
+export function levelGraph(st, today) {
+  const { moves, points } = levelLine({ ...used(st, today), standards: st.settings.standards });
+  const y = points.at(-1)?.y;
+  return { points, name: y && LEVELS[Math.floor(y + 1e-9) - 1], level: y && levelText(y), steps: LEVELS.map((label, i) => ({ y: i + 1, label })),
+    only: moves.length < LEAST ? listed(moves.map((id) => low(labelOf({ id }).label))) : null };
+}
+export const levelText = (y) => (Math.floor(y * 10 + 1e-6) / 10).toFixed(1);
+
+/** A line for each main lift, as it's logged: [{cls, label, name, points}]. */
+export const liftsGraph = (st, today) => liftLines(used(st, today)).map((l) => ({ cls: l.move, label: labelOf({ id: l.move }).label,
+  name: `${nameOf(st, l)}${isPair(exById(st, l.exId)) ? ', each dumbbell' : ''}`, points: inUnits(st, l.points) }));
+
+/** The main lifts added together: {points, names, missing}. */
+export function totalGraph(st, today) {
+  const { lifts, points } = mainLifts(used(st, today));
+  const pair = (l) => lifts.length > 1 && isPair(exById(st, l.exId));
+  return { points: inUnits(st, points), names: lifts.map((l) => `${nameOf(st, l)}${pair(l) ? ' (both dumbbells)' : ''}`), missing: MOVEMENTS.filter((m) => !lifts.some((l) => l.move === m.id)).map((m) => low(m.label)) };
+}
+
+/** What an area's graph shows: {points, what}, in kg on its main lifts. */
 export function strengthGraph(st, today, area, muscles) {
-  const { lifts, points } = mainLifts({ workouts: st.workouts, metrics: st.metrics, library: library(st), today, area, muscles });
-  const low = (x) => x.toLowerCase();
-  const names = lifts.map((l) => exName(st, l.exId) + (l.body ? ' (as a pulldown)' : ''));
-  const what = lifts.length === 1 ? `${names[0]}${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}`
-    : area ? `The average of your ${listed(names.map(low))}` : `The average of your ${listed(lifts.map((l) => low(labelOf({ id: l.move }).label)))}`;
-  return { what, points: points.map((p) => ({ x: p.x, y: fromKg(p.y, st.settings.units), est: fromKg(p.est, st.settings.units) })) };
+  const { lifts, points } = mainLifts({ ...used(st, today), area, muscles });
+  const names = lifts.map((l) => nameOf(st, l));
+  const what = lifts.length === 1 ? `${names[0]}${isPair(exById(st, lifts[0].exId)) ? ', each dumbbell' : ''}` : `The average of your ${listed(names.map(low))}`;
+  return { what, points: inUnits(st, points) };
 }
 
 /** The same for one area: the lift nearest to having enough sessions. */
@@ -163,6 +187,6 @@ export function strengthSheet() {
     h('div.stack.tight', h('h3', 'How it works'),
       h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks. You never need to test it. Your level is their average.`),
       h('p.small.muted', weightText(st, s.weightKg)),
-      h('p.small.muted', 'The levels on your graphs in Progress are where they start at that weight, for the top of the shaded part. Chest, back and legs have their own. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
+      h('p.small.muted', 'On the graph in Progress, 2.5 is half-way from level 2 to level 3. Chest, back and legs have their own levels, drawn where they start at your weight, for the top of the shaded part. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
       h('p.small.muted', `It's a guide: published standards differ.${known.some((m) => m.rough) ? ' Some of your lifts are converted from a similar exercise, so they\'re rougher.' : ''}`))));
 }

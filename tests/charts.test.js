@@ -94,3 +94,22 @@ test('an estimate is evened out, and never drawn under what was really lifted', 
   assert.ok(Math.min(...ctrl) >= 10 && Math.max(...ctrl) <= 50);
   assert.doesNotMatch(C.lineChart({ series: [{ points: [{ x: day(0), y: 1 }, { x: day(1), y: 2 }] }], from: day(0), to: day(1) }).svg, /class="est/);
 });
+
+test('a fixed scale has a name on every step, wherever the line is', () => {
+  const steps = ['Weak', 'Capable', 'Strong', 'Powerful'].map((label, i) => ({ y: i + 1, label }));
+  for (const y of [1, 1.4, 4]) {
+    const { svg, hits } = C.lineChart({ series: [{ points: [{ x: '2026-11-01', y }, { x: '2026-11-15', y }] }], steps, from: '2026-11-01', to: '2026-11-15' });
+    for (const s of steps) assert.ok(svg.includes(`>${s.label}</text>`));
+    assert.ok(hits[0].py >= 10 && hits[0].py <= 168, 'inside the graph');
+  }
+});
+
+test('several lines have their names where they end, never on top of each other', () => {
+  const pts = (y) => [{ x: '2026-11-01', y }, { x: '2026-11-15', y }];
+  for (const at of [[70, 72, 90, 120], [70, 70, 70, 70], [20, 100, 100, 101]]) {
+    const { svg, hits } = C.lineChart({ series: at.map((y, i) => ({ points: pts(y), cls: `lift l${i}`, end: `Lift ${i}`, name: `lift ${i}` })), from: '2026-11-01', to: '2026-11-20' });
+    const ys = at.map((_, i) => Number(svg.match(new RegExp(` y="([\\d.]+)">Lift ${i}<`))[1])).sort((a, b) => a - b);
+    ys.slice(1).forEach((y, i) => assert.ok(y - ys[i] >= 12.9, `${at}: ${ys}`));
+    assert.ok(hits.every((x) => x.apart));
+  }
+});

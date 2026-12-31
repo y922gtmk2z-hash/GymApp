@@ -44,7 +44,13 @@ A free workout app for iPhone that works offline. It says which workout is next,
 ### Goals and progress
 - **Goals:** Progress suggests some, or set your own, such as bench press 60 kg by June. The app trains it, plans lighter weeks and a test day, and says when you'll get there. Ahead or behind, it offers what to do about it. Lifts for a goal are marked.
 - **Can't do a pull-up yet?** Set a goal and put 0 for what you can do now. The plan trains the closest lift, and asks you to try one when you're close.
-- **Overall strength:** a percentage since you started, and a graph: the line is the heaviest you've really lifted, and the shaded part is about what you could lift once. Tap Chest, Back, Shoulders, Arms, Legs or Core for just that. Tap an exercise for its graph, next weight, history and records. Tap a date in its history to see or correct that workout.
+- **Overall strength** has five graphs. Tap to switch:
+  - **Level:** your strength level over time, from 1 (Weak) to 4 (Powerful). 2.5 is half-way from level 2 to level 3.
+  - **Gain:** how much stronger you are than when you started, across all your exercises with a weight.
+  - **Lifts:** a line each for your push, pull, squat and deadlift lifts, in what you really lifted.
+  - **Total:** those lifts added up. The shaded part is about what you could lift once.
+  - **Weekly:** all the weight you lifted each week.
+- Tap Chest, Back, Shoulders, Arms, Legs or Core for just that. Tap an exercise for its graph, next weight, history and records. Tap a date in its history to see or correct that workout.
 - **Level:** Weak, Capable, Strong or Powerful, for your weight, at the top of Home. It's a guide: published standards differ.
 - **Weight:** tap **Check in** to log it, and your waist if you like.
 - **Suggestions:** one card at a time on Home. **Not now** puts it off. No card means nothing needs you.

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../js/level.js';
-import { LIBRARY, findExercise } from '../js/data.js';
+import { LEGS, LIBRARY, findExercise } from '../js/data.js';
 import { defaults, migrate, validate, VERSION } from '../js/schema.js';
 import { addDays } from '../js/util.js';
 
@@ -132,12 +132,51 @@ test('the graph: real weights on the main lift, the one the level goes by', () =
 });
 
 test('the graph: more than one lift is averaged, like the level, and starting one is never a jump', () => {
-  const g = graph([...done('bench_bb', [50, 50, 50, 50, 55]), ...done('squat_bb', [80, 80, 90])]);
-  assert.deepEqual([g.lifts.map((l) => l.move), ys(g)], [['push', 'squat'], [65, 65, 65, 65, 72.5]]);
-  const pair = graph([...done('bench_db', [20, 20, 20]), ...done('squat_bb', [80, 80, 80])]);
-  assert.deepEqual(ys(pair), [60, 60, 60], 'both dumbbells');
+  const g = graph([...done('deadlift', [50, 50, 50, 50, 55]), ...done('squat_bb', [80, 80, 90])], 'Legs', LEGS);
+  assert.deepEqual([g.lifts.map((l) => l.move), ys(g)], [['squat', 'hinge'], [65, 65, 65, 65, 72.5]]);
   assert.deepEqual(ys(graph(done('bench_db', [20, 20, 20]), 'Chest', ['chest'])), [20, 20, 20], 'one, as it\'s logged');
   assert.deepEqual(graph([...done('curl_bb', [30, 30, 30]), ...done('cgbp', [50, 50, 50])], 'Arms', ['biceps', 'triceps']).lifts.map((l) => l.exId), ['curl_bb', 'cgbp'], 'one for each muscle');
+});
+
+test('the main lifts added together, from a first session', () => {
+  const g = graph([...done('bench_bb', [50, 50, 50, 50, 55]), ...done('squat_bb', [80, 90])]);
+  assert.deepEqual([g.lifts.map((l) => l.move), g.points.map((p) => p.y)], [['push', 'squat'], [130, 130, 130, 130, 145]], 'a lift counts from the start, so starting one is never a jump');
+  assert.deepEqual(graph([...done('bench_db', [20, 20, 20]), ...done('squat_bb', [80, 80, 80])]).points.map((p) => p.y), [120, 120, 120], 'both dumbbells');
+  assert.deepEqual([graph(done('curl_bb', [30, 30, 30])), graph([])], [{ lifts: [], points: [] }, { lifts: [], points: [] }], 'no main lifts, nothing to add');
+});
+
+test('a line for each main lift: what was really lifted, as it\'s logged', () => {
+  const lines = L.liftLines({ workouts: [...done('bench_db', [20, 22]), ...done('lat_pulldown', [45], { reps: 15 }), ...done('squat_bb', [80, 40], { eased: true })], metrics: [], library: LIBRARY, today: TODAY });
+  assert.deepEqual(lines.map((l) => [l.move, l.exId, l.points.map((p) => p.y)]), [['push', 'bench_db', [20, 22]], ['pull', 'lat_pulldown', [45]]]);
+});
+
+const line = (workouts, metrics = [{ date: ago(3), weightKg: 80 }], standards = 'male') => L.levelLine({ workouts, metrics, library: LIBRARY, standards, today: TODAY });
+
+test('the level over time ends on today\'s level, and never jumps when a lift is started', () => {
+  const w = [...done('bench_bb', [50, 52.5, 55, 57.5, 60]), ...done('squat_bb', [90, 90, 95]), ...done('pullup', [0, 0, 0], { reps: 5 })];
+  for (const metrics of [[{ date: ago(3), weightKg: 80 }], [{ date: ago(100), weightKg: 95 }, { date: ago(10), weightKg: 88 }, { date: ago(3), weightKg: 80 }]]) {
+    const l = line(w, metrics);
+    assert.ok(Math.abs(l.points.at(-1).y - 1 - run(w, { metrics }).score) < 1e-9);
+    assert.equal(l.points.at(-1).x, TODAY);
+    for (const p of l.points) assert.ok(p.y >= 1 && p.y <= 4);
+  }
+  const { points } = line(w);
+  for (let i = 1; i < points.length; i++) assert.ok(points[i].y >= points[i - 1].y - 1e-9, 'only going up in weight only goes up');
+  assert.ok(points[1].y - points[0].y < 0.2, 'the squat counts from the start');
+});
+
+test('the level over time: whole numbers are where a level starts, and it can be from one movement', () => {
+  const at = (kg) => line(done('bench_bb', [kg, kg, kg])).points.at(-1).y;
+  assert.deepEqual([at(60), at(70), at(80), at(100), at(140)].map((y) => Math.round(y * 100) / 100), [2, 2.5, 3, 4, 4]);
+  assert.deepEqual(line(done('bench_bb', [60, 60, 60])).moves, ['push']);
+  for (const none of [line(done('bench_bb', [60, 60])), line(done('bench_bb', [60, 60, 60]), []), line(done('bench_bb', [60, 60, 60]), undefined, null), line([])]) assert.deepEqual(none, { moves: [], points: [] });
+});
+
+test('losing or gaining weight shows from the day it was logged, not before', () => {
+  const w = done('bench_bb', [70, 70, 70, 70], { gap: 7, last: 1 });
+  const l = line(w, [{ date: ago(60), weightKg: 100 }, { date: ago(4), weightKg: 80 }]).points;
+  assert.equal(l[0].y, l[2].y);
+  assert.ok(l[3].y > l[2].y, 'the same bench at a lower weight is a higher level');
 });
 
 test('the graph works without a body weight, and after a long break', () => {
