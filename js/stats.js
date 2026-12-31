@@ -26,6 +26,25 @@ export function worth(kg, reps) {
 }
 
 /**
+ * What could be lifted once, going by a whole session: {y, set}. Not for comparing sets or saying how much stronger: that's worth(), or an extra set would look like a gain.
+ *
+ * A set done after others at that weight, or heavier, was done tired, so there was more in it. Each one before adds a tenth of its reps, three sets at most:
+ * 10, 10, 10, 10 says about as much as one set of 13. That's on the careful side. In studies with a weight good for 10, going all out, the second and third sets
+ * lose far more than that (18 to 24 reps in all over three sets, by how long the rests were), so this never says more than the first set would have.
+ */
+export function onceFrom(sets, most = Infinity) {
+  let best = { y: 0, set: null };
+  const done = sets.filter(isWorking);
+  done.forEach((s, i) => {
+    if (s.reps > most) return;
+    const before = done.slice(0, i).filter((x) => (x.kg || 0) >= (s.kg || 0)).map((x) => Math.min(x.reps, s.reps)).sort((a, b) => b - a).slice(0, 3);
+    const y = worth(s.kg || 0, s.reps === 1 ? 1 : s.reps + before.reduce((a, r) => a + r, 0) / 10);
+    if (y > best.y) best = { y, set: s };
+  });
+  return best;
+}
+
+/**
  * Going up in weight and doing the reps asked isn't getting weaker, though a set of 8 is worth a little less than the 12 that earned it.
  * was: {y, kg}, what the last session was worth and the weight it was done at. now: the same for this one, and `ok`: it had the reps asked. Returns this one, no lower than it should be.
  */
@@ -40,15 +59,10 @@ const lifted = (s) => s.done && !s.warmup && Number.isFinite(s.reps) && s.reps >
 /** A set that says how strong someone is. A drop set doesn't: it's done tired, at a lighter weight. */
 export const isWorking = (s) => isMain(s) && lifted(s);
 
-/** Best e1RM for an exercise entry (working sets of up to `most` reps). */
+/** What could be lifted once, going by an exercise entry (working sets of up to `most` reps). */
 export function entryE1rm(entry, most = E1RM_MAX_REPS) {
-  let best = 0;
-  if (isAssisted(entry.exId) || isTimed(entry.exId)) return best; // that weight is help, or held still, not something lifted
-  for (const s of entry.sets || []) {
-    if (!isWorking(s) || s.reps > most) continue;
-    best = Math.max(best, worth(s.kg || 0, s.reps));
-  }
-  return best;
+  if (isAssisted(entry.exId) || isTimed(entry.exId)) return 0; // that weight is help, or held still, not something lifted
+  return onceFrom(entry.sets || [], most).y;
 }
 
 /** One point per day trained: [{x: date, y}], the best of valueOf(entry). A lighter session only counts when it beat everything before it, so taking it easy never looks like getting weaker. */
@@ -90,12 +104,22 @@ export function sessionsOf(exId, workouts) {
 /** e1RM series [{x: date, y}] for an exercise, one point per day. most: Infinity counts sets of any length, for how it's going rather than what could be lifted once. */
 export const e1rmSeries = (exId, workouts, most = E1RM_MAX_REPS) => daily(exId, workouts, (e) => entryE1rm(e, most));
 
-/** For a lift's graph: the heaviest weight really lifted each day, and about what could be lifted once: [{x, y, est}]. */
+/**
+ * For a lift's graph: the heaviest weight really lifted each day, and about what could be lifted once: [{x, y, est}].
+ * est goes by the last two sessions, like the graphs of the main lifts: nobody loses strength in a few days, so one day of fewer reps isn't a drop.
+ */
 export function liftedSeries(exId, workouts) {
-  return e1rmSeries(exId, workouts, Infinity).map(({ x, y: est }) => {
+  let was = null;
+  let last = 0;
+  return e1rmSeries(exId, workouts, Infinity).map(({ x, y }) => {
     const all = workouts.filter((w) => w.date === x).flatMap((w) => (w.exercises || []).filter((e) => e.exId === exId));
     const real = all.filter((e) => !e.eased);
-    return { x, y: Math.max(...(real.length ? real : all).flatMap(setsOf).map((s) => s.kg || 0)), est };
+    const did = real.length ? real : all;
+    const kg = Math.max(...did.map((e) => askedKg(e.sets || [], e.repMin)));
+    was = steady(was, { y, kg, ok: kg > 0 });
+    const est = Math.max(last, was.y);
+    last = was.y;
+    return { x, y: Math.max(...did.flatMap(setsOf).map((s) => s.kg || 0)), est };
   });
 }
 

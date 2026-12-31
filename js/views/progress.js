@@ -428,13 +428,12 @@ function renderLift(root, ctx, id) {
   stack.append(h('section.card', { 'aria-label': exName(st, id) },
     h('div.lift-top', howBtn(st, id), h('div.grow', h('div.small.muted', muscleText([ex.primary])), goalLine(st, id))),
     stepLine(st, today, id),
-    dipped(st, id) ? h('p.small.muted', 'The weight went up last time, so the estimate can dip for a session or two. That\'s normal: the reps come back.') : null,
     byReps ? h('div.tiles', tile(timed ? `${most} sec` : String(most), timed ? 'Longest hold' : 'Best reps in a set'), tile(String(series.length), 'Sessions'))
       : help ? h('div.tiles', tile(fmtWeight(bests.kg, units), 'Least help'), tile(String(bests.sessions), 'Sessions'))
         : h('div.tiles', { class: lifted.length > 2 ? 'three' : '' }, lifted),
     chartBox(chart, { legend: weights ? liftedKey() : null }),
     rangePicker(ctx, series[0]?.x),
-    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : held ? 'The graph shows the heaviest you held each session.' : 'The line is your heaviest set each day, even for 1 rep. The estimate is a guide, worked out from your reps and evened out so one day doesn\'t swing it. Warm-ups, drop sets and lighter sessions are left out.'),
+    h('p.tiny.muted', byReps ? 'Bodyweight exercise: progress is your best set each session.' : help ? 'How much the machine helped. Lower is stronger: at nothing, it\'s a full pull-up.' : held ? 'The graph shows the heaviest you held each session.' : 'The line is your heaviest set each day, even for 1 rep. The estimate is a guide, worked out from your weights, reps and how many sets you did. It goes by your last two sessions, so one day doesn\'t swing it. Warm-ups, drop sets and lighter sessions are left out.'),
     help || held ? null : goalLink(st, id, target)));
   stack.append(historyCard(ctx, id, weights));
   const prs = st.workouts.flatMap((w) => (w.prs || []).filter((p) => p.exId === id).map((p) => ({ ...p, date: w.date }))).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -463,13 +462,6 @@ function historyCard(ctx, id, weights) {
       h('div.time-row.small.muted', { role: 'row' }, ['Date', 'Sets', weights ? 'Estimate' : null].filter(Boolean).map((t) => h('span', { role: 'columnheader' }, t)), h('span', { 'aria-hidden': 'true' })),
       all.slice(0, ui.allTimes ? all.length : 6).map(row)),
     all.length > 6 ? moreButton(ctx, 'allTimes', `Show all ${all.length}`) : null);
-}
-
-/** Did the last session go up in weight, and look weaker for it? */
-function dipped(st, id) {
-  if (isAssisted(id) || isTimed(id)) return false;
-  const [now, was] = E.exerciseHistory(id, st.workouts).map((x) => ({ kg: Math.max(...x.sets.map((s) => s.kg || 0)), y: Math.max(...x.sets.map((s) => S.worth(s.kg || 0, s.reps))) }));
-  return !!was && was.kg > 0 && now.kg > was.kg && now.y < was.y;
 }
 
 /** The path from where a goal started to its number, for the lift on show. */

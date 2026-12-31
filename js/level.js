@@ -3,7 +3,7 @@
 // A guide, not a measurement: published standards differ a lot, so the numbers behind a level are always shown.
 import { exerciseHistory, historyAt } from './engine.js';
 import { weightAt } from './ready.js';
-import { BASELINE, E1RM_MAX_REPS, askedKg, epley, isWorking, steady, worth } from './stats.js';
+import { BASELINE, E1RM_MAX_REPS, askedKg, isWorking, onceFrom, steady } from './stats.js';
 import { loadKind } from './units.js';
 import { WEIGHTED } from './trends.js';
 import { isPair } from './counting.js';
@@ -61,16 +61,12 @@ function days(ex, workouts, weightKg, today, most = E1RM_MAX_REPS) {
   const all = exerciseHistory(ex.id, seen);
   // Machines and dumbbells differ from place to place, so only where it was last done counts.
   return historyAt(all, all[0]?.place, loadKind(ex)).flatMap((h) => {
-    let best = { kg: 0 };
-    let real = 0;
     const body = BODY.includes(ex.id);
-    for (const s of h.sets.filter(isWorking)) {
-      real = Math.max(real, body ? PULLUP * (weightKg + (s.kg || 0)) : s.kg || 0);
-      if (!body && s.reps > most) continue;
-      const kg = body ? PULLUP * epley(weightKg + (s.kg || 0), Math.min(s.reps, E1RM_MAX_REPS)) : worth(s.kg || 0, s.reps);
-      if (kg > best.kg) best = { kg, ...(body && !s.kg ? { reps: s.reps } : {}) };
-    }
-    return best.kg ? [{ date: h.date, ...best, real, asked: askedKg(h.sets, h.repMin) }] : [];
+    // Your own weight counts, as what it's worth on a pulldown.
+    const sets = h.sets.filter(isWorking).map((s) => (body ? { ...s, own: !s.kg, did: s.reps, kg: PULLUP * (weightKg + (s.kg || 0)), reps: Math.min(s.reps, E1RM_MAX_REPS) } : s));
+    const { y: kg, set } = onceFrom(sets, body ? Infinity : most);
+    const real = Math.max(0, ...sets.map((s) => s.kg || 0));
+    return kg ? [{ date: h.date, kg, ...(set.own ? { reps: set.did } : {}), real, asked: askedKg(h.sets, h.repMin) }] : [];
   });
 }
 

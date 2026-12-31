@@ -180,3 +180,8 @@ test('overall strength: the example data goes steadily up', () => {
   assert.ok(s.points.length > 20 && s.pct > 5);
   for (let i = 1; i < s.points.length; i++) assert.ok(Math.abs(s.points[i].y - s.points[i - 1].y) < 5, `a jump on ${s.points[i].x}`);
 });
+
+test('overall strength: doing more sets isn\'t getting stronger', () => {
+  const day = (i, n) => ({ id: `s${i}`, date: `2026-12-${String(i * 4 + 1).padStart(2, '0')}`, place: 'gym', exercises: [{ exId: 'bench_bb', repMin: 8, sets: Array.from({ length: n }, () => ({ kg: 50, reps: 10, done: true, warmup: false })) }] });
+  assert.equal(over([day(0, 2), day(1, 3), day(2, 4), day(3, 5)]).pct, 0);
+});

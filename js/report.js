@@ -72,7 +72,7 @@ export function report(st, today) {
       '- "Drop" is extra reps at a lighter weight straight after a set.',
       '- "Lighter on purpose" is an easy day, not a loss of strength.',
       '- Machines, cables and dumbbells can differ from place to place, so only compare them at the same one.',
-      '- Estimates of a 1 rep max are worked out from sets, not tested. They\'re rough, above all from sets of more than 10.',
+      '- Estimates of a 1 rep max are worked out from sets, not tested. They\'re rough, above all from sets of more than 10. Several sets at one weight count for a bit more than one.',
       '- The app raises a weight once every set reaches the top of its rep range.',
     ];
   };

@@ -4,11 +4,11 @@ import { HOLD } from './engine.js';
 import { routineFromPlan, musclesIn } from './routine.js';
 import { lastDone } from './rotation.js';
 import { startCards } from './schedule.js';
-import { recomputeAllPRs } from './stats.js';
+import { E1RM_MAX_REPS, e1rmSeries, isWorking, recomputeAllPRs, worth } from './stats.js';
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 20;
+export const VERSION = 21;
 
 /** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
@@ -261,6 +261,17 @@ MIGRATIONS[17] = (s) => ({ ...s, version: 18 });
 MIGRATIONS[18] = (s) => ({ ...s, version: 19, mine: (s.mine || []).map((d) => (d.heft && d.shuffle === undefined ? { ...d, own: true } : d)) });
 // Version 20: a workout can be `part`, stopped early and to be done again. An older app would count it as done. And an extra rep on a small exercise is no longer a record.
 MIGRATIONS[19] = (s) => ({ ...s, version: 20, workouts: newRecords(s) });
+
+// Version 21: an estimate counts every set, not only the best one. A goal that started from an estimate gets the same one worked out the new way, so it doesn't look like progress.
+MIGRATIONS[20] = (s) => ({ ...s, version: 21, liftGoals: (s.liftGoals || []).map((g) => {
+  if (g.done || g.kind !== 'kg' || !(g.start > 0)) return g;
+  const since = addDays(g.from, -42);
+  const before = (s.workouts || []).filter((w) => w.date > since && w.date <= g.from);
+  const old = Math.max(0, ...before.flatMap((w) => (w.exercises || []).filter((e) => e.exId === g.exId && !e.eased).flatMap((e) => (e.sets || []).filter((x) => isWorking(x) && x.reps <= E1RM_MAX_REPS).map((x) => worth(x.kg || 0, x.reps)))));
+  if (!old || Math.abs(old - g.start) > 0.1) return g; // typed in, or changed since
+  const start = Math.max(old, ...e1rmSeries(g.exId, before).map((p) => p.y));
+  return start < g.target ? { ...g, start } : g;
+}) });
 
 export function migrate(input) {
   let s = input;

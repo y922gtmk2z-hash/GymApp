@@ -138,3 +138,14 @@ test('version 16 drops the records from first tries, and changes nothing else', 
   assert.deepEqual(out.workouts.map((x) => [x.id, x.prs.length > 0]), [['c', true], ['a', false], ['b', false]]);
   assert.deepEqual(out.workouts.map(({ prs, ...x }) => x), s.workouts.map(({ prs, ...x }) => x));
 });
+
+test('version 21 gives a goal that started from an estimate the same estimate the new way, and leaves the rest', () => {
+  const s = { ...defaults(), version: 20 };
+  s.workouts = [{ id: 'w1', date: '2026-12-20', name: 'A', exercises: [{ exId: 'bench_bb', sets: Array.from({ length: 4 }, () => ({ kg: 50, reps: 10, done: true, warmup: false })) }], cardio: [] }];
+  const goal = (id, o) => ({ id, exId: 'bench_bb', kind: 'kg', start: 50 * (1 + 10 / 30), target: 80, from: '2026-12-21', by: '2027-04-04', plan: true, ...o });
+  s.liftGoals = [goal('a'), goal('typed', { start: 60 }), goal('reps', { exId: 'pullup', kind: 'reps', start: 0, target: 1 }), goal('ended', { done: '2026-12-30' }), goal('low', { target: 68 })];
+  const out = migrate(s);
+  assert.deepEqual(out.liftGoals.map((g) => Math.round(g.start * 10) / 10), [70.8, 60, 0, 66.7, 66.7]);
+  assert.deepEqual(validate(out), []);
+  assert.deepEqual(out.workouts, s.workouts);
+});

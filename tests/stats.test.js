@@ -178,12 +178,42 @@ test('the history of an exercise: everything done, with the estimate the graph u
   const W = (id, date, sets, o = {}) => ({ id, date, endedAt: Number(id), place: 'gym', exercises: [{ exId: 'lat_pulldown', sets: sets.map(([kg, reps, x]) => ({ kg, reps, done: true, warmup: false, ...x })), ...o }] });
   const ws = [W('1', '2026-12-24', [[20, 8, { warmup: true }], [32, 10], [32, 10], [32, 9]]), W('3', '2026-12-28', [[45, 10], [45, 8], [30, 5, { drop: true }]]), W('2', '2026-12-26', [[25, 10]], { eased: true }), W('4', '2026-12-28', [[40, 5]])];
   const graph = S.liftedSeries('lat_pulldown', ws);
-  assert.deepEqual(graph.map((p) => [p.x, p.y, Math.round(p.est)]), [['2026-12-24', 32, 43], ['2026-12-28', 45, 60]], 'the heaviest really lifted, and the estimate');
+  assert.deepEqual(graph.map((p) => [p.x, p.y, Math.round(p.est)]), [['2026-12-24', 32, 44], ['2026-12-28', 45, 60]], 'the heaviest really lifted, and the estimate');
   const all = S.sessionsOf('lat_pulldown', ws);
   assert.deepEqual(all.map((s) => s.id), ['4', '3', '2', '1'], 'newest first');
-  assert.deepEqual(all.map((s) => s.est && Math.round(s.est)), [null, 60, null, 43], 'only what the graph shows');
+  assert.deepEqual(all.map((s) => s.est && Math.round(s.est)), [null, 60, null, 44], 'only what the graph shows');
   assert.deepEqual(all.filter((s) => s.est).map((s) => s.est).reverse(), graph.map((p) => p.est));
   assert.deepEqual(setLinesText(all[1].sets, 'kg'), ['45 kg × 10, 8', 'drop 30 kg × 5']);
   assert.deepEqual(setLinesText(all[3].sets, 'kg'), ['32 kg × 10, 10, 9'], 'warm-ups left out');
   assert.deepEqual([setLinesText([{ kg: 0, reps: 12 }, { kg: null, reps: 9 }], 'kg'), setLinesText([{ kg: 24, reps: 45 }], 'kg', true), setLinesText([{ kg: 0, reps: 1 }], 'kg')], [['12, 9 reps'], ['24 kg × 45 sec'], ['1 rep']]);
+});
+
+const sets = (...xs) => xs.map(([kg, reps, o]) => ({ kg, reps, done: true, warmup: false, ...o }));
+const once = (...xs) => Math.round(S.onceFrom(sets(...xs)).y * 10) / 10;
+
+test('what could be lifted once counts every set, not only the best one', () => {
+  assert.deepEqual([once([20, 10], [20, 10], [30, 10], [40, 12]), once([40, 10], [40, 10], [40, 10], [40, 10])], [56, 56.7], 'four 10s say more than one 12, after lighter sets');
+  assert.ok(once([40, 10]) < once([40, 10], [40, 10]) && once([40, 10], [40, 10]) < once([40, 10], [40, 10], [40, 10]));
+  assert.equal(once(...Array(4).fill([40, 10])), once(...Array(9).fill([40, 10])), 'three before it at most');
+  assert.equal(once([100, 1], [100, 1], [100, 1]), 100, 'one rep is no estimate');
+  assert.equal(once([40, 1], [40, 1], [40, 1], [40, 10]), Math.round(S.worth(40, 10.3) * 10) / 10, 'a single before it hardly tires anyone');
+  assert.equal(once([60, 5], [40, 8, { drop: true }], [40, 8, { warmup: true }]), once([60, 5]), 'warm-ups and drop sets don\'t count');
+  assert.deepEqual([S.onceFrom([]).y, S.onceFrom(sets([40, 15]), 12).y], [0, 0]);
+});
+
+test('going all out, later sets never say more than the first one did', () => {
+  // Three sets with a weight good for 10: 18.2, 21.4 and 23.9 reps in all, with rests of 1, 2 and 3 minutes. Each set is taken to lose the same share.
+  for (const total of [18.2, 21.4, 23.9]) {
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 40; i++) { const q = (lo + hi) / 2; if (10 * (1 + q + q * q) < total) lo = q; else hi = q; }
+    assert.ok(Math.abs(S.onceFrom(sets([60, 10], [60, 10 * lo], [60, 10 * lo * lo])).y - S.worth(60, 10)) < 1e-9, String(total));
+  }
+});
+
+test('the estimate on a lift\'s graph doesn\'t drop for one day of fewer reps, only when it keeps happening', () => {
+  const day = (d, ...xs) => ({ id: d, date: d, endedAt: 1, exercises: [{ exId: 'squat_bb', repMin: 8, sets: sets(...xs) }] });
+  const est = (...ws) => S.liftedSeries('squat_bb', ws).map((p) => Math.round(p.est));
+  assert.deepEqual(est(day('2026-12-26', [20, 10], [20, 10], [30, 10], [40, 12]), day('2026-12-31', [40, 10], [40, 10], [40, 10], [40, 10])), [56, 57]);
+  assert.deepEqual(est(day('2026-12-01', [40, 12]), day('2026-12-05', [40, 9]), day('2026-12-09', [40, 9])), [56, 56, 52]);
+  assert.deepEqual(est(day('2026-12-01', [40, 12]), day('2026-12-05', [42.5, 8]), day('2026-12-09', [42.5, 8])), [56, 56, 56], 'more weight for the reps asked is never a loss');
 });

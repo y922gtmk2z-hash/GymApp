@@ -61,7 +61,7 @@ export const WEIGHTED = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'
  * y: percent up on where someone started, for each day trained. lately: the change in the last four weeks, or null. need: sessions of one
  * exercise still to go before there's a line, or 0.
  *
- * Each exercise is its best estimated max from the last two sessions, against its first, as in the graph in kg. A heavier weight for the reps asked never counts as a loss (steady()). The line is their average, big
+ * Each exercise is its best estimated max from the last two sessions, against its first. Best set against best set, so doing more sets isn't getting stronger. A heavier weight for the reps asked never counts as a loss (steady()). The line is their average, big
  * lifts counting double. One that's new, or comes back after a long time, joins where the line is, and one that's dropped leaves without
  * moving it, so only getting stronger or weaker does. Machines and dumbbells differ between places, so each place counts apart.
  */

@@ -185,7 +185,7 @@ export function strengthSheet() {
     !s.need && b && known.length > 1 ? h('div.level-next', howBtn(st, b.exId), h('span.grow', h('b', `${labelOf(b).label} has the most room`), h('span.small.muted.block', b.body ? `More reps on your ${exName(st, b.exId).toLowerCase()} take it towards ${LEVELS[b.level]}.` : `About ${near(st, Math.max(1, Math.ceil(b.targets[b.level - 1] - b.kg)))} more${each(st, b)} on your ${exName(st, b.exId).toLowerCase()} takes it to ${LEVELS[b.level]}.`))) : null,
     h('div', s.moves.map((m) => moveRow(st, m))),
     h('div.stack.tight', h('h3', 'How it works'),
-      h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks. You never need to test it. Your level is their average.`),
+      h('p.small.muted', `Weights are what you could lift once, worked out from your best sets in the last 12 weeks, and how many you did. You never need to test it. Your level is their average.`),
       h('p.small.muted', weightText(st, s.weightKg)),
       h('p.small.muted', 'On the graph in Progress, 2.5 is half-way from level 2 to level 3. Chest, back and legs have their own levels, drawn where they start at your weight, for the top of the shaded part. Shoulders, arms and core don\'t, because there\'s no fair standard to use.'),
       h('p.small.muted', `It's a guide: published standards differ.${known.some((m) => m.rough) ? ' Some of your lifts are converted from a similar exercise, so they\'re rougher.' : ''}`))));
