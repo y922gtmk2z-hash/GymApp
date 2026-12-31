@@ -198,6 +198,7 @@ test('what could be lifted once counts every set, not only the best one', () => 
   assert.equal(once([100, 1], [100, 1], [100, 1]), 100, 'one rep is no estimate');
   assert.equal(once([40, 1], [40, 1], [40, 1], [40, 10]), Math.round(S.worth(40, 10.3) * 10) / 10, 'a single before it hardly tires anyone');
   assert.equal(once([60, 5], [40, 8, { drop: true }], [40, 8, { warmup: true }]), once([60, 5]), 'warm-ups and drop sets don\'t count');
+  assert.ok(once([100, 10], [100, 10], [100, 10], [102.5, 10]) >= once([100, 10], [100, 10], [100, 10], [100, 10]), 'going up for the last set never says less');
   assert.deepEqual([S.onceFrom([]).y, S.onceFrom(sets([40, 15]), 12).y], [0, 0]);
 });
 

@@ -29,17 +29,22 @@ export function worth(kg, reps) {
  * What could be lifted once, going by a whole session: {y, set}. Not for comparing sets or saying how much stronger: that's worth(), or an extra set would look like a gain.
  *
  * A set done after others at that weight, or heavier, was done tired, so there was more in it. Each one before adds a tenth of its reps, three sets at most:
- * 10, 10, 10, 10 says about as much as one set of 13. That's on the careful side. In studies with a weight good for 10, going all out, the second and third sets
- * lose far more than that (18 to 24 reps in all over three sets, by how long the rests were), so this never says more than the first set would have.
+ * 10, 10, 10, 10 says about as much as one set of 13. That's on the careful side: going all out, later sets lose far more than that with rests of up to 3 minutes
+ * (18 to 24 reps in all over three sets with a weight good for 10), so it says no more than the first set did. With 5 minutes it can be a few percent over.
+ *
+ * A set is worth at least what it would be at any lighter weight that day, so going up for the last set never says less than staying put.
  */
 export function onceFrom(sets, most = Infinity) {
   let best = { y: 0, set: null };
   const done = sets.filter(isWorking);
   done.forEach((s, i) => {
     if (s.reps > most) return;
-    const before = done.slice(0, i).filter((x) => (x.kg || 0) >= (s.kg || 0)).map((x) => Math.min(x.reps, s.reps)).sort((a, b) => b - a).slice(0, 3);
-    const y = worth(s.kg || 0, s.reps === 1 ? 1 : s.reps + before.reduce((a, r) => a + r, 0) / 10);
-    if (y > best.y) best = { y, set: s };
+    for (const kg of new Set(done.slice(0, i + 1).map((x) => x.kg || 0))) {
+      if (kg > (s.kg || 0)) continue;
+      const before = done.slice(0, i).filter((x) => (x.kg || 0) >= kg).map((x) => Math.min(x.reps, s.reps)).sort((a, b) => b - a).slice(0, 3);
+      const y = worth(kg, s.reps === 1 ? 1 : s.reps + before.reduce((a, r) => a + r, 0) / 10);
+      if (y > best.y) best = { y, set: s };
+    }
   });
   return best;
 }
