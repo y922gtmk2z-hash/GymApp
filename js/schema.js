@@ -8,7 +8,7 @@ import { E1RM_MAX_REPS, e1rmSeries, isWorking, recomputeAllPRs, worth } from './
 import { usesWeight } from './units.js';
 import { addDays, uid } from './util.js';
 
-export const VERSION = 21;
+export const VERSION = 22;
 
 /** Rest between sets, in seconds, until someone changes it: longer after the big lifts, where it's worth the most reps. */
 export const DEFAULT_REST = { compound: 90, isolation: 60 };
@@ -35,6 +35,8 @@ export function defaults() {
       autoWarmups: true,
       barKg: 20,
       standards: null, // 'male' or 'female': who strength is compared with, see level.js
+      heightCm: null, // with the year of birth, only for calories (burn.js)
+      born: null,
       plates: [...DEFAULT_PLATES],
     },
     profiles: defaultProfiles(),
@@ -273,6 +275,9 @@ MIGRATIONS[20] = (s) => ({ ...s, version: 21, liftGoals: (s.liftGoals || []).map
   return start < g.target ? { ...g, start } : g;
 }) });
 
+// Version 22: height and year of birth, both optional.
+MIGRATIONS[21] = (s) => ({ ...s, version: 22, settings: { ...s.settings, heightCm: s.settings?.heightCm ?? null, born: s.settings?.born ?? null } });
+
 export function migrate(input) {
   let s = input;
   let v = typeof s.version === 'number' ? s.version : 0;
@@ -310,6 +315,7 @@ export function validate(s) {
     if (!['kg', 'lb'].includes(s.settings.units)) err('settings.units must be kg or lb');
     if (!['dark', 'light', 'auto'].includes(s.settings.theme)) err('settings.theme must be dark, light or auto');
     if (![null, 'male', 'female'].includes(s.settings.standards)) err('settings.standards must be male, female or null');
+    for (const k of ['heightCm', 'born']) if (!isNumOrNull(s.settings[k])) err(`settings.${k} must be a number or null`);
   }
   if (!Array.isArray(s.profiles) || !s.profiles.length) err('profiles must be a non-empty list');
   else s.profiles.forEach((p, i) => {

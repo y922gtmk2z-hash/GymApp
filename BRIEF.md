@@ -27,7 +27,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - No server, accounts, keys, analytics or AI. Everything is fixed rules.
 - Works fully offline.
 - Data stays on the phone, with a backup file you can export and restore, and a readable one to give to an AI by hand.
-- No calorie counting, and no Apple Health connection. Units match Health, so numbers can be copied by hand.
+- No food or calorie counting, and no Apple Health connection. Calories burned are a rough estimate, only in Progress. Units match Health, so numbers can be copied by hand.
 
 ## 4. What it does
 
@@ -72,6 +72,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - **Strength level:** Weak, Capable, Strong or Powerful for your weight, with the lifts behind it. On its graph it has a decimal, so 2.5 is half-way to the next.
 - **One list of exercises:** best set, how far it's come, and whether it's stuck. Each has its own page: what was really lifted first, then the estimated max, as a guide, which counts every set and never drops for one day of fewer reps. Its history is under the graph: every date, with the sets.
 - Records say what was lifted and what it beat. They start from an exercise's third session, and on small exercises only more weight counts.
+- **Sessions:** the latest workouts, sessions, cardio and about how many calories were burned each week, and sets per muscle. A past workout's details say about how many each exercise took.
 - One weekly streak, based on a weekly goal that rest days don't break.
 
 ### Home
@@ -81,7 +82,7 @@ One screen, no scrolling: how strong you are, at most one insight, today's worko
 Body weight, waist and cardio can be logged. They don't drive the plan.
 
 ## 5. Out of scope
-- **Never:** AI coaching in the app, accounts or sync, calorie or food tracking, Apple Health, push notifications, social features, several people on one phone, progress photos.
+- **Never:** AI coaching in the app, accounts or sync, food tracking or calorie targets, Apple Health, push notifications, social features, several people on one phone, progress photos.
 - **Built, then removed. Don't bring back unasked:** the weight-loss phase with cardio and step targets, points, badges, quests and shields, monthly and yearly reviews, weekdays and start times, catching up on missed workouts, calendar export, and body measurements other than weight and waist. Anything already logged is kept in the data and exports.
 - **Considered and turned down:**
   - Schedule patterns, presets or a "days on, days off" setting: moving cards is simpler.
@@ -103,6 +104,6 @@ Body weight, waist and cardio can be logged. They don't drive the plan.
 - Nothing is lost if the app closes mid-workout. A backup restores everything, only a real one can, and a restore can be undone.
 - Going up in weight never looks like getting weaker, and nothing is called stuck or on track before there's enough to know.
 - A new plan hits none of the app's own warnings.
-- No screen mentions calories.
+- Calories burned are always "about", only in Progress, and never a target.
 
 Most of these are covered by the tests (`node --test`). The timer after locking and airplane mode need checking on the phone.

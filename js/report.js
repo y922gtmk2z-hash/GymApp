@@ -36,6 +36,8 @@ export function report(st, today) {
     return [
       last ? `- Body weight: ${fmtWeight(last.weightKg, u)} on ${day(last.date)}${first !== last ? `, from ${fmtWeight(first.weightKg, u)} on ${day(first.date)}` : ''}` : null,
       st.settings.standards ? `- Sex: ${st.settings.standards}` : null,
+      st.settings.heightCm ? `- Height: ${st.settings.heightCm} cm` : null,
+      st.settings.born ? `- Born in ${st.settings.born}` : null,
       `- Training for: ${STYLE[st.builder.goal] || st.builder.goal}`,
       `- Weekly goal: ${plural(goalFor(st.game.goals, weekStart(today)), 'day')} of training`,
       workouts.length ? `- ${plural(workouts.length, 'workout')} logged since ${day(workouts[0].date)}` : '- No workouts logged yet',

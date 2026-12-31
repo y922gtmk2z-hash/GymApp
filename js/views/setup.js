@@ -10,6 +10,7 @@ import { goalFor, setGoal } from '../streak.js';
 import { today as todayFn, daysBetween, weekStart, clone, lower } from '../util.js';
 import { bodyFig, exById, exName, goalLine, howBtn, icon, library, planCtx, profileOf, sessionMinutes } from './common.js';
 import { exerciseListEditor, musclePick } from './edit.js';
+import { aboutNow, saveAbout, sizeFields, whoField } from './about.js';
 import { addToPlan, editMine, everyRows, keepOrGo, madeBy, suggestOne } from './mine.js';
 import { DEFAULT_REST, HEAVY_REST, SHORT_REST } from '../schema.js';
 
@@ -28,6 +29,7 @@ export function setupWizard({ first = false, from = null } = {}) {
   const d = from || { step: 0, name: st.user.name || '', goal: st.builder.goal && st.onboarded ? st.builder.goal : 'general', n: st.game.goals.length ? goalFor(st.game.goals, weekStart(todayFn())) : 3, minutes: like?.minutes || 60,
     where: like?.profileId || st.profiles[0].id,
     // Someone who's already training keeps their rests until they pick others.
+    about: aboutNow(st),
     rest: { ...(st.routine || st.workouts.length ? st.settings.restDefaults : DEFAULT_REST) }, k: null, tpl: null, muscles: [] };
   // How often and how many are separate: three workouts can fill six days. Until one's chosen, a few cover everything.
   const count = () => d.k || (d.n > 4 ? 3 : d.n);
@@ -53,7 +55,10 @@ export function setupWizard({ first = false, from = null } = {}) {
     { title: 'How do you want to train?', valid: () => true, draw: () => [
       h('div.stack.tight', { role: 'radiogroup', 'aria-label': 'Training style' }, STYLES.map(([v, t, sub, ic]) => h('button.option', { type: 'button', role: 'radio', 'aria-checked': String(d.goal === v), onclick: () => { const was = usual(); d.goal = v; if (sameRest(d.rest, was)) d.rest = { ...usual() }; draw(); } },
         h('span.option-ic', icon(ic)), h('span.grow', h('b', t), h('small', sub)), h('span.radio', d.goal === v ? icon('check') : null)))),
-      first ? field('Your name (optional)', h('input', { type: 'text', value: d.name, autocomplete: 'given-name', oninput: (e) => { d.name = e.target.value; } })) : null] },
+      first ? field('Your name (optional)', h('input', { type: 'text', value: d.name, autocomplete: 'given-name', oninput: (e) => { d.name = e.target.value; } })) : null,
+      // Folded away, so Next stays on the screen.
+      !first ? null : d.more ? h('div.stack.tight', whoField(d.about), sizeFields(d.about, st.settings.units, { weight: true }), h('p.small.muted', 'For your strength level and calories. It stays on your phone.'))
+        : h('button.link-btn', { type: 'button', onclick: () => { d.more = true; draw(); } }, 'Add your weight and height (optional)')] },
     { title: 'How often can you train?', valid: () => true, draw: () => [
       h('div.stack.tight', h('h3', 'Days a week'), chips([1, 2, 3, 4, 5, 6, 7].map((n) => [n, String(n)]), (n) => d.n === n, (n) => { d.n = n; }, 'div.day-chips'),
         h('p.small.muted', 'Any days you like. Your workouts take turns, so a day off never means missing one.')),
@@ -111,6 +116,7 @@ export function setupWizard({ first = false, from = null } = {}) {
       s.builder.goal = d.goal;
       s.game.goals = setGoal(s.game.goals, weekStart(todayFn()), Math.min(d.n, mostDays(count(), count() > 1 ? 1 : 0)));
       s.routine = clone(madeWell(s.routine, { ...planCtx(s, d.goal), st: s, today: todayFn() }));
+      if (first) saveAbout(s, d.about);
       if (d.name.trim()) s.user.name = d.name.trim();
       s.onboarded = true;
     });

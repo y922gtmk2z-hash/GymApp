@@ -11,6 +11,7 @@ import { setRest } from '../routine.js';
 import { beep, unlockAudio } from '../timer.js';
 import { openSessions } from '../rotation.js';
 import { report } from '../report.js';
+import { aboutNow, saveAbout, sizeFields, whoField } from './about.js';
 import { setsCsv, cardioCsv, checkinsCsv } from '../csv.js';
 import { defaults } from '../schema.js';
 import { daysBetween, today, isoDate, fmtDate, parseNum, uid, slug } from '../util.js';
@@ -113,12 +114,14 @@ function renderSettings(root, ctx) {
   const toggle = (label, hint, on, fn) => h('label.check.switch', h('span.grow', label, h('span.small.muted.block', hint)), h('input', { type: 'checkbox', role: 'switch', checked: on, onchange: (e) => quiet((st) => fn(st, e.target.checked)) }));
   const restInput = (type, label) => numInput({ value: s.restDefaults[type] ?? '', decimal: false, label: `Rest for ${label} in seconds`,
     onInput: (v) => { const n = Math.round(parseNum(v) ?? 0); if (n >= 10 && n <= 600) quiet((st) => { Object.assign(st, setRest(st, n, { type })); }); } });
+  const me = aboutNow(ctx.state);
+  const saveMe = () => quiet((st) => saveAbout(st, me));
   root.append(h('div.stack.roomy.settings',
     group('You',
       field('Your name', h('input', { type: 'text', value: ctx.state.user.name, autocomplete: 'given-name', oninput: (e) => quiet((st) => { st.user.name = e.target.value; }) })),
-      h('div.field', h('span.lab', 'Compare your strength with'),
-        segmented({ label: 'Compare your strength with', value: s.standards, options: [{ value: 'male', label: 'Men' }, { value: 'female', label: 'Women' }],
-          onChange: (v) => quiet((st) => { st.settings.standards = v; }) }), h('small.hint', 'For your strength level on Home. It also uses the last weight you logged.'))),
+      whoField(me, saveMe),
+      sizeFields(me, s.units, { change: saveMe }),
+      h('small.hint', 'Sex is for your strength level, and all three for calories. Both also use the last weight you logged.')),
     group('Display',
       h('div.field', h('span.lab', 'Theme'),
         segmented({ label: 'Theme', value: s.theme, options: [{ value: 'dark', label: 'Dark' }, { value: 'auto', label: 'Auto' }, { value: 'light', label: 'Light' }],

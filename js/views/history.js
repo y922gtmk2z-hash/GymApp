@@ -6,7 +6,8 @@ import { activeGoals } from '../goals.js';
 import { inSeconds, isMain } from '../data.js';
 import { fmtVolume, recordText, setsText } from '../units.js';
 import { fmtDuration, fmtDate, weekday, parseDate, WEEKDAY_SHORT } from '../util.js';
-import { exName, actName, exById, howBtn, actIcon, exIcon, icon, bodyFig, sessionLevels } from './common.js';
+import { burned } from '../burn.js';
+import { exName, actName, activities, exById, howBtn, actIcon, exIcon, icon, bodyFig, library, sessionLevels } from './common.js';
 
 const newestFirst = (workouts) => [...workouts].sort((a, b) => (a.date === b.date ? (b.endedAt || 0) - (a.endedAt || 0) : a.date < b.date ? 1 : -1));
 
@@ -69,20 +70,26 @@ export function recordsSheet(title, workouts, show) {
   sheet(title, (close) => h('div', newestFirst(workouts).flatMap((w) => bestPRsByLift(w.prs).map((p) => recordRow(st, p, { date: fmtDate(w.date, { weekday: true }), go: () => { close(); show(p.exId); } })))));
 }
 
+/** What burn.js goes by. */
+export const burnArgs = (st) => ({ metrics: st.metrics, settings: st.settings, library: library(st), activities: activities(st) });
+
 export function workoutSheet(ctx, id) {
   const st = store.get();
   const w = st.workouts.find((x) => x.id === id);
   const u = st.settings.units;
+  const burn = burned(w, burnArgs(st));
+  const cal = (n) => (n ? h('span.small.muted.num', `${n} cal`) : null);
   sheet(w.name, (close) => h('div.stack',
     h('div.small.muted', `${fmtDate(w.date, { weekday: true, year: true })}${w.durationSec ? ' · ' + fmtDuration(w.durationSec) : ''}`),
     workoutVolume(w).sets ? h('div.small.muted.num', workoutFacts(st, { ...w, durationSec: 0 }).join(' · ').concat(workoutVolume(w).volume ? ' lifted' : '')) : null,
+    burn?.total ? h('div.small.muted.num', `About ${burn.total} calories. A rough guide`) : null,
     recordsCard(st, w),
     w.exercises.length ? bodyFig(sessionLevels(st, w), '.mid', 'Muscles worked') : null,
-    w.exercises.map((e) => h('div.ex-line.tall', howBtn(st, e.exId), h('div.grow', h('div.ex-name', exName(st, e.exId)),
+    w.exercises.map((e, i) => h('div.ex-line.tall', howBtn(st, e.exId), h('div.grow', h('div.ex-name', exName(st, e.exId)),
       h('div.small.muted.num', setsText(e.sets, u, inSeconds(e))),
-      e.note ? h('div.small', e.note) : null))),
-    (w.cardio || []).map((c) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
-      h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))))),
+      e.note ? h('div.small', e.note) : null), cal(burn?.exercises[i]))),
+    (w.cardio || []).map((c, i) => h('div.ex-line.tall', actIcon(c.activityId), h('div.grow', h('div.ex-name', actName(st, c.activityId)),
+      h('div.small.muted', [`${c.minutes} min`, c.distanceKm ? `${c.distanceKm} km` : null, c.avgHr ? `${c.avgHr} bpm` : null, c.intensity].filter(Boolean).join(' · '))), cal(burn?.cardio[i]))),
     w.note ? h('p.small', w.note) : null,
     h('div.sheet-foot',
       w.exercises.length ? h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); repeatWorkout(ctx, w); } }, icon('play'), 'Do this again') : null,

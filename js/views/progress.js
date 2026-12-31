@@ -9,7 +9,9 @@ import { countText, fromKg, toKg, fmtWeight, setLinesText, setText } from '../un
 import { today as todayFn, addDays, fmtDate, listed, parseNum, uid, weekStart, round } from '../util.js';
 import { exName, exById, goalLine, howBtn, icon, exIcon, goalTag, library, muscleText, volRow } from './common.js';
 import { goalSheet, goalTitle, renderGoals } from './goals.js';
-import { recentWorkouts, recordsSheet, renderHistory, workoutSheet } from './history.js';
+import { burnArgs, recentWorkouts, recordsSheet, renderHistory, workoutSheet } from './history.js';
+import { aboutSheet } from './about.js';
+import { burnedByWeek } from '../burn.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepLine } from './steps.js';
@@ -41,7 +43,7 @@ export function render(root, ctx) {
   const stack = h('div.stack');
   root.append(stack);
   stack.append(segmented({ label: 'Progress section', value: ui.tab,
-    options: [{ value: 'strength', label: 'Strength' }, { value: 'goals', label: 'Goals' }, { value: 'volume', label: 'Training' }, { value: 'body', label: 'Weight' }],
+    options: [{ value: 'strength', label: 'Strength' }, { value: 'goals', label: 'Goals' }, { value: 'volume', label: 'Sessions' }, { value: 'body', label: 'Weight' }],
     onChange: (v) => { ui.tab = v; ctx.rerender(); } }));
   if (ui.tab === 'goals') renderGoals(stack, ctx);
   else if (ui.tab === 'body') renderBody(stack, ctx);
@@ -511,7 +513,24 @@ function musclesCard(ctx, sets, today, weeks) {
 /** One bar per week. The current week is lighter: it isn't finished. */
 const weekBars = (weeks, thisWk, value, cls = '') => weeks.map((wk) => ({ label: `${Number(wk.slice(8))}/${Number(wk.slice(5, 7))}`, full: wk === thisWk ? 'This week so far' : `Week of ${fmtDate(wk)}`, y: value(wk), cls: `${cls}${wk === thisWk ? ' partial' : ''}` }));
 
-/** Sessions or cardio by week: one chart, one question at a time. The weight lifted each week is in Strength. */
+/** About what was burned each week. A guide for comparing weeks, so it's never a target. */
+function caloriesView(ctx, weeks) {
+  const st = ctx.state;
+  const by = burnedByWeek(st.workouts, burnArgs(st));
+  const ask = (label) => h('button.link-btn', { type: 'button', onclick: () => aboutSheet() }, label);
+  if (!by) return [h('p.small.muted', 'This goes by your body weight, and there isn\'t one yet.'), ask('Add your weight')];
+  const show = (n) => `about ${n.toLocaleString('en-GB')} calories`;
+  const bars = weekBars(weeks, weekStart(todayFn()), (w) => by[w] || 0).map((b, i) => ({ ...b, full: `Week of ${fmtDate(weeks[i], { year: true })}: ${by[weeks[i]] ? show(by[weeks[i]]) : 'none yet'}` }));
+  const all = weeks.reduce((a, w) => a + (by[w] || 0), 0);
+  const first = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), todayFn());
+  const { heightCm, born, standards } = st.settings;
+  return [headline(`About ${all.toLocaleString('en-GB')}`, `calories since ${fmtDate(first > weeks[0] ? first : weeks[0], { year: true })}`),
+    h('p.small.muted', 'On top of what resting would have burned. It could be a third to a half out, so use it to compare your own weeks, not to decide what to eat.'),
+    chartBox(C.barChart({ bars, read: (b) => b.full, title: 'About how many calories each week' })),
+    !heightCm || !born || !standards ? ask('Add your details') : null];
+}
+
+/** Sessions, calories or cardio by week: one chart, one question at a time. The weight lifted each week is in Strength. */
 function trendCard(ctx, today, weeks, earliest) {
   const st = ctx.state;
   const wk = weekStart(today);
@@ -523,9 +542,9 @@ function trendCard(ctx, today, weeks, earliest) {
   const chart = ui.trend === 'sessions' ? C.barChart({ bars: weekBars(weeks, wk, (w) => by[w] || 0), target: goal, title: 'Sessions per week' })
     : C.barChart({ bars: weekBars(weeks, wk, (w) => cardio[w] || 0, 'cardio'), title: 'Cardio minutes per week' });
   const target = ui.trend === 'sessions' ? goal : null;
-  return h('section.card', { 'aria-label': 'Week by week' }, h('h2', hasCardio ? 'Week by week' : 'Sessions each week'),
-    !hasCardio ? null : segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'cardio', label: 'Cardio (min)' }], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
-    chartBox(chart, { legend: target ? legend([['accent', 'Done'], ['text', `Goal ${target}`]]) : null }),
+  return h('section.card', { 'aria-label': 'Week by week' }, h('h2', 'Week by week'),
+    segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'calories', label: 'Calories' }, ...(hasCardio ? [{ value: 'cardio', label: 'Cardio (min)' }] : [])], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
+    ui.trend === 'calories' ? caloriesView(ctx, weeks) : chartBox(chart, { legend: target ? legend([['accent', 'Done'], ['text', `Goal ${target}`]]) : null }),
     rangePicker(ctx, earliest));
 }
 

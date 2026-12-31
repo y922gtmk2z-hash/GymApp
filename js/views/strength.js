@@ -7,7 +7,8 @@ import { overall } from '../trends.js';
 import { countText, fromKg, toKg } from '../units.js';
 import { isPair } from '../counting.js';
 import { weighIn } from '../ready.js';
-import { today as todayFn, daysBetween, fmtDate, listed, parseNum, uid } from '../util.js';
+import { today as todayFn, daysBetween, fmtDate, listed, parseNum } from '../util.js';
+import { aboutNow, saveAbout } from './about.js';
 import { exById, exName, howBtn, library } from './common.js';
 
 /** Asked for once. After "Not now", it stays away this long. */
@@ -124,10 +125,7 @@ function setupSheet() {
   const save = () => {
     if (!who || !(known || kg > 0)) { toast(who ? 'Enter your weight' : 'Choose men or women'); return; }
     store.commit((s) => {
-      s.settings.standards = who;
-      if (!(kg > 0)) return;
-      const m = s.metrics.find((x) => x.date === today);
-      if (m) m.weightKg = kg; else s.metrics.push({ id: uid(), date: today, weightKg: kg });
+      saveAbout(s, { ...aboutNow(s), who, weightKg: kg });
     });
     close();
     strengthSheet();

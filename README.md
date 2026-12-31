@@ -33,7 +33,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 - **Finishing early?** The app says how many sets are left. Stop before halfway and it can put the same workout next again.
 - **Too heavy?** As soon as a set falls below its reps, the app offers a lighter weight for the rest. The finish screen says what happens next time.
 - **Fix a set:** tap it in the list, change it in the panel at the bottom, then **Save**. **…** adds or takes out sets.
-- **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Training > **Edit workout**.
+- **Forgot to log a workout?** Tap that day on Home, then the workout you did. Change the date or sets of any other from Progress > Sessions > **Edit workout**.
 - **Rest:** 90 seconds after big lifts and 60 after small ones (3 minutes and 90 seconds for strength), or 30 seconds for everything if you pick it in setup. Tap the countdown to change it for that exercise or all of them, or use Settings > During a workout.
 - **Bodyweight:** only reps are asked for. Tap **Add weight** for a belt or vest. Planks have a timer: it counts up the first time, then down from your target.
 - **How to:** a moving picture at the speed to lift, steps and what to avoid, for every built-in exercise.
@@ -54,10 +54,12 @@ A free workout app for iPhone that works offline. It says which workout is next,
   All five go back to when you started. After three months you can choose 3 months, a year or everything.
 - Tap Chest, Back, Shoulders, Arms, Legs or Core for just that. Tap an exercise for its graph, next weight, history and records. Tap a date in its history to see or correct that workout.
 - **Level:** Weak, Capable, Strong or Powerful, for your weight, at the top of Home. It's a guide: published standards differ.
+- **Sessions:** your latest workouts, and sessions, calories or cardio for each week. Calories are a rough guide to what you burned on top of resting: good for comparing your own weeks, not for deciding what to eat. Tap a workout to see about how many each exercise took.
 - **Weight:** tap **Check in** to log it, and your waist if you like.
 - **Suggestions:** one card at a time on Home. **Not now** puts it off. No card means nothing needs you.
 
 ### Settings (the gear, top right)
+- **You:** your sex, height and year of birth, all optional. Sex is for your strength level, and all three make calories a bit closer.
 - **Equipment:** what each place has, and its heaviest dumbbell and kettlebell. Home starts with none.
 - **Exercises:** add your own, star favourites, and mark any you never want.
 - **Export for Claude** (in Backup): your goals, plan and every workout in one readable file. Attach it to a chat with Claude, or any other AI, to ask what's working and what to change. It has your weight and notes in it, and goes nowhere unless you share it.

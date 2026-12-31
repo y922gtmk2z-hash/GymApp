@@ -149,3 +149,12 @@ test('version 21 gives a goal that started from an estimate the same estimate th
   assert.deepEqual(validate(out), []);
   assert.deepEqual(out.workouts, s.workouts);
 });
+
+test('version 22 adds a height and a year of birth, both empty', () => {
+  const s = { ...defaults(), version: 21 };
+  delete s.settings.heightCm;
+  delete s.settings.born;
+  const out = migrate(s);
+  assert.deepEqual([out.settings.heightCm, out.settings.born, validate(out)], [null, null, []]);
+  assert.ok(validate({ ...out, settings: { ...out.settings, born: 'x' } }).length);
+});
