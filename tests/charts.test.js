@@ -113,3 +113,12 @@ test('several lines have their names where they end, never on top of each other'
     assert.ok(hits.every((x) => x.apart));
   }
 });
+
+test('years of weeks still have a bar each, inside the graph', () => {
+  for (const n of [1, 13, 53, 160, 400]) {
+    const { svg, hits } = C.barChart({ bars: Array.from({ length: n }, (_, i) => ({ label: String(i), y: 5 })), read: (b) => `week ${b.label}` });
+    assert.equal((svg.match(/colbar/g) || []).length, n);
+    assert.ok(!/h-|NaN/.test(svg), `${n} bars`);
+    assert.equal(hits.at(-1).label, `week ${n - 1}`);
+  }
+});

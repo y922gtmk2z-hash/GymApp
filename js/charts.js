@@ -168,8 +168,8 @@ export function lineChart({ series, target = null, goal = null, marks = [], step
   return { svg, hits };
 }
 
-/** Column chart. bars: [{label, y, cls?, full?}], target line optional. `full` is the longer label used when reading a value. */
-export function barChart({ bars, target = null, width = 340, height = 170, fmt = (v) => String(Math.round(v)), title = 'Chart' }) {
+/** Column chart. bars: [{label, y, cls?, full?}], target line optional. `full` is the longer label used when reading a value, and `read` all of what's said. */
+export function barChart({ bars, target = null, width = 340, height = 170, fmt = (v) => String(Math.round(v)), read = (b) => `${b.full || b.label}: ${fmt(b.y)}`, title = 'Chart' }) {
   if (!bars.length) return { svg: '', hits: [] };
   const all = [...bars.map((b) => b.y), 0];
   if (target !== null && target !== undefined) all.push(target);
@@ -186,7 +186,7 @@ export function barChart({ bars, target = null, width = 340, height = 170, fmt =
   }
   const hits = [];
   bars.forEach((b, i) => {
-    const w = Math.min(bw - 2, 24);
+    const w = Math.min(bw - Math.min(2, bw / 4), 24); // years of weeks still have a bar each
     const x = PAD.l + i * bw + (bw - w) / 2;
     const y = ys(b.y);
     const tall = Math.max(0, ys(0) - y);
@@ -194,7 +194,7 @@ export function barChart({ bars, target = null, width = 340, height = 170, fmt =
     // Rounded at the data end only, so bars sit flat on the baseline.
     if (tall > 0) parts.push(`<path class="colbar ${b.cls || ''}" d="M${x.toFixed(1)},${ys(0).toFixed(1)}V${(y + rx).toFixed(1)}q0,${-rx.toFixed(1)} ${rx.toFixed(1)},${-rx.toFixed(1)}h${(w - 2 * rx).toFixed(1)}q${rx.toFixed(1)},0 ${rx.toFixed(1)},${rx.toFixed(1)}V${ys(0).toFixed(1)}Z"/>`);
     if (bars.length <= 12 || i % Math.ceil(bars.length / 6) === 0) parts.push(`<text x="${(x + w / 2).toFixed(1)}" y="${height - 6}" text-anchor="middle">${esc(b.label)}</text>`);
-    hits.push({ px: x + w / 2, py: y, label: `${b.full || b.label}: ${fmt(b.y)}` });
+    hits.push({ px: x + w / 2, py: y, label: read(b) });
   });
   if (target !== null && target !== undefined) {
     const y = ys(target).toFixed(1);

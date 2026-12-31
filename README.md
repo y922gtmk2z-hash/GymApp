@@ -48,8 +48,10 @@ A free workout app for iPhone that works offline. It says which workout is next,
   - **Level:** your strength level over time, from 1 (Weak) to 4 (Powerful). 2.5 is half-way from level 2 to level 3.
   - **Gain:** how much stronger you are than when you started, across all your exercises with a weight.
   - **Lifts:** a line each for your push, pull, squat and deadlift lifts, in what you really lifted.
-  - **Total:** those lifts added up. The shaded part is about what you could lift once.
-  - **Weekly:** all the weight you lifted each week.
+  - **Average:** the average of those lifts. The shaded part is about what you could lift once.
+  - **Volume:** all the weight you've lifted, with a bar for each week.
+
+  All five go back to when you started. After three months you can choose 3 months, a year or everything.
 - Tap Chest, Back, Shoulders, Arms, Legs or Core for just that. Tap an exercise for its graph, next weight, history and records. Tap a date in its history to see or correct that workout.
 - **Level:** Weak, Capable, Strong or Powerful, for your weight, at the top of Home. It's a guide: published standards differ.
 - **Weight:** tap **Check in** to log it, and your waist if you like.

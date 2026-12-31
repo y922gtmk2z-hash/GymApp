@@ -138,11 +138,11 @@ test('the graph: more than one lift is averaged, like the level, and starting on
   assert.deepEqual(graph([...done('curl_bb', [30, 30, 30]), ...done('cgbp', [50, 50, 50])], 'Arms', ['biceps', 'triceps']).lifts.map((l) => l.exId), ['curl_bb', 'cgbp'], 'one for each muscle');
 });
 
-test('the main lifts added together, from a first session', () => {
+test('the average of the main lifts, from a first session', () => {
   const g = graph([...done('bench_bb', [50, 50, 50, 50, 55]), ...done('squat_bb', [80, 90])]);
-  assert.deepEqual([g.lifts.map((l) => l.move), g.points.map((p) => p.y)], [['push', 'squat'], [130, 130, 130, 130, 145]], 'a lift counts from the start, so starting one is never a jump');
-  assert.deepEqual(graph([...done('bench_db', [20, 20, 20]), ...done('squat_bb', [80, 80, 80])]).points.map((p) => p.y), [120, 120, 120], 'both dumbbells');
-  assert.deepEqual([graph(done('curl_bb', [30, 30, 30])), graph([])], [{ lifts: [], points: [] }, { lifts: [], points: [] }], 'no main lifts, nothing to add');
+  assert.deepEqual([g.lifts.map((l) => l.move), g.points.map((p) => p.y)], [['push', 'squat'], [65, 65, 65, 65, 72.5]], 'a lift counts from the start, so starting one is never a jump');
+  assert.deepEqual(graph([...done('bench_db', [20, 20, 20]), ...done('squat_bb', [80, 80, 80])]).points.map((p) => p.y), [60, 60, 60], 'both dumbbells');
+  assert.deepEqual([graph(done('curl_bb', [30, 30, 30])), graph([])], [{ lifts: [], points: [] }, { lifts: [], points: [] }], 'no main lifts, nothing to show');
 });
 
 test('a line for each main lift: what was really lifted, as it\'s logged', () => {

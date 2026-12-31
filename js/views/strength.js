@@ -83,8 +83,8 @@ export const levelText = (y) => (Math.floor(y * 10 + 1e-6) / 10).toFixed(1);
 export const liftsGraph = (st, today) => liftLines(used(st, today)).map((l) => ({ cls: l.move, label: labelOf({ id: l.move }).label,
   name: `${nameOf(st, l)}${isPair(exById(st, l.exId)) ? ', each dumbbell' : ''}`, points: inUnits(st, l.points) }));
 
-/** The main lifts added together: {points, names, missing}. */
-export function totalGraph(st, today) {
+/** The average of the main lifts: {points, names, missing}. */
+export function averageGraph(st, today) {
   const { lifts, points } = mainLifts(used(st, today));
   const pair = (l) => lifts.length > 1 && isPair(exById(st, l.exId));
   return { points: inUnits(st, points), names: lifts.map((l) => `${nameOf(st, l)}${pair(l) ? ' (both dumbbells)' : ''}`), missing: MOVEMENTS.filter((m) => !lifts.some((l) => l.move === m.id)).map((m) => low(m.label)) };

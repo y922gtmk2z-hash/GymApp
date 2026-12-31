@@ -67,7 +67,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - When a goal ends, it says what stays in the plan.
 
 ### Progress
-- **Overall strength,** one graph at a time: the level first, then how much stronger in percent, a line for each main lift, those lifts added up, and the weight lifted each week.
+- **Overall strength,** one graph at a time: the level first, then how much stronger in percent, a line for each main lift, the average of those, and all the weight lifted, week by week. All cover the same dates, back to the start.
 - **One area of the body** has its percentage and a graph in kg: a line for the heaviest really lifted, and a shaded, evened-out estimate of what you could lift once.
 - **Strength level:** Weak, Capable, Strong or Powerful for your weight, with the lifts behind it. On its graph it has a decimal, so 2.5 is half-way to the next.
 - **One list of exercises:** best set, how far it's come, and whether it's stuck. Each has its own page: what was really lifted first, then the estimated max, as a guide. Its history is under the graph: every date, with the sets.

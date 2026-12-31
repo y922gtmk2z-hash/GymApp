@@ -148,8 +148,8 @@ export function levelOf(moves, ids = MOVEMENTS.map((m) => m.id)) {
 export const share = (ex, lifts) => (lifts > 1 && isPair(ex) ? 2 : 1);
 
 /**
- * The main lifts in Progress: the heaviest really lifted and what could be lifted once, in kg. For one area of the body it's their average when there's more
- * than one, like the level. For everything (no area) they're added together, from a lift's first session.
+ * The main lifts in Progress: the heaviest really lifted and what could be lifted once, in kg, and their average when there's more
+ * than one, like the level. Never added up: nobody lifts that. For everything (no area) a lift is in it from its first session.
  * {lifts: [{exId, move, body}], points: [{x, y, est}]}. y: really lifted. est: for one rep. muscles: the area's.
  *
  * Main lifts are the ones the level goes by. Areas without a level use the weighted exercise done most for each muscle, and so does
@@ -181,9 +181,9 @@ export function mainLifts({ workouts, metrics, library, today, area = null, musc
     });
   }).filter((ds) => ds.length);
   const at = (ds, x) => { const last = ds.filter((d) => d.x <= x).slice(-2); return last.length ? { y: last.at(-1).y, est: Math.max(...last.map((d) => d.est)) } : ds[0]; };
-  const all = (x, k) => lines.reduce((a, ds) => a + at(ds, x)[k], 0) / (area ? lines.length : 1);
+  const mean = (x, k) => lines.reduce((a, ds) => a + at(ds, x)[k], 0) / lines.length;
   const dates = [...new Set(lines.flatMap((ds) => ds.map((d) => d.x)))].sort();
-  return { lifts: lifts.map((l) => ({ ...l, body: BODY.includes(l.exId) })), points: dates.map((x) => ({ x, y: all(x, 'y'), est: all(x, 'est') })) };
+  return { lifts: lifts.map((l) => ({ ...l, body: BODY.includes(l.exId) })), points: dates.map((x) => ({ x, y: mean(x, 'y'), est: mean(x, 'est') })) };
 }
 
 /** The heaviest really lifted each time on every movement's lift, from its first session, as it's logged: [{move, exId, body, points: [{x, y}]}]. Lighter days are left out. */

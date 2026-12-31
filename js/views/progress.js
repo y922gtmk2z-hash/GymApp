@@ -14,7 +14,7 @@ import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepLine } from './steps.js';
 import { overall, stalledLifts, START } from '../trends.js';
-import { levelGraph, levelsFor, levelText, liftsGraph, strengthGraph, totalGraph } from './strength.js';
+import { averageGraph, levelGraph, levelsFor, levelText, liftsGraph, strengthGraph } from './strength.js';
 
 export const METRICS = [
   { key: 'weightKg', label: 'Weight', unit: 'kg', weight: true, dp: 1 },
@@ -256,9 +256,9 @@ const sinceStart = (pct) => (pct > 0 ? 'stronger than when you started' : pct < 
 const inFourWeeks = (n, text) => (n === null ? null : h('span.badge', { class: n > 0 ? 'good' : '' }, `${n ? text : 'No change'} in 4 weeks`));
 
 /** One question at a time about how strong you are. The level first. */
-const GRAPHS = [['level', 'Level'], ['gain', 'Gain'], ['lifts', 'Lifts'], ['total', 'Total'], ['weekly', 'Weekly']];
+const GRAPHS = [['level', 'Level'], ['gain', 'Gain'], ['lifts', 'Lifts'], ['average', 'Average'], ['volume', 'Volume']];
 
-/** What each choice shows: {top, note, first, draw(from), key, row}. first: its first day. draw: null while there's nothing for it yet. */
+/** What each choice shows: {top, note, draw(range) or chart, key, row}. from: where every one of them starts. draw: null while there's nothing for it yet. */
 const VIEWS = {
   level: (st, today) => {
     const { points, name, level, only, steps } = levelGraph(st, today);
@@ -266,49 +266,52 @@ const VIEWS = {
     if (!points.length) return { note: st.settings.standards ? 'Your level over time shows up here.' : 'Your level over time shows up here once you\'ve said who to compare you with.', row };
     const before = points.filter((p) => p.x <= addDays(today, -28)).at(-1);
     const change = before && !only ? Number(level) - Number(levelText(before.y)) : null;
-    return { top: headline(name, `Level ${level} of ${steps.length}${only ? ` so far, from your ${only} lift only` : ''}`, inFourWeeks(change && round(change, 1), signed(change && round(change, 1), ''))), first: points[0].x, row,
+    return { top: headline(name, `Level ${level} of ${steps.length}${only ? ` so far, from your ${only} lift only` : ''}`, inFourWeeks(change && round(change, 1), signed(change && round(change, 1), ''))), row,
       draw: (range) => ({ series: [{ points: range(points), cls: 's0', dots: points.length < 12 }], steps, fmt: (v) => (Number.isInteger(v) ? String(v) : levelText(v)), title: 'Level over time' }) };
   },
   gain: (st, today, all) => {
     return { top: headline(signed(Math.round(all.pct)), sinceStart(Math.round(all.pct)), inFourWeeks(all.lately === null ? null : Math.round(all.lately), signed(Math.round(all.lately || 0)))),
-      note: 'The average of all your exercises with a weight. Big lifts count double.', first: all.points[0].x,
+      note: 'The average of all your exercises with a weight. Big lifts count double.',
       draw: (range) => ({ series: [{ points: range(all.points), cls: 's0', dots: all.points.length < 12 }], fmt: (v) => signed(round(v, 1)), title: 'How much stronger, in percent' }) };
   },
   lifts: (st, today) => {
     const lines = liftsGraph(st, today);
     if (!lines.length) return { note: NO_LIFTS };
-    return { note: 'The heaviest you really lifted each time.', first: lines.map((l) => l.points[0].x).sort()[0],
+    return { note: 'The heaviest you really lifted each time.',
       draw: (range) => ({ series: lines.map((l) => ({ points: range(l.points), cls: `lift ${l.cls}`, end: l.label, name: l.name, dots: l.points.length < 12 })), unit: ` ${st.settings.units}`, title: 'Heaviest lifted on each main lift' }),
       key: h('div.legend.lift-key', lines.map((l) => h('span', h('i', { class: l.cls }), l.name.endsWith(l.label.toLowerCase()) || l.name === l.label ? l.name : `${l.label}: ${l.name}`))) };
   },
-  total: (st, today) => {
-    const { points, names, missing } = totalGraph(st, today);
+  average: (st, today) => {
+    const { points, names, missing } = averageGraph(st, today);
     if (!points.length) return { note: NO_LIFTS };
-    return { top: headline(`${round(points.at(-1).y, 1)} ${st.settings.units}`, 'the heaviest you lifted last time, added up'), first: points[0].x,
-      note: `${names.join(' + ')}.${missing.length ? ` Nothing yet for ${listed(missing)}.` : ''}`,
-      draw: (range) => ({ series: [{ points: range(points), cls: 's0', dots: points.length < 12 }], unit: ` ${st.settings.units}`, title: 'Main lifts added together' }), key: liftedKey() };
+    return { top: headline(`${round(points.at(-1).y, 1)} ${st.settings.units}`, names.length > 1 ? 'on average, on your main lifts' : 'on your main lift'),
+      note: `${names.length > 1 ? 'The heaviest you lifted last time on ' : ''}${listed(names)}.${missing.length ? ` Nothing yet for ${listed(missing)}.` : ''}`,
+      draw: (range) => ({ series: [{ points: range(points), cls: 's0', dots: points.length < 12 }], unit: ` ${st.settings.units}`, title: 'Average of the main lifts' }), key: liftedKey() };
   },
-  weekly: (st, today) => {
+  volume: (st, today, all, from) => {
     const vol = S.volumeByWeek(st.workouts);
-    const wk = weekStart(today);
-    const first = st.workouts.reduce((a, w) => (w.date < a ? w.date : a), today);
-    return { top: headline(`${Math.round(fromKg(vol[wk] || 0, st.settings.units)).toLocaleString('en-GB')} ${st.settings.units}`, 'lifted this week so far'), first,
-      note: 'Every rep times its weight. It\'s how much work you did, not how strong you are.',
-      bars: (from) => liftedBars(st, S.weeksBetween(from, today), wk) };
+    const weeks = S.weeksBetween(from, today);
+    const show = (kg) => `${Math.round(fromKg(kg, st.settings.units)).toLocaleString('en-GB')} ${st.settings.units}`;
+    const bars = weekBars(weeks, weekStart(today), (w) => fromKg(vol[w] || 0, st.settings.units)).map((b, i) => ({ ...b, full: `Week of ${fmtDate(weeks[i], { year: true })}: ${show(vol[weeks[i]] || 0)}` }));
+    return { top: headline(show(weeks.reduce((a, w) => a + (vol[w] || 0), 0)), `lifted since ${fmtDate(from, { year: true })}`),
+      note: 'Every rep times its weight, a bar for each week. It\'s how much work you did, not how strong you are.',
+      chart: C.barChart({ bars, read: (b) => b.full, fmt: (v) => (v >= 1000 ? `${round(v / 1000, 1)}k` : String(Math.round(v))), title: `Weight lifted each week in ${st.settings.units}` }) };
   },
 };
 const NO_LIFTS = 'Starts once you\'ve done a bench press, a row or pulldown, a squat or a deadlift.';
 
 /** How strong you are, asked in five ways: one graph at a time. */
 function overallCard(ctx, all, today) {
-  const v = VIEWS[ui.graph](ctx.state, today, all);
-  const from = v.first && C.rangeStart(ui.range, today, v.first);
-  const chart = v.bars ? v.bars(from) : v.draw ? C.lineChart({ ...v.draw((points) => C.filterRange(points, from, today)), from, to: today }) : null;
+  // The same dates on all five, so switching never moves them.
+  const first = all.points[0].x;
+  const from = C.rangeStart(ui.range, today, first);
+  const v = VIEWS[ui.graph](ctx.state, today, all, from);
+  const chart = v.chart ? v.chart : v.draw ? C.lineChart({ ...v.draw((points) => C.filterRange(points, from, today)), from, to: today }) : null;
   return h('section.card', { 'aria-label': 'Overall strength' }, h('h2', 'Overall strength'),
     segmented({ small: true, label: 'Show', value: ui.graph, options: GRAPHS.map(([value, label]) => ({ value, label })), onChange: (x) => { ui.graph = x; ctx.rerender(); } }),
     v.top, v.note ? h('p.small.muted', v.note) : null,
     chart ? chartBox(chart, { legend: v.key }) : null,
-    v.first ? rangePicker(ctx, v.first) : null,
+    chart ? rangePicker(ctx, first) : null,
     v.row);
 }
 
@@ -515,11 +518,6 @@ function musclesCard(ctx, sets, today, weeks) {
 
 /** One bar per week. The current week is lighter: it isn't finished. */
 const weekBars = (weeks, thisWk, value, cls = '') => weeks.map((wk) => ({ label: `${Number(wk.slice(8))}/${Number(wk.slice(5, 7))}`, full: wk === thisWk ? 'This week so far' : `Week of ${fmtDate(wk)}`, y: value(wk), cls: `${cls}${wk === thisWk ? ' partial' : ''}` }));
-
-const liftedBars = (st, weeks, wk) => {
-  const vol = S.volumeByWeek(st.workouts);
-  return C.barChart({ bars: weekBars(weeks, wk, (w) => fromKg(vol[w] || 0, st.settings.units)), fmt: (v) => (v >= 1000 ? `${round(v / 1000, 1)}k` : String(Math.round(v))), title: `Weight lifted per week in ${st.settings.units}` });
-};
 
 /** Sessions or cardio by week: one chart, one question at a time. The weight lifted each week is in Strength. */
 function trendCard(ctx, today, weeks, earliest) {
