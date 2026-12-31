@@ -521,10 +521,9 @@ const liftedBars = (st, weeks, wk) => {
   return C.barChart({ bars: weekBars(weeks, wk, (w) => fromKg(vol[w] || 0, st.settings.units)), fmt: (v) => (v >= 1000 ? `${round(v / 1000, 1)}k` : String(Math.round(v))), title: `Weight lifted per week in ${st.settings.units}` });
 };
 
-/** Sessions, weight lifted or cardio by week: one chart, one question at a time. */
+/** Sessions or cardio by week: one chart, one question at a time. The weight lifted each week is in Strength. */
 function trendCard(ctx, today, weeks, earliest) {
   const st = ctx.state;
-  const units = st.settings.units;
   const wk = weekStart(today);
   const cardio = S.cardioMinutesByWeek(st.workouts);
   const hasCardio = Object.keys(cardio).length > 0;
@@ -532,11 +531,10 @@ function trendCard(ctx, today, weeks, earliest) {
   const by = ui.trend === 'sessions' ? S.sessionsByWeek(st.workouts) : null;
   const goal = goalFor(st.game.goals, wk);
   const chart = ui.trend === 'sessions' ? C.barChart({ bars: weekBars(weeks, wk, (w) => by[w] || 0), target: goal, title: 'Sessions per week' })
-    : ui.trend === 'volume' ? liftedBars(st, weeks, wk)
-      : C.barChart({ bars: weekBars(weeks, wk, (w) => cardio[w] || 0, 'cardio'), title: 'Cardio minutes per week' });
+    : C.barChart({ bars: weekBars(weeks, wk, (w) => cardio[w] || 0, 'cardio'), title: 'Cardio minutes per week' });
   const target = ui.trend === 'sessions' ? goal : null;
-  return h('section.card', { 'aria-label': 'Week by week' }, h('h2', 'Week by week'),
-    segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'volume', label: `Lifted (${units})` }, ...(hasCardio ? [{ value: 'cardio', label: 'Cardio (min)' }] : [])], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
+  return h('section.card', { 'aria-label': 'Week by week' }, h('h2', hasCardio ? 'Week by week' : 'Sessions each week'),
+    !hasCardio ? null : segmented({ small: true, label: 'Show', value: ui.trend, options: [{ value: 'sessions', label: 'Sessions' }, { value: 'cardio', label: 'Cardio (min)' }], onChange: (v) => { ui.trend = v; ctx.rerender(); } }),
     chartBox(chart, { legend: target ? legend([['accent', 'Done'], ['text', `Goal ${target}`]]) : null }),
     rangePicker(ctx, earliest));
 }
@@ -545,7 +543,7 @@ function renderVolume(stack, ctx) {
   const st = ctx.state;
   const today = todayFn();
   if (!st.workouts.length) {
-    stack.append(h('div.card', empty('No training yet', 'Weekly sets, sessions, volume and cardio appear once you log workouts.')));
+    stack.append(h('div.card', empty('No training yet', 'Weekly sessions, sets and cardio appear once you log workouts.')));
     return;
   }
   const wk = weekStart(today);
