@@ -43,7 +43,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
 
 ### Goals and progress
 - **Goals:** Progress suggests some, or set your own, such as bench press 60 kg by June. The app trains it, plans lighter weeks and a test day, and says when you'll get there. Ahead or behind, it offers what to do about it. Lifts for a goal are marked.
-- **Can't do a pull-up yet?** Set a goal and put 0 for what you can do now. The plan trains the closest lift, and asks you to try one when you're close.
+- **Can't do a pull-up yet?** Set a goal and put 0 for what you can do now. The plan puts assisted pull-ups first (or lat pulldowns, if your gym has no machine for it), brings the help down as you get stronger, and asks you to try one when you're close.
 - **Overall strength** has five graphs. Tap to switch:
   - **Level:** your strength level over time, from 1 (Weak) to 4 (Powerful). 2.5 is half-way from level 2 to level 3.
   - **Gain:** how much stronger you are than when you started, across all your exercises with a weight.

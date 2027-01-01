@@ -74,7 +74,7 @@ test('always short, varied and possible, whatever the goal, place or shuffle', (
 test('a first pull-up trains what builds it, and is never a filler', () => {
   const g = goal('pullup', { kind: 'reps', start: 0, target: 3 });
   const [x] = make({ goals: [g] });
-  assert.equal(ids(x)[0], 'lat_pulldown');
+  assert.equal(ids(x)[0], 'assisted_pullup');
   for (const shuffle of [0, 1, 2]) assert.ok(make({ goals: [g, goal('bench_bb')], shuffle }).every((y) => !ids(y).includes('pullup')));
   const back = (o) => [0, 1, 2, 3].flatMap((shuffle) => make({ shuffle, ...o }).flatMap(ids));
   assert.ok(!back().some((id) => ['pullup', 'chinup'].includes(id)), 'not offered until one\'s been done');

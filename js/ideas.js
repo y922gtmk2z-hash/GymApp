@@ -5,7 +5,7 @@ import { dayCap, list as L } from './routine.js';
 import { LIBRARY, MUSCLE_LABEL, findExercise } from './data.js';
 import { isWorking } from './stats.js';
 import { usesWeight } from './units.js';
-import { buildWith } from './ready.js';
+import { buildWith, nearLifts } from './ready.js';
 import { activeGoals, fromNone, notYet } from './goals.js';
 import { activeTrial } from './trends.js';
 import { daysBetween } from './util.js';
@@ -39,8 +39,7 @@ export function keepIds(st, library) {
   for (const g of activeGoals(st.liftGoals)) {
     out.add(g.exId);
     const ex = library.find((e) => e.id === g.exId);
-    const by = ex && fromNone(g, st.workouts) ? buildWith(ex, library, () => true) : null;
-    if (by) out.add(by.id);
+    if (ex && fromNone(g, st.workouts)) for (const id of [buildWith(ex, library, () => true)?.id, ...nearLifts(ex.id)]) if (id) out.add(id);
   }
   const t = activeTrial(st.coach);
   for (const id of [...(t?.watch || []), ...(t?.undo || []).flatMap((e) => [e.exId, e.to, e.item?.exId])]) if (id) out.add(id);

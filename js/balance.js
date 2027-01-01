@@ -6,9 +6,10 @@ import { cardsOf, daysApart, mostDays, mostOf, newCard } from './schedule.js';
 import { fillDay, isTheirs, newDay, setExercises, list as L } from './routine.js';
 import { cardsNow, lastDone, openSessions, pickedSince, restOn, upNext } from './rotation.js';
 import { isWorking } from './stats.js';
-import { activeGoals, goalEdits, goalRole, liftFor, notYet, tooSoon } from './goals.js';
+import { activeGoals, fromNone, goalEdits, goalRole, liftFor, notYet, tooSoon } from './goals.js';
 import { applyEdits } from './coach.js';
 import { keepIds } from './ideas.js';
+import { nearLifts } from './ready.js';
 import { goalFor } from './streak.js';
 import { addDays, clone, daysBetween, weekStart } from './util.js';
 
@@ -42,8 +43,10 @@ export const liftIn = (g, d, { library, settings, workouts, profiles, prefs }) =
   can: (e) => isAvailable(e, placeFor(d, profiles)) && !prefs.exclude?.includes(e.id) });
 // One not to be suggested yet can still be what someone's working up to.
 export const goalsOf = (st, prefs, library) => activeGoals(st.liftGoals).filter((g) => (!prefs.exclude?.includes(g.exId) || prefs.quiet?.includes(g.exId)) && (library.find((e) => e.id === g.exId) || findExercise(g.exId)));
+/** What a workout has for a goal: an exercise's id, or null. Until the first full one any of the closest lifts will do: a better one is offered (closerEdits()), not a problem. */
+const trainedBy = (g, d, ctx) => { const ids = [liftIn(g, d, ctx)?.exId, ...(fromNone(g, ctx.workouts) ? nearLifts(g.exId) : [])]; return ids.find((id) => id && d.exercises.some((e) => e.exId === id)) || null; };
 /** How many times each time round a goal is trained. */
-export const timesOn = (g, routine, ctx) => sum(routine.sessions, (d) => (d.exercises.some((e) => e.exId === liftIn(g, d, ctx)?.exId) ? cardsOf(routine).filter((c) => c.day === d.id).length : 0));
+export const timesOn = (g, routine, ctx) => sum(routine.sessions, (d) => (trainedBy(g, d, ctx) ? cardsOf(routine).filter((c) => c.day === d.id).length : 0));
 
 /** The same plan, with the workouts that aren't to be touched as they were. */
 const held = (was, now, hold) => (hold?.length ? { ...now, sessions: now.sessions.map((d) => (hold.includes(d.id) ? was.sessions.find((x) => x.id === d.id) || d : d)) } : now);
@@ -58,9 +61,10 @@ function withGoals(routine, goals, ctx) {
   const lifts = [];
   for (const g of goals) {
     const kinds = (types) => { r = applyEdits(r, goalEdits(r, g, ctx).filter((e) => types.includes(e.type)), ctx); };
-    kinds(['swap', 'drop']); // a stand-in until the first full one
+    const early = tooSoon(r, g, ctx); // a stand-in until the first full one
+    r = applyEdits(r, goalEdits(r, g, ctx).filter((e) => ['swap', 'drop'].includes(e.type) && early.includes(e.exId)), ctx);
     const lift = (d) => liftIn(g, d, ctx);
-    const on = () => r.sessions.filter((d) => d.exercises.some((e) => e.exId === lift(d)?.exId));
+    const on = () => r.sessions.filter((d) => trainedBy(g, d, ctx));
     for (let n = on().length; n < 2; n++) {
       const has = on();
       // On two cards already comes round twice.
@@ -79,10 +83,10 @@ function withGoals(routine, goals, ctx) {
     }
     kinds(['reps']);
     r = held(routine, r, ctx.hold);
-    lifts.push({ goal: g, exId: (on()[0] && lift(on()[0]).exId) || null });
+    lifts.push({ goal: g, ids: [...new Set(on().map((d) => trainedBy(g, d, ctx)))] });
   }
   // Goals come first in a workout, while they're fresh. Two in one keep the order they're in.
-  const ids = lifts.map((l) => l.exId);
+  const ids = lifts.flatMap((l) => l.ids);
   const sessions = r.sessions.map((d) => {
     const mine = d.exercises.filter((e) => ids.includes(e.exId));
     return mine.every((e, i) => d.exercises[i] === e) ? d : { ...d, exercises: cleanGroups([...mine.map(bare), ...d.exercises.filter((e) => !mine.includes(e))]) };
@@ -374,7 +378,7 @@ function check(args) {
   const twice = goals.filter((g) => timesOn(g, start, ctx) === 1 && timesOn(g, now, ctx) > 1).map((g) => ({ key: `twice:${g.id}`, type: 'twice', goal: g }));
   const same = now.cards.length === start.cards.length && now.cards.every((c, i) => c === start.cards[i]);
   return { routine: same ? { ...now, cards: old.cards } : now, fixes: [...fixes, ...twice], days: changes(old.sessions, now.sessions),
-    goals: goals.map((g) => { const on = now.sessions.filter((d) => d.exercises.some((e) => e.exId === liftIn(g, d, ctx)?.exId)); return { goal: g, exId: on[0] ? liftIn(g, on[0], ctx).exId : null, days: on.map((d) => d.id), times: timesOn(g, now, ctx) }; }),
+    goals: goals.map((g) => { const on = now.sessions.filter((d) => trainedBy(g, d, ctx)); return { goal: g, exId: on[0] ? trainedBy(g, on[0], ctx) : null, days: on.map((d) => d.id), times: timesOn(g, now, ctx) }; }),
     schedule: { before: start.cards, after: now.cards, changed: !same, moved: movedIn(start.cards.filter((c) => now.cards.includes(c)), now.cards) }, left: still.filter((p) => ['close', 'long', 'light'].includes(p.type)) };
 }
 
@@ -386,7 +390,7 @@ function toTime(routine, args, ctx) {
     const long = problems(r, args).filter((p) => p.type === 'long').map((p) => p.day);
     if (!long.length) break;
     const cut = (d) => {
-      const goals = mine.map((g) => liftIn(g, d, ctx)?.exId);
+      const goals = mine.map((g) => trainedBy(g, d, ctx));
       const i = d.exercises.reduce((a, e, k) => (e.sets > 2 && !goals.includes(e.exId) && (a < 0 || e.sets >= d.exercises[a].sets) ? k : a), -1);
       if (i >= 0) return { ...d, exercises: L.patch(d.exercises, i, { sets: d.exercises[i].sets - 1 }) };
       const last = d.exercises.findLastIndex((e) => !goals.includes(e.exId));
@@ -433,10 +437,10 @@ function once({ st, today, ...rest }) {
   const hard = notYet({ goals: st.liftGoals, workouts: st.workouts, known: was.sessions.flatMap((d) => d.exercises.map((e) => e.exId)) });
   const goals = goalsOf(st, prefs, library);
   const start = withGoals(was, goals, ctx);
-  const goalIds = start.lifts.map((l) => l.exId).filter(Boolean);
+  const goalIds = start.lifts.flatMap((l) => l.ids);
   const keep = new Set([...keepIds(st, library), ...goalIds]);
   const fav = new Set(prefs.favourite || []);
-  const role = Object.fromEntries(library.map((e) => [e.id, goalRole(e.id, { goals, library, workouts: st.workouts })?.kind]));
+  const role = Object.fromEntries(library.map((e) => [e.id, goalRole(e.id, { goals, library, workouts: st.workouts, no: [...no] })?.kind]));
 
   // What each muscle needs in a week, with a bit more for those a goal is built on.
   const lead = Object.fromEntries(goals.map((g) => [byId(g.exId).primary, 'priority']));

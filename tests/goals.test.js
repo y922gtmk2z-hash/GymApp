@@ -274,8 +274,7 @@ test('from none, the plan trains the closest lift instead, then adds small sets 
   const next = applyEdits(plan, G.goalEdits(plan, g, ctx0()), ctx0());
   const ids = next.sessions.map((d) => d.exercises.map((e) => e.exId));
   assert.ok(!ids.flat().includes('pullup'), 'none of what they can\'t do');
-  assert.deepEqual([ids[0][0], ids[2][0]], ['lat_pulldown', 'lat_pulldown']);
-  assert.equal(ids[2].length, 2, 'never twice in one workout');
+  assert.deepEqual([ids[0][0], ids[2]], ['assisted_pullup', ['assisted_pullup', 'ohp_bb', 'lat_pulldown']]);
   for (const k of [0, 2]) assert.deepEqual((({ repMin, repMax }) => [repMin, repMax])(next.sessions[k].exercises[0]), [6, 10]);
   assert.deepEqual(G.goalEdits(next, g, ctx0()), [], 'and stays put');
 
@@ -290,12 +289,34 @@ test('from none, the plan trains the closest lift instead, then adds small sets 
 
   // Nothing for it in the plan yet, at home without a cable, and press-ups.
   const none = planOf(['bench_bb'], ['squat_bb'], ['ohp_bb']);
-  assert.equal(applyEdits(none, G.goalEdits(none, g, ctx0()), ctx0()).sessions.filter((d) => d.exercises[0].exId === 'lat_pulldown').length, 2);
+  assert.equal(applyEdits(none, G.goalEdits(none, g, ctx0()), ctx0()).sessions.filter((d) => d.exercises[0].exId === 'assisted_pullup').length, 2);
+  const without = { ...ctx0(), prefs: { exclude: ['assisted_pullup'] } };
+  assert.equal(applyEdits(none, G.goalEdits(none, g, without), without).sessions.filter((d) => d.exercises[0].exId === 'lat_pulldown').length, 2, 'no machine for it at their gym');
   const home = { ...planOf(['pullup', 'curl_db'], ['pushup', 'curl_db']) };
   home.sessions.forEach((d) => { d.profileId = 'home'; });
   const kit = { ...ctx0(), profiles: ctx0().profiles.map((p) => (p.id === 'home' ? { ...p, equipment: ['bodyweight', 'dumbbell', 'bench', 'pullup_bar'] } : p)) };
   assert.equal(applyEdits(home, G.goalEdits(home, g, kit), kit).sessions[0].exercises[0].exId, 'cs_row_db');
   assert.equal(applyEdits(home, G.goalEdits(home, zero({ exId: 'pushup' }), kit), kit).sessions[1].exercises[0].exId, 'bench_db');
+});
+
+test('a plan that leads with the pulldown is offered the assisted one first, and keeps the pulldown once', () => {
+  const g = zero();
+  const ids = (r) => r.sessions.map((d) => d.exercises.map((e) => e.exId));
+  const go = (plan, ctx = ctx0()) => applyEdits(plan, G.closerEdits(plan, g, ctx), ctx);
+  const twice = go(planOf(['lat_pulldown', 'row_bb'], ['squat_bb'], ['lat_pulldown', 'curl_bb']));
+  assert.deepEqual(ids(twice).map((x) => x[0]), ['assisted_pullup', 'squat_bb', 'assisted_pullup']);
+  assert.equal(ids(twice).flat().filter((id) => id === 'lat_pulldown').length, 1);
+  assert.ok(ids(twice).every((x) => new Set(x).size === x.length));
+  assert.deepEqual(twice.sessions.flatMap((d) => d.exercises.filter((e) => e.exId === 'assisted_pullup').map((e) => [e.repMin, e.repMax])), [[6, 10], [6, 10]]);
+  assert.deepEqual(G.closerEdits(twice, g, ctx0()), [], 'asked once');
+  const once = go(planOf(['lat_pulldown', 'row_bb'], ['squat_bb']));
+  assert.ok(ids(once).flat().includes('lat_pulldown') && ids(once)[0][0] === 'assisted_pullup');
+  const plan = planOf(['lat_pulldown', 'row_bb'], ['squat_bb']);
+  assert.deepEqual(G.closerEdits(plan, g, { ...ctx0(), prefs: { exclude: ['assisted_pullup'] } }), []);
+  assert.deepEqual(G.closerEdits(plan, { ...g, plan: false }, ctx0()), [], 'only tracked');
+  assert.deepEqual(G.closerEdits(plan, g, ctx0([log(addDays(wk, 3), 'pullup', [1])])), [], 'the first one is done');
+  assert.deepEqual(G.closerEdits(planOf(['row_bb'], ['squat_bb']), g, ctx0()), [], 'nothing for it at all is for the plan check');
+  assert.deepEqual(G.closerEdits(plan, zero({ exId: 'pushup' }), ctx0()), []);
 });
 
 test('a first pull-up is suggested once the lifts say so, and push-ups never push out a bench goal', () => {
@@ -344,9 +365,10 @@ test('a goal\'s own lift, its stand-in and what helps are told apart', async () 
   // Smaller goals: the same movement helps.
   assert.equal(kind('hammer_curl', [g('curl_db')]), 'helps');
   assert.equal(kind('sumo_dl', [g('deadlift')]), 'helps');
-  // No pull-up yet: the pulldown is what builds up to it, until the first one.
+  // No pull-up yet: the assisted one is what builds up to it, until the first one.
   const none = [g('pullup', { kind: 'reps', start: 0, target: 3 })];
-  assert.equal(kind('lat_pulldown', none), 'build');
+  assert.deepEqual([kind('assisted_pullup', none), kind('lat_pulldown', none)], ['build', 'helps']);
+  assert.equal(goalRole('lat_pulldown', { goals: none, library, no: ['assisted_pullup'] }).kind, 'build', 'when there\'s no machine for it');
   assert.equal(kind('row_bb', none), 'helps');
   assert.equal(kind('lat_pulldown', none, [{ id: 'w', date: '2026-12-01', exercises: [{ exId: 'pullup', sets: [{ kg: 0, reps: 1, done: true }] }] }]), 'helps');
   // Its own goal comes first; helping two names both.

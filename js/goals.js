@@ -4,7 +4,7 @@
 import { fromKg, isHarder, loadKind, roundDownToIncrement, toKg } from './units.js';
 import { LEGS, isAssisted, isTimed } from './data.js';
 import { cardsOf, daysApart } from './schedule.js';
-import { buildWith, isBodyLift, readyFor } from './ready.js';
+import { buildWith, helpedSeries, isBodyLift, nearLifts, readyFor } from './ready.js';
 import { exerciseHistory, isAvailable, mainWeight, orderSession, placeFor, repRest, repStep, roomSec } from './engine.js';
 import { isTheirs } from './routine.js';
 import { e1rmSeries, isBodyweightOnly, repsSeries, isWorking } from './stats.js';
@@ -76,7 +76,8 @@ export const firstOne = (g, { workouts, metrics, library, dismissed = {}, today 
   const ex = library.find((e) => e.id === g.exId);
   if (!ex) return null;
   const r = readyFor(ex, { workouts, metrics, library, since: g.from, tried: dismissed[`tried:${g.exId}`] || null, today });
-  return { ...r, own: r.lift && !isAssisted(r.lift) ? pace(e1rmSeries(r.lift, workouts).filter((p) => p.x >= addDays(today, -56) && p.x <= today)) : 0 };
+  const series = !r.lift ? [] : isAssisted(r.lift) ? helpedSeries(r.lift, r.weight, workouts) : e1rmSeries(r.lift, workouts);
+  return { ...r, own: pace(series.filter((p) => p.x >= addDays(today, -56) && p.x <= today)) };
 };
 /** Does one lift help another? The same movement for muscles it uses, or another big lift for the same main muscle. Smaller ones help too little to say so. */
 const helps = (ex, goal) => (ex.pattern === goal.pattern ? ex.primary === goal.primary || goal.secondary.includes(ex.primary) : ex.type === 'compound' && ex.primary === goal.primary);
@@ -100,15 +101,16 @@ export function liftFor(g, { library, can, settings = {}, workouts = [] }) {
 /**
  * What an exercise does for the goals someone has: {kind, goals} or null.
  * 'goal': the lift itself. 'build': what's trained until the first full one. 'helps': a different lift that carries over; `goals` can be several.
+ * no: ids they've said not to use, so the next best is what builds up to it.
  */
-export function goalRole(exId, { goals, library, workouts = [] }) {
+export function goalRole(exId, { goals, library, workouts = [], no = [] }) {
   const open = activeGoals(goals);
   const own = open.find((g) => g.exId === exId);
   if (own) return { kind: 'goal', goals: [own] };
   const ex = open.length && library.find((e) => e.id === exId);
   if (!ex) return null;
   const at = open.map((g) => [g, library.find((e) => e.id === g.exId)]).filter(([, e]) => e);
-  const first = at.find(([g, e]) => fromNone(g, workouts) && buildWith(e, library, () => true)?.id === exId);
+  const first = at.find(([g, e]) => fromNone(g, workouts) && buildWith(e, library, (x) => !no.includes(x.id))?.id === exId);
   if (first) return { kind: 'build', goals: [first[0]] };
   const to = at.filter(([, e]) => helps(ex, e)).map(([g]) => g);
   return to.length ? { kind: 'helps', goals: to } : null;
@@ -380,10 +382,10 @@ const leaveBe = (d) => (isTheirs(d) ? 8 : 0);
  * Changes that make the weekly plan work towards a goal: the lift first, twice a week, in heavier sets. For applyEdits().
  * Before the first full rep, the closest lift with a weight goes in instead (buildEdits()), and stays when the lift itself joins it.
  */
-export function goalEdits(routine, g, { library, profiles, settings = {}, pace = 0, st = null, workouts = st?.workouts || [] }) {
+export function goalEdits(routine, g, { library, profiles, settings = {}, pace = 0, st = null, workouts = st?.workouts || [], prefs = {}, only = null }) {
   const ex = library.find((e) => e.id === g.exId);
   if (!ex || !routine?.sessions.length) return [];
-  if (fromNone(g, workouts)) return buildEdits(routine, ex, { library, profiles, settings, pace, blocked: blockedBy(g, workouts) });
+  if (fromNone(g, workouts)) return buildEdits(routine, ex, { library, profiles, settings, pace, no: prefs.exclude, only, blocked: blockedBy(g, workouts) });
   const has = routine.sessions.filter((d) => d.exercises.some((e) => e.exId === g.exId));
   const can = routine.sessions.filter((d) => !has.includes(d) && isAvailable(ex, placeFor(d, profiles)));
   const rr = repRest(g.kind === 'kg' ? 'strength' : 'general', ex.type, ex.id, settings);
@@ -430,11 +432,11 @@ function twiceRound(routine, has, can, score) {
 }
 
 /** What's in the plan that a goal still at 0 says can't be done, where there's something better to do: exercise ids. */
-export function tooSoon(routine, g, { library, profiles, settings = {}, workouts = [] }) {
+export function tooSoon(routine, g, { library, profiles, settings = {}, workouts = [], prefs = {} }) {
   const ex = library.find((e) => e.id === g.exId);
   if (!g.plan || !ex || !fromNone(g, workouts)) return [];
   const blocked = blockedBy(g, workouts);
-  return [...new Set(buildEdits(routine, ex, { library, profiles, settings, blocked }).filter((e) => blocked.includes(e.exId) && ['swap', 'drop'].includes(e.type)).map((e) => e.exId))];
+  return [...new Set(buildEdits(routine, ex, { library, profiles, settings, no: prefs.exclude, blocked }).filter((e) => blocked.includes(e.exId) && ['swap', 'drop'].includes(e.type)).map((e) => e.exId))];
 }
 
 /**
@@ -453,24 +455,49 @@ export function endEdits(routine, g, ctx) {
   return routine.sessions.filter((d) => d.exercises.some((e) => e.exId === ex.id && e.repMin === was.repMin && e.repMax === was.repMax)).map((d) => ({ type: 'reps', dayId: d.id, exId: ex.id, repMin, repMax }));
 }
 
+/**
+ * Is there something closer to a goal still at 0 than what the plan leads with? The edits that put it first, or [].
+ * Only when another lift has its place: with nothing for the goal at all, that's for planCheck() to solve.
+ */
+export function closerEdits(routine, g, ctx) {
+  const workouts = ctx.workouts || ctx.st?.workouts || [];
+  if (!g.plan || !routine?.active || !fromNone(g, workouts)) return [];
+  const [best, ...rest] = nearLifts(g.exId);
+  const has = (d, ids) => d.exercises.some((e) => ids.includes(e.exId));
+  const days = routine.sessions;
+  if (!days.some((d) => has(d, rest)) || (days.some((d) => has(d, [best])) && !days.some((d) => rest.includes(d.exercises[0]?.exId)))) return [];
+  // Only where something like it is done already: a workout for other muscles has nothing to give up for it.
+  const edits = goalEdits(routine, g, { ...ctx, only: (d) => has(d, nearLifts(g.exId)) });
+  return edits.some((e) => e.exId === best || e.to === best) ? edits : [];
+}
+
 /** Up to the first full rep: out comes what can't be done yet, and the closest lift goes first in two workouts. */
-function buildEdits(routine, ex, { library, profiles, settings, pace, blocked = [ex.id] }) {
+function buildEdits(routine, ex, { library, profiles, settings, pace, no = [], only = null, blocked = [ex.id] }) {
   const edits = [];
+  // With the machine for it, the next closest gives up its place but stays in one workout: it's a weight really lifted, so it shows in the graphs and the level.
+  const second = nearLifts(ex.id).slice(1);
+  const nextTo = (d, by) => (by && isAssisted(by.id) && !d.exercises.some((e) => e.exId === by.id) ? d.exercises.find((e) => second.includes(e.exId))?.exId : null);
   const at = routine.sessions.map((d) => {
     const place = placeFor(d, profiles);
-    const with_ = buildWith(ex, library, (e) => isAvailable(e, place));
+    const with_ = buildWith(ex, library, (e) => isAvailable(e, place) && !no.includes(e.id));
     const out = d.exercises.filter((e) => blocked.includes(e.exId)).map((e) => e.exId);
     const had = out.length > 0;
     const does = !!with_ && d.exercises.some((e) => e.exId === with_.id);
     if (with_) edits.push(...out.map((id, i) => (does || i ? { type: 'drop', dayId: d.id, exId: id } : { type: 'swap', dayId: d.id, exId: id, to: with_.id })));
-    return { d, by: with_, was: out[0], on: !!with_ && (had || does), score: (d.muscles.includes(ex.primary) ? 5 : 0) - d.exercises.length * 0.1 - leaveBe(d) };
+    return { d, by: with_, was: out[0], on: !!with_ && (had || does), near: !had && nextTo(d, with_), score: (d.muscles.includes(ex.primary) ? 5 : 0) + (nextTo(d, with_) ? 4 : 0) - d.exercises.length * 0.1 - leaveBe(d) };
   });
   const of = (d) => at.find((x) => x.d === d);
-  const { on, add: added } = twiceRound(routine, at.filter((x) => x.on).map((x) => x.d), at.filter((x) => !x.on && x.by).map((x) => x.d), (d) => of(d).score);
-  for (const { d, by, add, was: swapped } of on.map((x) => ({ ...of(x), add: added.includes(x) }))) {
+  const { on, add: added } = twiceRound(routine, at.filter((x) => x.on).map((x) => x.d), at.filter((x) => !x.on && x.by && (!only || only(x.d))).map((x) => x.d), (d) => of(d).score);
+  let left = routine.sessions.filter((d) => d.exercises.some((e) => second.includes(e.exId))).length;
+  for (const { d, by, add, near, was: out } of on.map((x) => ({ ...of(x), add: added.includes(x) }))) {
     const was = d.exercises.find((e) => e.exId === by.id);
-    if (add) {
+    const has = near && d.exercises.find((e) => e.exId === near);
+    // The last one with it keeps two sets, where there's room for both.
+    const swapped = out || (add && near && (left > 1 || has.sets < 3 || d.minutes < 45) ? near : null);
+    if (swapped && !out) { left--; edits.push({ type: 'swap', dayId: d.id, exId: swapped, to: by.id }); }
+    if (add && !swapped) {
       edits.push({ type: 'add', dayId: d.id, exId: by.id, item: { exId: by.id, muscle: by.primary, type: by.type, sets: 3, restSec: repRest('general', by.type, by.id, settings).restSec, ...BUILD } });
+      if (has && has.sets > 2) edits.push({ type: 'sets', dayId: d.id, exId: near, by: 2 - has.sets }); // it's the same muscles
       edits.push({ type: 'trim', dayId: d.id, sec: roomSec(d, pace), keep: by.id });
       continue;
     }

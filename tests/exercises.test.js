@@ -7,7 +7,7 @@ import { LIBRARY, MUSCLES, defaultProfiles } from '../js/data.js';
 import { ease, surprise, whyWeight } from '../js/day.js';
 import { defaults } from '../js/schema.js';
 import { exerciseIdeas, quietIds, shuffleDay } from '../js/ideas.js';
-import { buildWith, gains, harderThan, readyFor } from '../js/ready.js';
+import { helpLeft, buildWith, gains, harderThan, readyFor } from '../js/ready.js';
 import { earned, liftsUp, stepOf } from '../js/steps.js';
 import { values } from '../js/trends.js';
 import { countHelp, countLine, timesLifted, weightUnit } from '../js/counting.js';
@@ -77,10 +77,18 @@ test('assisted pull-ups say how close a full one is', () => {
   const ready = (ws) => readyFor(ex('pullup'), { workouts: ws, metrics, library: LIBRARY, since: addDays(today, -30), today });
   assert.deepEqual([ready([go(40, 10)]).lift, Math.round(ready([go(40, 10)]).have), ready([go(40, 10)]).ready], ['assisted_pullup', 80, false]);
   assert.equal(ready([go(20, 8)]).why, 'strength');
-  assert.equal(ready([go(60, 8), on(4, 'lat_pulldown', x3(60, 10))]).lift, 'lat_pulldown', 'whichever is closer');
+  assert.equal(ready([go(60, 8), on(4, 'lat_pulldown', x3(60, 10))]).lift, 'assisted_pullup', 'the same movement says more, closer or not');
+  assert.equal(ready([on(4, 'lat_pulldown', x3(60, 10))]).lift, 'lat_pulldown', 'until it\'s been done');
+  assert.deepEqual(ready([go(40, 10), on(6, 'assisted_pullup', x3(45, 10))]).set, { kg: 40, reps: 10 });
+  // What's said to be enough is enough, and a step more help isn't.
+  for (const weightKg of [60, 75, 83, 105, 120]) {
+    const at = (kg) => readyFor(ex('pullup'), { workouts: [go(kg, 10)], metrics: [{ date: addDays(today, -5), weightKg }], library: LIBRARY, since: addDays(today, -30), today }).ready;
+    const { kg, reps } = helpLeft(weightKg, 'kg');
+    assert.deepEqual([reps, at(kg), at(kg + 5)], [10, true, false], `${weightKg}`);
+  }
   assert.equal(readyFor(ex('pullup'), { workouts: [go(40, 10)], metrics: [], library: LIBRARY, since: addDays(today, -30), today }).have, null, 'not without a weight');
   assert.equal(gains(ex('pullup'), { workouts: [on(40, 'assisted_pullup', x3(60, 10)), go(30, 10)], library: LIBRARY, since: addDays(today, -30), today }), null, 'less help never reads as getting weaker');
-  assert.equal(buildWith(ex('pullup'), LIBRARY, () => true).id, 'lat_pulldown');
+  assert.equal(buildWith(ex('pullup'), LIBRARY, () => true).id, 'assisted_pullup');
 });
 
 test('what to enter is spelt out for an assisted machine', () => {

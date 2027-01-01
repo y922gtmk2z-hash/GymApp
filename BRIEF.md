@@ -63,7 +63,7 @@ It's for one person, on one iPhone, training at a gym and at home on days that c
 - A goal is a number with a date, such as bench press 60 kg by June. Up to three at once. It's reached when it's really done, never on an estimate.
 - The plan trains it, with a day between, lighter weeks and a test day. The app says where it's heading and what can be done about it.
 - It suggests goals from recent lifts, with a realistic number and date, and never for a lift that's having a hard time.
-- A bodyweight goal can start from none: it trains the closest lift until a first full rep is likely.
+- A bodyweight goal can start from none: it trains the closest lift until a first full rep is likely. For a pull-up that's the assisted machine, with less help as you get stronger.
 - When a goal ends, it says what stays in the plan.
 
 ### Progress

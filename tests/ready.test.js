@@ -55,6 +55,7 @@ test('gains: the same place, the right muscles, and one odd number doesn\'t deci
   assert.ok(g.pct < 16, `row's leap is capped: ${g.pct}`);
   assert.equal(gains(ex('pullup'), { workouts: [], library: LIBRARY, since: ago(40), today }), null);
   assert.equal(weightAt([{ date: ago(300), weightKg: 80 }], today), null, 'too old to go by');
-  assert.equal(buildWith(ex('pullup'), LIBRARY, () => true).id, 'lat_pulldown');
+  assert.equal(buildWith(ex('pullup'), LIBRARY, () => true).id, 'assisted_pullup');
+  assert.equal(buildWith(ex('pullup'), LIBRARY, (e) => e.id !== 'assisted_pullup').id, 'lat_pulldown', 'without the machine');
   assert.equal(buildWith(ex('nordic_curl'), LIBRARY, () => true).primary, 'hamstrings');
 });

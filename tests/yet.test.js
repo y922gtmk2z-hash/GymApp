@@ -5,7 +5,7 @@ import { madeWell, planCheck, problems, spaced, topUp } from '../js/balance.js';
 import { applyEdits } from '../js/coach.js';
 import { LIBRARY } from '../js/data.js';
 import { GOALS, estimateSessionSec, painAlternatives, repRest, suggestAlternatives } from '../js/engine.js';
-import { endEdits, goalEdits, notYet } from '../js/goals.js';
+import { closerEdits, endEdits, goalEdits, notYet } from '../js/goals.js';
 import { exerciseIdeas, quietIds, shuffleDay } from '../js/ideas.js';
 import { readyMade } from '../js/quick.js';
 import { fillAll, newDay, templates } from '../js/routine.js';
@@ -74,7 +74,7 @@ test('from 0, a plan swaps out what the goal says can\'t be done, and says so if
     assert.deepEqual(problems(st.routine, now).filter((p) => p.type === 'early').map((p) => p.exId), ['chinup', 'pullup'], name);
     const r = applyEdits(st.routine, goalEdits(st.routine, st.liftGoals[0], now), now);
     assert.ok(!idsIn(r).some((id) => id === 'chinup' || id === 'pullup'), name);
-    assert.ok(idsIn(r).includes('lat_pulldown'));
+    assert.ok(idsIn(r).includes('assisted_pullup'));
     const fixed = planCheck(now);
     assert.ok(fixed.fixes.some((p) => p.type === 'early'), name);
     assert.ok(!idsIn(fixed.routine).some((id) => id === 'chinup' || id === 'pullup'), name);
@@ -152,4 +152,28 @@ test('setup makes a plan that never needs fixing, as full as its time allows', (
   // Longer rests leave room for fewer sets, so there's less to even out.
   assert.ok(now < was * (rest ? 0.75 : 1), `${was} muscles short before, ${now} after`);
   }
+});
+
+test('putting assisted pull-ups first never leaves a plan with something new to fix', () => {
+  let n = 0;
+  for (const { st, ctx, name } of plans({ ns: [1, 2, 3, 4, 5], minutes: [30, 45, 60, 90], where: ['gym'] })) {
+    // Plans from before led with the pulldown, in up to two workouts.
+    const back = (e) => e.muscle === 'back' && e.type === 'compound';
+    for (const d of st.routine.sessions.filter((x) => x.exercises.some(back)).slice(0, 2)) {
+      const e = d.exercises.find((x) => x.exId === 'lat_pulldown') || d.exercises.find(back);
+      const { group, ...lead } = e;
+      d.exercises = [{ ...lead, exId: 'lat_pulldown' }, ...d.exercises.filter((x) => x !== e)];
+    }
+    st.liftGoals = [goal('pullup')];
+    const now = { ...ctx, prefs: ctxOf(st).prefs };
+    const keys = (r) => problems(r, now).map((p) => p.key);
+    const r = applyEdits(st.routine, closerEdits(st.routine, st.liftGoals[0], now), now);
+    if (!idsIn(r).includes('assisted_pullup')) continue;
+    n++;
+    const was = keys(st.routine);
+    assert.deepEqual(keys(r).filter((k) => !was.includes(k)), [], name);
+    assert.deepEqual(closerEdits(r, st.liftGoals[0], now), [], `${name}: asked once`);
+    assert.equal(r.sessions.find((d) => d.exercises.some((e) => e.exId === 'assisted_pullup')).exercises[0].exId, 'assisted_pullup', name);
+  }
+  assert.ok(n > 100, `${n}`);
 });

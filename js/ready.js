@@ -3,7 +3,7 @@
 import { inSeconds, isAssisted, isTimed } from './data.js';
 import { isWorking, isBodyweightOnly, worth } from './stats.js';
 import { historyAt, exerciseHistory } from './engine.js';
-import { loadKind, usesWeight } from './units.js';
+import { loadKind, roundDownToIncrement, usesWeight } from './units.js';
 import { addDays, daysBetween } from './util.js';
 
 /**
@@ -11,7 +11,7 @@ import { addDays, daysBetween } from './util.js';
  * Pull-ups: people's best pulldown is about 0.8 of their best pull-up. Push-ups: you lift about two thirds of yourself.
  */
 const MATCH = { pullup: { lifts: ['lat_pulldown'], share: 0.8 }, chinup: { lifts: ['lat_pulldown'], share: 0.8 }, pushup: { lifts: ['bench_bb', 'chest_press_m'], share: 0.65 } };
-/** With a machine's help, what you lift is the rest of you: a full one takes all of it. */
+/** The same movement with a machine's help: what to train until the first full one. What you lift is the rest of you, and a full one takes all of it. */
 const HELPED = { pullup: 'assisted_pullup', chinup: 'assisted_pullup' };
 const RECENT = 42;
 const NOW = 28;
@@ -42,11 +42,18 @@ function bestBetween(ex, workouts, from, to) {
   return best;
 }
 
-/** Most of your own weight lifted with a machine's help, as kg for one rep. */
-function bestHelped(exId, weight, workouts, from, to) {
-  const sets = exerciseHistory(exId, workouts).filter((h) => h.date > from && h.date <= to).flatMap((h) => h.sets);
-  return Math.max(0, ...sets.filter((s) => isWorking(s) && s.kg > 0 && s.kg < weight).map((s) => worth(weight - s.kg, s.reps)));
+/** How much of your own weight was lifted with a machine's help, as kg for one rep: [{x, y, set}], the best set each day. Only where it was last done: machines differ. */
+export function helpedSeries(exId, weight, workouts) {
+  const all = exerciseHistory(exId, workouts);
+  const days = historyAt(all, all[0]?.place, 'assisted').flatMap((h) => {
+    const [best] = h.sets.filter((s) => isWorking(s) && s.kg < weight).map((s) => ({ x: h.date, y: worth(weight - s.kg, s.reps), set: { kg: s.kg, reps: s.reps } })).sort((a, b) => b.y - a.y);
+    return best ? [best] : [];
+  });
+  return days.sort((a, b) => (a.x < b.x ? -1 : 1));
 }
+/** The help left when a full one is worth a try, doing 10 reps: that's what goes in the plan. */
+const HELP_REPS = 10;
+export const helpLeft = (weight, units) => ({ kg: roundDownToIncrement(weight * (1 - 1 / (1 + HELP_REPS / 30)), 'assisted', units), reps: HELP_REPS });
 
 /** How much a lift says about another: the same movement most, then the same muscle, then the muscles that help. */
 function says(ex, other) {
@@ -78,16 +85,17 @@ export function gains(ex, { workouts, library, since, today }) {
 
 /**
  * Ready to try a first full one? since: when building up to it began. tried: the last go that didn't come off.
- * {ready, why: 'strength'|'gain'|'time'|null, lift, have, need, weight, gain}: have and need are on the closest lift, when it and your weight are known.
+ * {ready, why: 'strength'|'gain'|'time'|null, lift, have, need, weight, gain, set}: have and need are on the closest lift, when it and your weight are known.
+ * set: the best one with a machine's help, when that's the lift.
  */
 export function readyFor(ex, { workouts, metrics, library, since, tried = null, today }) {
   const m = MATCH[ex.id];
   const weight = weightAt(metrics, today);
   const near = m ? m.lifts.map((id) => ({ lift: id, have: bestBetween(library.find((e) => e.id === id) || { id }, workouts, addDays(today, -RECENT), today) })).sort((a, b) => b.have - a.have)[0] : null;
   let [lift, have, need] = near?.have ? [near.lift, near.have, weight ? weight * m.share : null] : [m?.lifts[0] || null, null, weight && m ? weight * m.share : null];
-  // The same movement with some help, where it's been done, says more if it puts you closer.
-  const helped = weight && HELPED[ex.id] ? bestHelped(HELPED[ex.id], weight, workouts, addDays(today, -RECENT), today) : 0;
-  if (helped && helped / weight > (have || 0) / (need || 1)) [lift, have, need] = [HELPED[ex.id], helped, weight];
+  // The same movement with some help says more than any other lift, once it's been done.
+  const [helped] = weight && HELPED[ex.id] ? helpedSeries(HELPED[ex.id], weight, workouts).filter((p) => p.x > addDays(today, -RECENT) && p.x <= today).sort((a, b) => b.y - a.y) : [];
+  if (helped) [lift, have, need] = [HELPED[ex.id], helped.y, weight];
   const from = tried && tried > since ? tried : since;
   const gain = gains(ex, { workouts, library, since, today });
   const days = daysBetween(from, today);
@@ -96,7 +104,7 @@ export function readyFor(ex, { workouts, metrics, library, since, tried = null, 
     : have && need && have >= need ? 'strength'
       : gain?.pct >= CLEAR_GAIN && daysBetween(since, today) >= 28 ? 'gain'
         : days >= TRY_EVERY && trained >= 6 ? 'time' : null;
-  return { ready: !!why, why, lift, have, need, weight, gain };
+  return { ready: !!why, why, lift, have, need, weight, gain, set: helped?.set || null };
 }
 
 /**
@@ -120,14 +128,14 @@ export function moreReps(ex, { workouts, metrics, library, today }) {
   return target > now ? { now, target, since, gain, lighter } : null;
 }
 
-/** What to train while a full one is out of reach: the closest lift with a weight that this place has. */
+/** What to train while a full one is out of reach: the same movement with a machine's help, or the closest lift with a weight that this place has. */
 export function buildWith(ex, library, can) {
-  const near = MATCH[ex.id]?.lifts || [];
+  const near = nearLifts(ex.id);
   const rank = (e) => (near.includes(e.id) ? near.indexOf(e.id) : e.pattern === ex.pattern ? 10 : 20) + (e.type === ex.type ? 0 : 5);
-  return library.map((e, i) => [e, i]).filter(([e]) => e.primary === ex.primary && usesWeight(e) && !isAssisted(e.id) && can(e)).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])[0]?.[0] || null;
+  return library.map((e, i) => [e, i]).filter(([e]) => e.primary === ex.primary && usesWeight(e) && (!isAssisted(e.id) || e.id === HELPED[ex.id]) && can(e)).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1])[0]?.[0] || null;
 }
-/** The closest lifts for one that's being built up to. */
-export const nearLifts = (exId) => MATCH[exId]?.lifts || [];
+/** The closest lifts for one that's being built up to, best first. */
+export const nearLifts = (exId) => [HELPED[exId], ...(MATCH[exId]?.lifts || [])].filter(Boolean);
 
 /** The next step up from a bodyweight exercise, easiest first. A pull-up isn't here: it has weight added instead. */
 const HARDER = { incline_pushup: ['pushup'], pushup: ['deficit_pushup', 'decline_pushup'], bench_dip: ['diamond_pushup'], pike_pushup: ['pike_pushup_up'],

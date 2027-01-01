@@ -25,7 +25,7 @@ export function changePlan(edits, more = () => {}) {
   return () => store.commit((s) => { Object.assign(s, before); });
 }
 
-const effect = (m) => (Math.abs(m) < 2 ? 'Takes about the same time.' : `About ${Math.abs(m)} minutes ${m > 0 ? 'longer' : 'shorter'} over all your workouts.`);
+export const effect = (m) => (Math.abs(m) < 2 ? 'Takes about the same time.' : `About ${Math.abs(m)} minutes ${m > 0 ? 'longer' : 'shorter'} over all your workouts.`);
 
 /** A change being tried for a while: what undoes it, and what to compare. */
 export const newTrial = (o, { key, title, weeks, watch }, today) => {

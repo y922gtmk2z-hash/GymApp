@@ -8,7 +8,7 @@ import { doExport } from './settings.js';
 import { askBackup, backupState } from '../stats.js';
 import * as C from '../coach.js';
 import { coachInsight, trialInsight } from './coach.js';
-import { goalInsight, headingInsight, firstGoalInsight } from './goals.js';
+import { closerInsight, goalInsight, headingInsight, firstGoalInsight } from './goals.js';
 import { lightWeeks } from '../goals.js';
 import { lastLighterWeek } from '../rotation.js';
 import { restingInsight, wasAwayInsight } from './away.js';
@@ -49,5 +49,5 @@ export function backupLine(ctx, today) {
 }
 
 const coach = (rules) => (ctx, at) => coachInsight(ctx, at, rules);
-// Only worth knowing today, then goals with a date, recovery, how a change went, chances to do better, then tidying up the plan.
-insights.push(tiredInsight, wasAwayInsight, goalInsight, headingInsight('late'), coach(C.RECOVERY), restingInsight, lighterInsight, trialInsight, headingInsight('early'), coach(C.PROGRESS), firstGoalInsight, coach(C.HABITS));
+// Only worth knowing today, then goals with a date (something better to train before a later date), recovery, how a change went, chances to do better, then tidying up the plan.
+insights.push(tiredInsight, wasAwayInsight, goalInsight, closerInsight, headingInsight('late'), coach(C.RECOVERY), restingInsight, lighterInsight, trialInsight, headingInsight('early'), coach(C.PROGRESS), firstGoalInsight, coach(C.HABITS));

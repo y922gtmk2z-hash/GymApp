@@ -40,7 +40,7 @@ export const planCtx = (st, goal = st.builder.goal) => ({ goal, focus: st.builde
 
 // ---------- Goals ----------
 
-const roleOf = (st, exId) => goalRole(exId, { goals: st.liftGoals, library: library(st), workouts: st.workouts });
+const roleOf = (st, exId) => goalRole(exId, { goals: st.liftGoals, library: library(st), workouts: st.workouts, no: ruledOut(st) });
 const forLifts = (st, r) => listed(r.goals.map((g) => exName(st, g.exId).toLowerCase()));
 
 const goalText = (st, g) => `${g.kind === 'reps' ? countText(g.target, isTimed(g.exId)) : fmtWeight(g.target, st.settings.units)} by ${fmtDate(g.by, { year: g.by > addDays(todayFn(), 300) })}`;

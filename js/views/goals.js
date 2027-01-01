@@ -3,15 +3,16 @@ import { weightUnit } from '../counting.js';
 import { h, sheet, toast, field, numInput, bar } from '../ui.js';
 import * as store from '../store.js';
 import * as G from '../goals.js';
-import { applyEdits, describe, goalOptions } from '../coach.js';
+import { QUIET_DAYS, applyEdits, describe, goalOptions, minutesChange } from '../coach.js';
+import { helpLeft, nearLifts } from '../ready.js';
 import { epley, isWorking } from '../stats.js';
 import { isAssisted, isTimed } from '../data.js';
 import { countText, fmtWeight, fromKg, loadText, rangeText, setsText, toKg, usesWeight } from '../units.js';
 import { askFor } from '../steps.js';
 import { today as todayFn, addDays, daysBetween, fmtDate, weekStart, parseNum, round, uid, clone } from '../util.js';
 import { exercisePicker } from './edit.js';
-import { exById, exIcon, exName, exNames, icon, library } from './common.js';
-import { changePlan, coachArgs, newTrial, TRYING } from './coach.js';
+import { exById, exIcon, exName, exNames, howBtn, icon, library } from './common.js';
+import { changePlan, coachArgs, effect, newTrial, TRYING } from './coach.js';
 import { takingItEasy } from '../day.js';
 import { answeredToday } from './insight.js';
 import { upNext } from '../rotation.js';
@@ -43,10 +44,11 @@ export function readyText(st, r) {
 /** Whole numbers: these are estimates. */
 const near = (kg, u) => `${Math.round(fromKg(kg, u))} ${u}`;
 
+const helpText = (s, u) => `${fmtWeight(s.kg, u)} of help × ${s.reps}`;
 /** How far off, while it's too soon. */
 function buildingText(st, r) {
   const u = st.settings.units;
-  if (r.have && r.need && isAssisted(r.lift)) return `With the machine's help you're lifting about ${near(r.have, u)} of your ${near(r.need, u)}. Near all of it, you try a full one.`;
+  if (r.set) return `Your best is ${helpText(r.set, u)}. At about ${helpText(helpLeft(r.weight, u), u)}, you try a full one.`;
   if (r.have && r.need) return `Your ${exName(st, r.lift).toLowerCase()} is at about ${near(r.have, u)} for one rep. From about ${near(r.need, u)}, you try a full one.`;
   if (r.have && !r.weight) return 'Building strength. Add your weight with Check in to see how close you are.';
   return 'Building strength. You\'ll be asked to try a full one when your lifts have moved up.';
@@ -176,7 +178,7 @@ function heading(st, g, s, today, after = () => {}) {
   if (!r) return s.state === 'new' ? h('p.small.muted', 'Too soon for a forecast. That needs about three weeks of sets.') : null;
   const o = r.outlook;
   const by = o.eta ? farDate(o.eta, today) : null;
-  const text = s.first ? [h('b', `At this pace, your first is likely ${by ? `around ${by}` : 'more than two years off'}.`), ' That\'s a guess from your other lifts, and people vary a lot.'] : by ? [h('b', `At this pace: ${fmtGoal(g, g.target, u)} around ${by}.`), o.kind === 'late' ? ` You're gaining about ${monthly(st, g, o.gain)} a month, and need about ${monthly(st, g, o.need)}.` : o.kind === 'early' ? ` That's ${weeksText(o.weeks)} early.` : '']
+  const text = s.first ? [h('b', `At this pace, your first is likely ${by ? `around ${by}` : 'more than two years off'}.`), ` That's a guess${s.first.set ? '' : ' from your other lifts'}, and people vary a lot.`] : by ? [h('b', `At this pace: ${fmtGoal(g, g.target, u)} around ${by}.`), o.kind === 'late' ? ` You're gaining about ${monthly(st, g, o.gain)} a month, and need about ${monthly(st, g, o.need)}.` : o.kind === 'early' ? ` That's ${weeksText(o.weeks)} early.` : '']
     : o.kind === 'late' ? [h('b', 'Hardly moving at the moment.'), ' It happens. Here\'s what you could do.'] : [h('b', 'On schedule so far.')];
   return h('div.stack.tight', h('p.forecast.small.' + ({ late: 'warn', early: 'good', on: 'good' }[o.kind]), text),
     r.options.length ? h('div.choices', r.options.map((x) => h('div.choice', h('span.grow', h('b', x.label), h('span.small.muted', `${x.lines.join('. ')}${x.trial ? `. Checked after ${x.trial} weeks` : ''}.`)),
@@ -369,7 +371,7 @@ export function goalSheet({ id = null, exId = null, target = null, start = null 
     const twice = build && applyEdits(st.routine, edits(), coachArgs(st, today)).sessions.filter((d) => d.exercises.some((e) => e.exId === build)).length > 1;
     changes.replaceChildren(...(c.none ? [h('h3', 'How you\'ll get there'), h('ol.steps-list', [
       `Your plan puts ${build ? exName(st, build).toLowerCase() : 'a lift for the same muscles'} first${twice ? ', in two workouts' : ''}. Everything else you do for those muscles counts too.`,
-      r?.need && r.have && isAssisted(r.lift) ? buildingText(st, r) : r?.need && r.have ? `From about ${near(r.need, u)} for one rep, your workout asks you to try a full ${lift()}. You're at about ${near(r.have, u)}.`
+      r?.set ? buildingText(st, r) : r?.weight && build && isAssisted(build) ? `The first time, pick enough help for 6 to 10 good reps. At about ${helpText(helpLeft(r.weight, u), u)}, your workout asks you to try a full ${lift()}.` : r?.need && r.have ? `From about ${near(r.need, u)} for one rep, your workout asks you to try a full ${lift()}. You're at about ${near(r.have, u)}.`
         : `When your lifts have moved up enough, your workout asks you to try a full ${lift()}.${r && !r.weight && r.lift ? ' Add your weight with Check in for a better guess.' : ''}`,
       `After your first, Home offers to add small sets of ${exNames(st, g.exId).toLowerCase()}${g.target > 1 ? `, building up to ${g.target}` : ''}.`].map((t) => h('li', h('span.small', t)))),
       h('h3', 'What changes in your plan')] : []), h('ul.changes', lines.map((l) => h('li', l)),
@@ -462,6 +464,32 @@ export function goalInsight(ctx, { today, wk }) {
       acts: [{ label: 'Try it next workout', run: () => tryNext(g, wk) }, { label: 'See the goal', run: () => weeksSheet(g.id), opens: true }], no: { run: hush(`ready:${g.id}`), say: 'Hidden until next week' } };
     if (s.state === 'ready' && g.plan && !G.isTestWeek(g, wk)) return { key: `ready:${g.id}`, tone: 'good', about, title: `Ready to try ${fmtGoal(g, g.target, u)}?`, text: `Your recent sets point to about ${nearly(g, s.now, u)}.`,
       acts: [{ label: 'Test it next', run: () => { const undo = saveGoals((gs) => gs.map((x) => (x.id === g.id ? { ...x, by: testWeekEnd(st, g, wk) } : x))); toast('Test day added to your plan', { action: 'Undo', ms: 7000, onAction: undo }); } }], no: { run: hush(`ready:${g.id}`), say: 'Hidden until next week' } };
+  }
+  return null;
+}
+
+/** Home, when there's something closer to a first full one than what the plan leads with. What would change is seen first. */
+export function closerInsight(ctx, { today }) {
+  const st = ctx.state;
+  for (const g of G.activeGoals(st.liftGoals)) {
+    const key = `closer:${g.id}`;
+    if (paused(st, g, today) || (st.dismissed[key] && daysBetween(st.dismissed[key], today) < QUIET_DAYS)) continue;
+    const a = coachArgs(st, today);
+    const edits = G.closerEdits(st.routine, g, a);
+    if (!edits.length) continue;
+    const name = exName(st, g.exId).toLowerCase();
+    const to = exName(st, nearLifts(g.exId)[0]);
+    const title = `Put ${to.toLowerCase()}s first?`;
+    const text = `They're the closest thing to a full ${name}, and your plan leads with ${exName(st, nearLifts(g.exId)[1]).toLowerCase()}.`;
+    const after = applyEdits(st.routine, edits, a);
+    const no = () => store.commit((x) => { x.dismissed[key] = today; });
+    const open = () => { const close = sheet(title, h('div.stack', h('p.small', text),
+      h('ul.changes', describe(st.routine, after, (x) => exName(st, x)).map((l) => h('li', l)), h('li.muted', effect(minutesChange(st.routine, after, a.pace)))),
+      h('p.small.muted', 'The first time, pick enough help for 6 to 10 good reps. It comes down as you get stronger.'),
+      h('div.row', howBtn(st, nearLifts(g.exId)[0]), h('span.small', `How to do ${to.toLowerCase()}s`)),
+      h('button.btn.primary.block.big', { type: 'button', onclick: () => { close(); const undo = changePlan(edits, (x) => answeredToday(x, today)); toast('Your plan is updated', { action: 'Undo', ms: 7000, onAction: undo }); } }, 'Change my plan'),
+      h('button.btn.block', { type: 'button', onclick: () => { close(); no(); toast('OK. Your plan stays as it is.'); } }, 'No thanks'))); };
+    return { key, tone: 'info', about: `Your ${name} goal`, title, text, acts: [{ label: 'See the change', run: open, opens: true }], no: { run: no, say: `Hidden for ${QUIET_DAYS / 7} weeks` } };
   }
   return null;
 }
