@@ -2,18 +2,21 @@
 import { daysBetween, addDays, fmtDate } from './util.js';
 
 export const RANGES = [
-  { id: '3m', label: '3M', days: 91 },
-  { id: '1y', label: '1Y', days: 365 },
-  { id: 'all', label: 'All', days: null },
+  { id: '1m', label: '1M', days: 31, ago: 'a month ago' },
+  { id: '3m', label: '3M', days: 91, ago: '3 months ago' },
+  { id: '1y', label: '1Y', days: 365, ago: 'a year ago' },
+  { id: 'all', label: 'Start', days: null },
 ];
 
 /** Where a chart starts. Never before there's anything to show: that's only empty space. */
 export function rangeStart(rangeId, today, earliest = null) {
-  const r = RANGES.find((x) => x.id === rangeId) || RANGES[0];
+  const r = RANGES.find((x) => x.id === rangeId) || RANGES.at(-1);
   if (!r.days) return earliest || addDays(today, -365);
   const from = addDays(today, -(r.days - 1));
   return earliest && earliest > from ? earliest : from;
 }
+/** What a range looks back to, in words, or null when that's all the way to the start. */
+export const rangeAgo = (rangeId, today, earliest) => { const r = RANGES.find((x) => x.id === rangeId); return r?.days && earliest < rangeStart(rangeId, today) ? r.ago : null; };
 /** Is there more than the shortest range to look back on? Until then, a choice of range changes nothing. */
 export const hasRanges = (today, earliest) => !!earliest && earliest < rangeStart(RANGES[0].id, today);
 

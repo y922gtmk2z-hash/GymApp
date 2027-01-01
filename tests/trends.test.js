@@ -166,12 +166,9 @@ test('overall strength: another gym\'s machine is compared with itself', () => {
   near(s.lifts.leg_press, 0);
 });
 
-test('overall strength: the last four weeks, and never from the future', () => {
+test('overall strength: never from the future', () => {
   const w8 = lifted([100, 100, 105, 110, 115, 120].map((kg) => ({ bench_bb: kg })), { gap: 14 });
-  const end = w8[5].date;
-  near(over(w8, end).lately, (120 / 110 - 1) * 100);
   near(over(lifted([50, 55, 55].map((kg) => ({ bench_bb: kg })))).pct, 10, 'from the first session, as the graph is');
-  assert.equal(over(w8.slice(0, 3), addDays(w8[2].date, -1)).lately, null, 'too soon');
   near(over(w8, w8[2].date).pct, 5);
 });
 
@@ -184,4 +181,14 @@ test('overall strength: the example data goes steadily up', () => {
 test('overall strength: doing more sets isn\'t getting stronger', () => {
   const day = (i, n) => ({ id: `s${i}`, date: `2026-12-${String(i * 4 + 1).padStart(2, '0')}`, place: 'gym', exercises: [{ exId: 'bench_bb', repMin: 8, sets: Array.from({ length: n }, () => ({ kg: 50, reps: 10, done: true, warmup: false })) }] });
   assert.equal(over([day(0, 2), day(1, 3), day(2, 4), day(3, 5)]).pct, 0);
+});
+
+test('how much stronger since a day starts from where the line was then', () => {
+  const points = [{ x: '2026-09-01', y: 0 }, { x: '2026-10-01', y: 10 }, { x: '2026-11-01', y: 21 }, { x: '2026-12-01', y: 10 }];
+  const at = (from) => { const g = T.gainSince(points, from); return g && [Math.round(g.pct), ...g.points.map((p) => [p.x, Math.round(p.y)])]; };
+  assert.deepEqual(at('2026-10-15'), [0, ['2026-10-15', 0], ['2026-11-01', 10], ['2026-12-01', 0]]);
+  assert.deepEqual(at('2026-11-15'), [-9, ['2026-11-15', 0], ['2026-12-01', -9]]);
+  assert.deepEqual(at('2026-08-01'), [10, ...points.map((p) => [p.x, p.y])], 'from before the first one, it\'s all of it');
+  assert.equal(at('2026-09-01')[0], 10);
+  assert.deepEqual([at('2026-12-15'), T.gainSince([], '2026-01-01')], [null, null], 'nothing since says nothing');
 });

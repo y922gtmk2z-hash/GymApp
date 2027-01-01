@@ -15,7 +15,7 @@ import { burnedByWeek } from '../burn.js';
 import { goalFor } from '../streak.js';
 import { activeGoals, MAX_GOALS } from '../goals.js';
 import { stepLine } from './steps.js';
-import { overall, stalledLifts, START } from '../trends.js';
+import { gainSince, overall, stalledLifts, START } from '../trends.js';
 import { averageGraph, levelGraph, levelsFor, levelText, liftsGraph, strengthGraph } from './strength.js';
 
 export const METRICS = [
@@ -27,7 +27,7 @@ const holdsMore = (m) => Object.keys(m).some((k) => !['id', 'date', ...METRICS.m
 const shown = (m) => METRICS.some((d) => Number.isFinite(m[d.key]));
 const metricDef = (k) => METRICS.find((m) => m.key === k);
 
-const ui = { tab: 'strength', graph: 'level', metric: 'weightKg', range: '3m', area: null, back: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allTimes: false, allLifts: false };
+const ui = { tab: 'strength', graph: 'level', metric: 'weightKg', range: 'all', area: null, back: null, muscle: 'chest', trend: 'sessions', allCheckins: false, allPrs: false, allTimes: false, allLifts: false };
 
 const unitOf = (def, units) => (def.weight ? units : def.unit);
 const toDisplay = (def, v, units) => (v === null || v === undefined ? null : def.weight ? fromKg(v, units) : v);
@@ -254,7 +254,14 @@ function renderStrength(stack, ctx) {
 }
 
 const headline = (big, sub, badge = null) => h('div.headline', h('div', h('div.big-num', big), h('div.small.muted', sub)), badge);
-const sinceStart = (pct) => (pct > 0 ? 'stronger than when you started' : pct < 0 ? 'on when you started' : 'level with when you started');
+/** How much stronger over the dates on show: the number, and since when. Null when nothing's been done in them. extra: said when it's since the start. */
+function gainLine(points, today, extra = '') {
+  const g = gainSince(points, C.rangeStart(ui.range, today, points[0].x));
+  if (!g) return null;
+  const pct = Math.round(g.pct);
+  const ago = C.rangeAgo(ui.range, today, points[0].x);
+  return headline(signed(pct), `${pct > 0 ? 'stronger than' : pct < 0 ? 'on' : 'level with'} ${ago || `when you started${extra}`}`);
+}
 const inFourWeeks = (n, text) => (n === null ? null : h('span.badge', { class: n > 0 ? 'good' : '' }, `${n ? text : 'No change'} in 4 weeks`));
 
 /** One question at a time about how strong you are. The level first. */
@@ -271,10 +278,10 @@ const VIEWS = {
     return { top: headline(name, `Level ${level} of ${steps.length}${only ? ` so far, from your ${only} lift only` : ''}`, inFourWeeks(change && round(change, 1), signed(change && round(change, 1), ''))), row,
       draw: (range) => ({ series: [{ points: range(points), cls: 's0', dots: points.length < 12 }], steps, fmt: (v) => (Number.isInteger(v) ? String(v) : levelText(v)), title: 'Level over time' }) };
   },
-  gain: (st, today, all) => {
-    return { top: headline(signed(Math.round(all.pct)), sinceStart(Math.round(all.pct)), inFourWeeks(all.lately === null ? null : Math.round(all.lately), signed(Math.round(all.lately || 0)))),
+  gain: (st, today, all, from) => {
+    return { top: gainLine(all.points, today),
       note: 'The average of all your exercises with a weight. Big lifts count double.',
-      draw: (range) => ({ series: [{ points: range(all.points), cls: 's0', dots: all.points.length < 12 }], fmt: (v) => signed(round(v, 1)), title: 'How much stronger, in percent' }) };
+      draw: () => { const points = gainSince(all.points, from)?.points || []; return { series: [{ points, cls: 's0', dots: points.length < 12 }], fmt: (v) => signed(round(v, 1)), title: 'How much stronger, in percent' }; } };
   },
   lifts: (st, today) => {
     const lines = liftsGraph(st, today);
@@ -327,15 +334,13 @@ function areaCard(ctx, all, today) {
       : ui.area ? 'The graph is for exercises with a weight. How far you\'ve come on the others is below.' : 'Your graph starts once you\'ve lifted weights a few times.';
     return h('section.card', { 'aria-label': title }, h('div', h('h2', title), h('p.small.muted.sub', why)), level.row);
   }
-  const pct = Math.round(all.pct);
-  const lately = all.lately === null ? null : Math.round(all.lately);
   // Before the first point there's only empty space.
   const { points, what } = strengthGraph(st, today, ui.area, AREAS.find(([name]) => name === ui.area)?.[1]);
   const first = points[0]?.x || today;
   const from = C.rangeStart(ui.range, today, first);
   const chart = C.lineChart({ series: [{ points: C.filterRange(points, from, today), cls: 's0', dots: points.length < 12 }], marks: level.marks, unit: ` ${st.settings.units}`, from, to: today, fmt: (v) => String(round(v, 1)), title: `${title} chart` });
   return h('section.card', { 'aria-label': title }, h('h2', title),
-    headline(signed(pct), `${sinceStart(pct)}${Object.keys(all.lifts).length > 1 ? `, over ${Object.keys(all.lifts).length} exercises` : ''}`, inFourWeeks(lately, signed(lately || 0))),
+    gainLine(all.points, today, Object.keys(all.lifts).length > 1 ? `, over ${Object.keys(all.lifts).length} exercises` : ''),
     h('p.small.muted', what),
     chartBox(chart, { legend: liftedKey() }),
     rangePicker(ctx, first),

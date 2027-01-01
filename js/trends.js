@@ -57,8 +57,8 @@ const GONE = { days: 42, sessions: 12 };
 export const WEIGHTED = ['barbell', 'machine', 'cable', 'dumbbell', 'kettlebell'];
 
 /**
- * Getting stronger, over everything with a weight: {points: [{x, y}], pct, lately, need, lifts: {exId: pct}}.
- * y: percent up on where someone started, for each day trained. lately: the change in the last four weeks, or null. need: sessions of one
+ * Getting stronger, over everything with a weight: {points: [{x, y}], pct, need, lifts: {exId: pct}}.
+ * y: percent up on where someone started, for each day trained. need: sessions of one
  * exercise still to go before there's a line, or 0.
  *
  * Each exercise is its best estimated max from the last two sessions, against its first. Best set against best set, so doing more sets isn't getting stronger. A heavier weight for the reps asked never counts as a loss (steady()). The line is their average, big
@@ -115,8 +115,15 @@ export function overall(workouts, library, today) {
   const lifts = {};
   for (const [k, x] of Object.entries(all).sort(([, a], [, b]) => (a.at < b.at ? -1 : 1))) if (x.first && x.ys.length >= START) lifts[k.split('|')[0]] = (level(x) / x.first - 1) * 100;
   const need = Math.max(0, START - Math.max(0, ...Object.values(all).map((x) => x.count)));
-  const before = points.filter((p) => p.x <= addDays(today, -28)).pop();
-  return { points: need ? [] : points, pct: need ? 0 : (now - 1) * 100, lately: need || !before ? null : (now / (1 + before.y / 100) - 1) * 100, need, lifts };
+  return { points: need ? [] : points, pct: need ? 0 : (now - 1) * 100, need, lifts };
+}
+
+/** How much stronger since a day, from overall()'s points: {pct, points}, starting from 0 where the line was on that day. Null when nothing's been done since. */
+export function gainSince(points, from) {
+  const was = points.filter((p) => p.x <= from).pop();
+  if (!was) return points.length ? { pct: points.at(-1).y, points } : null;
+  const since = points.filter((p) => p.x > from).map((p) => ({ x: p.x, y: ((100 + p.y) / (100 + was.y) - 1) * 100 }));
+  return since.length ? { pct: since.at(-1).y, points: [{ x: from, y: 0 }, ...since] } : null;
 }
 
 // ---------- Trials ----------

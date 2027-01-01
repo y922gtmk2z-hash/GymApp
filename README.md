@@ -51,7 +51,7 @@ A free workout app for iPhone that works offline. It says which workout is next,
   - **Average:** the average of those lifts. The shaded part is about what you could lift once.
   - **Volume:** all the weight you've lifted, with a bar for each week.
 
-  All five go back to when you started. After three months you can choose 3 months, a year or everything.
+  All five go back to when you started. After a month you can choose 1 month, 3 months, a year or since you started. Gain then says how much stronger you are than back then.
 - Tap Chest, Back, Shoulders, Arms, Legs or Core for just that. Tap an exercise for its graph, next weight, history and records. Tap a date in its history to see or correct that workout.
 - **Level:** Weak, Capable, Strong or Powerful, for your weight, at the top of Home. It's a guide: published standards differ.
 - **Sessions:** your latest workouts, and sessions, calories or cardio for each week. Calories are a rough guide to what you burned on top of resting: good for comparing your own weeks, not for deciding what to eat. Tap a workout to see about how many each exercise took.
